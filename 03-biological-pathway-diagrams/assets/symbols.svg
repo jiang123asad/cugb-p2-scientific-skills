@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true">
+  <title>Synthetic structural symbol library for pathway diagrams</title>
+  <desc>Neutral, editable structural glyphs. Inline only the symbols a figure uses; never reference this file from a delivered SVG. Styling and scientific meaning come from the case.</desc>
+  <defs>
+    <symbol id="sym-compartment" viewBox="0 0 200 120">
+      <rect x="1" y="1" width="198" height="118" rx="10" fill="#f8fafc" stroke="currentColor" stroke-width="2"/>
+    </symbol>
+    <symbol id="sym-membrane" viewBox="0 0 200 16">
+      <rect x="0" y="0" width="200" height="16" fill="currentColor" opacity="0.25"/>
+      <line x1="0" y1="1" x2="200" y2="1" stroke="currentColor" stroke-width="2"/>
+      <line x1="0" y1="15" x2="200" y2="15" stroke="currentColor" stroke-width="2"/>
+    </symbol>
+    <symbol id="sym-receptor" viewBox="0 0 60 100">
+      <rect x="6" y="4" width="48" height="92" rx="12" fill="#fecaca" stroke="currentColor" stroke-width="2"/>
+    </symbol>
+    <symbol id="sym-protein" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="48" fill="#bfdbfe" stroke="currentColor" stroke-width="2"/>
+    </symbol>
+    <symbol id="sym-complex" viewBox="0 0 140 100">
+      <circle cx="40" cy="50" r="30" fill="#ddd6fe" stroke="currentColor" stroke-width="2"/>
+      <circle cx="100" cy="50" r="30" fill="#ddd6fe" stroke="currentColor" stroke-width="2"/>
+    </symbol>
+    <symbol id="sym-arrow-activation" viewBox="0 0 100 20">
+      <line x1="0" y1="10" x2="88" y2="10" stroke="currentColor" stroke-width="3"/>
+      <path d="M 88 3 L 100 10 L 88 17 z" fill="currentColor"/>
+    </symbol>
+    <symbol id="sym-inhibit" viewBox="0 0 100 20">
+      <line x1="0" y1="10" x2="92" y2="10" stroke="currentColor" stroke-width="3"/>
+      <line x1="92" y1="0" x2="92" y2="20" stroke="currentColor" stroke-width="4"/>
+    </symbol>
+    <symbol id="sym-binding" viewBox="0 0 100 20">
+      <line x1="0" y1="10" x2="100" y2="10" stroke="currentColor" stroke-width="3" stroke-dasharray="6 4"/>
+    </symbol>
+    <symbol id="sym-transport" viewBox="0 0 120 24">
+      <path d="M 0 12 C 30 -4 90 28 112 12" stroke="currentColor" stroke-width="3" fill="none"/>
+      <path d="M 112 5 L 120 12 L 112 19 z" fill="currentColor"/>
+    </symbol>
+    <symbol id="sym-legend-swatch" viewBox="0 0 40 20">
+      <rect x="1" y="4" width="38" height="12" fill="#e2e8f0" stroke="currentColor" stroke-width="1.5"/>
+    </symbol>
+  </defs>
+</svg>

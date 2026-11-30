@@ -8,6 +8,14 @@ description: >-
 
 Treat the figure as a set of reviewable biological statements, not as a collection of attractive icons. The evidence-bound intermediate representation (IR) is the scientific source of truth; SVG is an editable view of it. Read [references/method.md](references/method.md) before extraction or drawing. Use only actual case materials as evidence. The synthetic example is an interface illustration, never biological evidence or an official case result.
 
+## Quick start
+
+1. Read `/input/task.md`, `/input/case.json`, every supplied source/PDF/figure, and `environment/resources.yaml`.
+2. Write `/app/output/result.json` with the exact `case_id` and full contract before extraction; build `/app/work/ir.json`.
+3. Validate the IR, compose the layered editable SVG (optionally reusing the symbol library), then validate IR↔SVG.
+4. Render real PNG/PDF, inspect them, and run the advisory layout audit.
+5. Audit the result contract and finalize status, uncertainty and version records honestly.
+
 ## Runtime contract and invocation
 
 1. Create `/app/work` and `/app/output`. Inventory all of `/input`; read `/input/task.md`, `/input/case.json`, and `environment/resources.yaml` first. Do not trust filenames, domain labels, memory, or a pre-extracted answer layer.
@@ -58,6 +66,16 @@ Honor the requested canvas and reading direction. Place compartments as labeled 
 
 Use a declared `viewBox`, real `<text>`/`<tspan>` labels, stable IDs, and named groups `layer-compartments`, `layer-membranes`, `layer-entities`, `layer-edges`, `layer-labels`, and `layer-legend`. Each IR entity has `entity-<id>` with `data-kind`, `data-label`, `data-source-ids`, and editable text; each edge has `edge-<id>` with `data-kind` and `data-source-ids`; each legend item has `legend-item-<id>` and `data-mapping-id`. Use `data-encoding-ids` on mapped targets and resolve all SVG marker references. Do not deliver a raster screenshot in an SVG wrapper as the editable source.
 
+Optional structural glyphs: [assets/symbols.svg](assets/symbols.svg) provides neutral compartment, membrane, receptor, protein, complex, activation, inhibition, binding and transport symbols; usage and styling rules are in [references/symbol-library.md](references/symbol-library.md). Reference them with `<use href="#sym-…">` and inline only the used definitions so the delivered SVG stays self-contained:
+
+```bash
+python "$SKILL_DIR/scripts/inline_symbols.py" \
+  --svg /app/output/pathway.svg --library "$SKILL_DIR/assets/symbols.svg" \
+  --output /app/output/pathway.svg
+```
+
+The library supplies shape grammar only; source evidence and task/data styling override its defaults. Never leave an external library reference in the delivered SVG.
+
 For an edit task, copy the supplied editable source into `/app/work` and edit that copy. Preserve original IDs, groups, styles, embedded assets, viewBox, unaffected text and geometry. Modify only evidenced targets, put additions in named groups, and log before/after values and parent/child hashes. Do not flatten, screenshot-replace, or redraw unaffected content. A raster-only original cannot recover full editability: disclose this and vectorize only evidence-backed additions if requested.
 
 ### 4. Render and inspect real PNG/PDF exports
@@ -76,17 +94,25 @@ python "$SKILL_DIR/scripts/validate_svg.py" \
 ```
 
 ```bash
+# Advisory semantic-layout audit: membrane/compartment geometry, edge endpoints/direction.
+python "$SKILL_DIR/scripts/audit_layout.py" --svg /app/output/pathway.svg \
+  --ir /app/work/ir.json --report /app/output/layout_audit.json
+```
+
+```bash
 # Final contract audit: exact case_id, contract fields/types, requested artifacts.
 python "$SKILL_DIR/scripts/check_result.py" --case /input/case.json \
   --result /app/output/result.json --artifact-dir /app/output \
   --require pathway.svg
 ```
 
+The layout audit is advisory: errors flag likely geometry mistakes (an integral-membrane entity that does not span the membrane, an entity outside its declared compartment, or an edge endpoint far from or reversed relative to its declared entities); warnings cover unverifiable geometry and spatial reading order. Fix errors or record why the composition intentionally differs; `--strict` makes warnings fail. It does not certify biology.
+
 Add one `--require` per artifact the task actually requests (for example a requested `pathway.png`/`pathway.pdf`, the IR when the contract requests it, or an edited source). A nonzero exit means fix the named result/artifact or keep the correct partial status; this audit does not certify biological correctness.
 
 Use the exact literals parsed from `task.md` for `REQUESTED_WIDTH` and `REQUESTED_HEIGHT` (for example `1200` or `180mm`), never defaults. Add `--png-size WIDTHxHEIGHT` when specified. Omit unavailable or unrequested preview arguments and explain why. Add `--require-group ID` for additional required layers. Nonzero exits identify invalid IR/XML, missing provenance/layers/editable labels, unresolved markers, inconsistent edge direction, invalid canvas expectations, external dependencies, legend mismatches, or malformed PNG/PDF containers. These checks do **not** prove scientific correctness or visual quality.
 
-Deliver applicable original-contract outputs plus final `pathway.svg`, real `pathway.png`/`pathway.pdf` when requested, `ir.json`, `source_map.json`, `data_visual_map.json` (or the IR equivalent), `versions.json`, `change_log.json`, `export_checks.json`, a passing `check_result.py` contract audit, and updated `result.json`. Versions include case/source/model-or-tool versions actually known, parent/source hashes, and artifact hashes. Change records identify each added/removed/modified entity, edge, localization, legend item, and data mapping with before/after content and evidence. Record open uncertainty and human-confirmation needs. `result.json` must retain every original contract field and point only to existing final artifacts.
+Deliver applicable original-contract outputs plus final `pathway.svg`, real `pathway.png`/`pathway.pdf` when requested, `ir.json`, `source_map.json`, `data_visual_map.json` (or the IR equivalent), `versions.json`, `change_log.json`, `export_checks.json`, an advisory `layout_audit.json`, a passing `check_result.py` contract audit, and updated `result.json`. Versions include case/source/model-or-tool versions actually known, parent/source hashes, and artifact hashes. Change records identify each added/removed/modified entity, edge, localization, legend item, and data mapping with before/after content and evidence. Record open uncertainty and human-confirmation needs. `result.json` must retain every original contract field and point only to existing final artifacts.
 
 ## Rubric gate and case router
 
@@ -98,9 +124,9 @@ Before finalizing, check each public dimension against actual artifacts:
 
 - **Actual effect (40):** requested pathway/files exist; gene/protein/complex/species identity, edge type, direction, compartments, branches, feedback and legend agree with the source; every required entity, interaction, branch/loop and export format is present; entity/edge/legend/source records are independently reviewable.
 - **Use gain (25):** the source-bound IR, composition patterns, validators and targeted edits reduce redraws and re-exports; record actual commands and hashes; do not claim an unmeasured baseline or score.
-- **Innovation (15):** semantic edge grammar, location/membrane constraints, branch/feedback preservation and evidence-locator auditing are the differentiators; demonstrate them in artifacts.
+- **Innovation (15):** semantic edge grammar, location/membrane constraints, branch/feedback preservation, evidence-locator auditing and geometry-constraint auditing are the differentiators; demonstrate them in artifacts.
 - **Reliability (10):** missing or ambiguous identity/direction/location, conflicting input and renderer failure each have an explicit outcome; never invent biology to complete a drawing.
-- **Ecosystem (10):** reusable composition patterns, validator CLIs, a clearly labeled synthetic input/output pair, negative tests, dependencies and limits are included.
+- **Ecosystem (10):** reusable composition patterns, a neutral symbol library, validator/audit CLIs, a clearly labeled synthetic input/output pair, negative tests, dependencies and limits are included.
 
 A technically valid SVG with a wrong biological claim is not complete.
 
@@ -126,7 +152,10 @@ python "$SKILL_DIR/scripts/validate_svg.py" \
   "$SKILL_DIR/examples/synthetic_minimal.svg" \
   --ir "$SKILL_DIR/examples/synthetic_minimal.json" \
   --expect-width 800 --expect-height 500
+python "$SKILL_DIR/scripts/audit_layout.py" \
+  --svg "$SKILL_DIR/examples/synthetic_minimal.svg" \
+  --ir "$SKILL_DIR/examples/synthetic_minimal.json"
 python -m unittest discover -s "$SKILL_DIR/tests" -v
 ```
 
-Both validator commands return 0 for the bundled synthetic pair; the unittest suite adds negative mutations (invalid edge kind, missing layer, edge-kind mismatch). No synthetic PNG/PDF or `result.json` is supplied as a substitute for actual runtime exports and case-specific results.
+Both validator commands return 0 for the bundled synthetic pair and the layout audit reports no errors; the unittest suite adds negative mutations (invalid edge kind, missing layer, edge-kind mismatch, wrong membrane location, reversed edge, missing/external symbol references). No synthetic PNG/PDF or `result.json` is supplied as a substitute for actual runtime exports and case-specific results.

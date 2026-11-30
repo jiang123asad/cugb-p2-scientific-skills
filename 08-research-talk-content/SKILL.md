@@ -117,6 +117,13 @@ python scripts/audit_talk.py audit \
 
 Replace `12` and `720` with the actual task values. A nonzero exit means the named checks failed; fix the artifact or honestly downgrade the result. Then independently inspect the PDF/PNGs and source mappings. Set final status to complete only if required artifacts exist and all material limitations are disclosed. Update `result.json` one last time with relative artifact paths, sources, uncertainties, versions/change records, and validation results in the original contract fields.
 
+## Pre-flight
+
+- Fixed audience, language, time and slide count were read from the task, not assumed.
+- Every requested artifact exists under `/app/output`; `result.json` references only real files and keeps the original contract.
+- Every page was rendered and visually reviewed; notes are additive and source-bound.
+- Unresolved issues are disclosed in `result.json`; a technical audit is not scientific approval.
+
 ## Rubric gate and case router
 
 Read [references/talk-patterns.md](references/talk-patterns.md) before choosing a narrative pattern.

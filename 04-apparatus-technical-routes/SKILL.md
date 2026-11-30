@@ -8,6 +8,14 @@ description: >-
 
 Create the requested figure from the case materials, not from domain expectations. The scientific graph is the product; layout is a view of that graph. Read [references/method.md](references/method.md) before drawing. The synthetic example is an interface illustration only, never case evidence.
 
+## Quick start
+
+1. Read `/input/task.md`, `/input/case.json`, every supplied source, and `environment/resources.yaml`.
+2. Write `/app/output/result.json` with the exact `case_id` and full contract before extraction; build the IR.
+3. Validate the IR, compose the layered editable SVG (optionally reusing the symbol library), then validate IR↔SVG.
+4. Render real PNG/PDF, inspect them, and run the advisory layout audit.
+5. Audit the result contract and finalize status, uncertainty and version records honestly.
+
 ## Runtime contract
 
 1. Create `/app/work` and `/app/output`. Read `/input/task.md`, `/input/case.json`, every actual supplied PDF, text file, table, image, and editable artifact, and `environment/resources.yaml`. Inventory all of `/input`; inspect content rather than trusting filenames or domain labels. For PDFs, inspect relevant text, figures, captions, and tables; for tables, inspect actual cells and units; for images, inspect visible features. Record unreadable or unsupported items explicitly.
@@ -52,6 +60,16 @@ Treat every error as a drawing blocker. Resolve it from evidence or record an ho
 
 Generate SVG with a declared `viewBox` and requested canvas. Keep text as `<text>`/`<tspan>`, not outlined glyphs or a raster screenshot. Use stable IDs and named groups: `layer-entities`, `layer-connections`, `layer-steps`, `layer-labels`, and, when needed, `layer-legend`. Each IR object has a corresponding `entity-*`, `connection-*`, `flow-*`, or `step-*` group with `data-source-ids`. Keep arrowheads, line styles, colors, and legends consistent with the IR.
 
+Optional structural glyphs: [assets/symbols.svg](assets/symbols.svg) provides neutral unit, pump, vessel, valve, junction, flow, recycle, step-badge and port symbols; usage and styling rules are in [references/symbol-library.md](references/symbol-library.md). Reference them with `<use href="#sym-…">` and inline only the used definitions so the delivered SVG stays self-contained:
+
+```bash
+python "$SKILL_DIR/scripts/inline_symbols.py" \
+  --svg /app/output/figure.svg --library "$SKILL_DIR/assets/symbols.svg" \
+  --output /app/output/figure.svg
+```
+
+The library supplies equipment/route grammar only; source evidence and task styling override its defaults. Never leave an external library reference in the delivered SVG.
+
 For an edit task, copy the supplied source to `/app/work` and edit that copy. Preserve original IDs, groups, embedded assets, styles, and unaffected geometry; place revisions in named groups and log before/after values. Do not flatten a source, replace it with a screenshot, or redraw unaffected content unnecessarily. A raster-only original cannot be represented as a genuinely layered source: provide only evidence-backed vector additions and disclose the limitation.
 
 Use a deterministic left-to-right or task-specified main sequence, explicit junctions for split/merge, and visibly closed recycle paths. Route connectors to their declared ports. Do not infer a missing pipe merely to make the layout neat.
@@ -72,17 +90,25 @@ python "$SKILL_DIR/scripts/validate_svg.py" \
 ```
 
 ```bash
+# Advisory semantic-layout audit: connection/flow endpoints, directions, step numbers.
+python "$SKILL_DIR/scripts/audit_layout.py" --svg /app/output/figure.svg \
+  --ir /app/work/ir.json --report /app/output/layout_audit.json
+```
+
+```bash
 # Final contract audit: exact case_id, contract fields/types, requested artifacts.
 python "$SKILL_DIR/scripts/check_result.py" --case /input/case.json \
   --result /app/output/result.json --artifact-dir /app/output \
   --require figure.svg
 ```
 
+The layout audit is advisory: errors flag likely geometry mistakes (a connection or flow endpoint not attached to its declared entity, or a flow arrow reversed relative to its from/to); warnings cover unverifiable geometry and step-number visibility. Fix errors or record why the composition intentionally differs; `--strict` makes warnings fail. It does not certify apparatus correctness.
+
 Add one `--require` per artifact the task actually requests (for example a requested `figure.png`/`figure.pdf`, the IR when the contract requests it, or an edited source). A nonzero exit means fix the named result/artifact or keep the correct partial status; this audit does not certify apparatus correctness.
 
 Set `REQUESTED_WIDTH` and `REQUESTED_HEIGHT` to the exact literal values parsed from `task.md` (for example `1200` or `180mm`); never substitute defaults. Omit preview arguments for previews that were not requested or could not be rendered; document that omission. Use `--png-size WIDTHxHEIGHT` when pixel dimensions are specified. Add `--require-group ID` for task-specific layers. The validator returns nonzero on malformed XML/IR references, duplicate IDs, missing layers or source IDs, absent editable text, invalid canvas expectations, external dependencies, or invalid PNG/PDF containers. It does **not** prove scientific correctness or visual fidelity.
 
-Deliver at least the applicable contract outputs: final `figure.svg`, real `figure.png`/`figure.pdf`, `ir.json`, `data_visual_map.json` (or the equivalent IR section), `source_map.json`, `versions.json`, `change_log.json`, `export_checks.json`, a passing `check_result.py` contract audit, and updated `result.json`. Include source/case identifiers, artifact hashes, parent version, per-element edits, uncertainty, and human-confirmation needs. Ensure `result.json` points only to existing final artifacts and retains every original contract field.
+Deliver at least the applicable contract outputs: final `figure.svg`, real `figure.png`/`figure.pdf`, `ir.json`, `data_visual_map.json` (or the equivalent IR section), `source_map.json`, `versions.json`, `change_log.json`, `export_checks.json`, an advisory `layout_audit.json`, a passing `check_result.py` contract audit, and updated `result.json`. Include source/case identifiers, artifact hashes, parent version, per-element edits, uncertainty, and human-confirmation needs. Ensure `result.json` points only to existing final artifacts and retains every original contract field.
 
 ## Rubric gate and case router
 
@@ -94,9 +120,9 @@ Before finalizing, check each public dimension against actual artifacts:
 
 - **Actual effect (40):** requested figure/files exist; equipment, ports, connections, flow directions, step order/numbering, splits, merges, recycles and data mappings agree with the source; all required components and export formats are present; connection/flow/step/source records are independently reviewable.
 - **Use gain (25):** the entity-port-connection-flow IR, composition patterns, validators and targeted edits reduce redraws and re-exports; record actual commands and hashes; do not claim an unmeasured baseline or score.
-- **Innovation (15):** separate connection/flow semantics, port-aware routing, split/merge/recycle preservation and evidence-locator auditing are the differentiators; demonstrate them in artifacts.
+- **Innovation (15):** separate connection/flow semantics, port-aware routing, split/merge/recycle preservation, evidence-locator auditing and geometry-constraint auditing are the differentiators; demonstrate them in artifacts.
 - **Reliability (10):** missing or ambiguous port/direction/numbering, conflicting input and renderer failure each have an explicit outcome; never invent a pipe, stage, or flow to complete a drawing.
-- **Ecosystem (10):** reusable composition patterns, validator CLIs, clearly labeled synthetic input/output examples, negative tests, dependencies and limits are included.
+- **Ecosystem (10):** reusable composition patterns, a neutral symbol library, validator/audit CLIs, clearly labeled synthetic input/output examples, negative tests, dependencies and limits are included.
 
 A technically valid SVG with a wrong apparatus topology is not complete.
 
@@ -120,7 +146,10 @@ python "$SKILL_DIR/scripts/validate_svg.py" \
   "$SKILL_DIR/examples/synthetic_minimal.svg" \
   --ir "$SKILL_DIR/examples/synthetic_minimal.json" \
   --expect-width 1000 --expect-height 640
+python "$SKILL_DIR/scripts/audit_layout.py" \
+  --svg "$SKILL_DIR/examples/synthetic_minimal.svg" \
+  --ir "$SKILL_DIR/examples/synthetic_minimal.json"
 python -m unittest discover -s "$SKILL_DIR/tests" -v
 ```
 
-Both validator commands return 0 for the bundled synthetic pair; the unittest suite adds negative mutations (orphan flow reference, missing layer, missing source IDs).
+Both validator commands return 0 for the bundled synthetic pair and the layout audit reports no errors; the unittest suite adds negative mutations (orphan flow reference, missing layer, missing source IDs, reversed flow, detached connection, missing/external symbol references).

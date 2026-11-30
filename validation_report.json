@@ -4,55 +4,55 @@
     {
       "name": "01-source-bound-schematics",
       "files": 10,
-      "bytes": 127803,
+      "bytes": 128170,
       "errors": []
     },
     {
       "name": "02-source-value-charts",
       "files": 14,
-      "bytes": 175469,
+      "bytes": 175850,
       "errors": []
     },
     {
       "name": "03-biological-pathway-diagrams",
-      "files": 11,
-      "bytes": 110241,
+      "files": 16,
+      "bytes": 150235,
       "errors": []
     },
     {
       "name": "04-apparatus-technical-routes",
-      "files": 11,
-      "bytes": 66498,
+      "files": 16,
+      "bytes": 105873,
       "errors": []
     },
     {
       "name": "05-graphical-abstracts",
-      "files": 11,
-      "bytes": 68918,
+      "files": 16,
+      "bytes": 107700,
       "errors": []
     },
     {
       "name": "06-paper-to-academic-slides",
       "files": 13,
-      "bytes": 194701,
+      "bytes": 195117,
       "errors": []
     },
     {
       "name": "07-academic-slide-editor",
       "files": 16,
-      "bytes": 265261,
+      "bytes": 265677,
       "errors": []
     },
     {
       "name": "08-research-talk-content",
       "files": 10,
-      "bytes": 138536,
+      "bytes": 138952,
       "errors": []
     },
     {
       "name": "09-slide-template-adapter",
       "files": 10,
-      "bytes": 152274,
+      "bytes": 152690,
       "errors": []
     }
   ],

@@ -8,6 +8,14 @@ description: >-
 
 Compress the supplied research into one evidence-bound reading path. Do not make a collage of every finding and do not promote a hypothesis into a result. Read [references/method.md](references/method.md) before drawing. The synthetic example defines an interface only, never case evidence.
 
+## Quick start
+
+1. Read `/input/task.md`, `/input/case.json`, every supplied source, and `environment/resources.yaml`.
+2. Write `/app/output/result.json` with the exact `case_id` and full contract before extraction; build the panel-claim-evidence IR.
+3. Validate the IR, compose the one-page editable SVG (optionally reusing the symbol library), then validate IR↔SVG.
+4. Render real PNG/PDF, inspect them, and run the advisory layout audit.
+5. Audit the result contract and finalize status, uncertainty and version records honestly.
+
 ## Runtime contract
 
 1. Create `/app/work` and `/app/output`. Read `/input/task.md`, `/input/case.json`, every actual supplied PDF, text file, table, image, and editable artifact, and `environment/resources.yaml`. Inventory all of `/input`; inspect content rather than filenames or domain labels. For PDFs, inspect relevant body text, figures, captions, and tables; for tables, inspect actual cells and units; for images, inspect visible encodings. Record unreadable or unsupported inputs explicitly.
@@ -54,6 +62,17 @@ Honor the requested canvas and reading direction. Use clear panel titles/numbers
 
 Use SVG `<text>`/`<tspan>` for editable text and stable named groups: `layer-panels`, `layer-arrows`, `layer-labels`, `layer-legend`, plus `panel-*` and `visual-*` groups. Attach `data-source-ids` to panel and visual groups. Include a declared `viewBox`; do not deliver a raster image inside an SVG wrapper as the editable source.
 
+Optional structural glyphs: [assets/symbols.svg](assets/symbols.svg) provides neutral panel, step-badge, arrow, result-bar, axis, legend-item and bracket symbols; usage and styling rules are in [references/symbol-library.md](references/symbol-library.md). Reference them with `<use href="#sym-…">` and inline only the used definitions so the delivered SVG stays self-contained:
+
+```bash
+python "$SKILL_DIR/scripts/inline_symbols.py" \
+  --svg /app/output/graphical_abstract.svg \
+  --library "$SKILL_DIR/assets/symbols.svg" \
+  --output /app/output/graphical_abstract.svg
+```
+
+The library supplies page grammar only; source evidence and task/data styling override its defaults. Never leave an external library reference in the delivered SVG; a schematic glyph must never masquerade as a measured quantitative mark.
+
 For source-preserving edits, copy the original to `/app/work`; retain original IDs, groups, embedded assets, styles, and unaffected geometry. Modify only evidenced elements, place changes in named groups, and log before/after content. Never flatten the source or replace it with a screenshot. If the only source is raster, disclose that full editability cannot be recovered and vectorize only evidence-backed additions.
 
 ### 4. Render real previews and inspect the page
@@ -73,17 +92,25 @@ python "$SKILL_DIR/scripts/validate_svg.py" \
 ```
 
 ```bash
+# Advisory semantic-layout audit: reading order, panel dominance, overlap, visible units.
+python "$SKILL_DIR/scripts/audit_layout.py" --svg /app/output/graphical_abstract.svg \
+  --ir /app/work/ir.json --report /app/output/layout_audit.json
+```
+
+```bash
 # Final contract audit: exact case_id, contract fields/types, requested artifacts.
 python "$SKILL_DIR/scripts/check_result.py" --case /input/case.json \
   --result /app/output/result.json --artifact-dir /app/output \
   --require graphical_abstract.svg
 ```
 
+The layout audit is advisory: warnings flag a reading order that does not match a top-to-bottom/left-to-right scan, a core-result panel smaller than another panel, overlapping panels, or a declared unit that is not visible. Fix what is a real defect or record why the composition intentionally differs; `--strict` makes warnings fail. It does not certify scientific correctness.
+
 Add one `--require` per artifact the task actually requests (for example a requested `graphical_abstract.png`/`graphical_abstract.pdf`, the IR when the contract requests it, or an edited source). A nonzero exit means fix the named result/artifact or keep the correct partial status; this audit does not certify scientific correctness.
 
 Set `REQUESTED_WIDTH` and `REQUESTED_HEIGHT` to the exact literal values parsed from `task.md` (for example `1200` or `180mm`); never substitute defaults. Use `--png-size WIDTHxHEIGHT` when specified; omit unavailable/unrequested previews and explain why. Add `--require-group ID` for additional task layers. Nonzero exit identifies malformed SVG/IR references, missing one-page/layer provenance structure, duplicate IDs, absent editable text, invalid canvas expectations, external dependencies, or malformed PNG/PDF containers. It does not prove scientific correctness or aesthetic quality.
 
-Deliver applicable contract outputs: final layered SVG, real PNG/PDF previews, `ir.json`, `panel_claim_evidence.json` (or equivalent IR section), `data_visual_map.json`, `source_map.json`, `versions.json`, `change_log.json`, `export_checks.json`, a passing `check_result.py` contract audit, and updated `result.json`. Versions include parent/source hashes and actual per-element changes. `result.json` must reference only existing artifacts and retain every original output-contract field, uncertainty, and human-confirmation need.
+Deliver applicable contract outputs: final layered SVG, real PNG/PDF previews, `ir.json`, `panel_claim_evidence.json` (or equivalent IR section), `data_visual_map.json`, `source_map.json`, `versions.json`, `change_log.json`, `export_checks.json`, an advisory `layout_audit.json`, a passing `check_result.py` contract audit, and updated `result.json`. Versions include parent/source hashes and actual per-element changes. `result.json` must reference only existing artifacts and retain every original output-contract field, uncertainty, and human-confirmation need.
 
 ## Rubric gate and case router
 
@@ -95,9 +122,9 @@ Before finalizing, check each public dimension against actual artifacts:
 
 - **Actual effect (40):** requested one-page abstract/files exist; the question, method, core result and conclusion are source-supported; entities, spatial relations, quantitative encodings, legends and units agree with the source; the panel-claim-evidence chain is independently reviewable.
 - **Use gain (25):** the panel/claim/evidence IR, composition patterns, validators and targeted edits reduce redraws and re-exports; record actual commands and hashes; do not claim an unmeasured baseline or score.
-- **Innovation (15):** explicit reading order, schematic-versus-quantitative separation, panel-claim-evidence binding and evidence-locator auditing are the differentiators; demonstrate them in artifacts.
+- **Innovation (15):** explicit reading order, schematic-versus-quantitative separation, panel-claim-evidence binding, evidence-locator auditing and spatial/dominance auditing are the differentiators; demonstrate them in artifacts.
 - **Reliability (10):** missing result/value/unit, conflicting claims and renderer failure each have an explicit outcome; never invent a result or quantitative scale to fill the page.
-- **Ecosystem (10):** reusable composition patterns, validator CLIs, clearly labeled synthetic input/output examples, negative tests, dependencies and limits are included.
+- **Ecosystem (10):** reusable composition patterns, a neutral symbol library, validator/audit CLIs, clearly labeled synthetic input/output examples, negative tests, dependencies and limits are included.
 
 A readable page with an unsupported or misread core result is not complete.
 
@@ -121,7 +148,10 @@ python "$SKILL_DIR/scripts/validate_svg.py" \
   "$SKILL_DIR/examples/synthetic_minimal.svg" \
   --ir "$SKILL_DIR/examples/synthetic_minimal.json" \
   --expect-width 1200 --expect-height 675
+python "$SKILL_DIR/scripts/audit_layout.py" \
+  --svg "$SKILL_DIR/examples/synthetic_minimal.svg" \
+  --ir "$SKILL_DIR/examples/synthetic_minimal.json"
 python -m unittest discover -s "$SKILL_DIR/tests" -v
 ```
 
-Both validator commands return 0 for the bundled synthetic pair; the unittest suite adds negative mutations (missing conclusion role, incomplete reading order, missing layer).
+Both validator commands return 0 for the bundled synthetic pair and the layout audit reports no errors; the unittest suite adds negative mutations (missing conclusion role, incomplete reading order, missing layer, non-spatial reading order, missing visible unit, missing/external symbol references).

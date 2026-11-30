@@ -139,6 +139,13 @@ python "$PAPER_SLIDES_SKILL_DIR/scripts/test_synthetic.py" \
 
 It uses a real minimal PPTX template when `python-pptx` is importable, real available PDF rasterization, explicit failure cases, and deterministic duplicate builds. Use a new empty test work directory for each independent run. A missing Office/LibreOffice exporter is reported as a skipped full-export test, while the no-exporter failure path is still tested. Read the JSON summary; never convert skips into passes.
 
+## Pre-flight
+
+- Fixed audience, language, time and slide count were read from the task, not assumed.
+- Every requested artifact exists under `/app/output`; `result.json` references only real files and keeps the original contract.
+- Every page was rendered and visually reviewed; notes are additive and source-bound.
+- Unresolved issues are disclosed in `result.json`; a technical audit is not scientific approval.
+
 ## Rubric gate and case router
 
 Read [references/slide-patterns.md](references/slide-patterns.md) before planning pages.

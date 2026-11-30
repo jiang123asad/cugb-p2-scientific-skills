@@ -8,6 +8,13 @@ description: >-
 
 The deliverable is a reproducible, editable chart whose visible encodings can be traced in both directions between source cells and marks. Read [references/method.md](references/method.md) before extraction or drawing. The synthetic example is an interface illustration only, never case evidence.
 
+## Quick start
+
+1. Read `/input/task.md`, `/input/case.json`, every supplied source, and `environment/resources.yaml`.
+2. Run `init-result`; freeze the data and build the bidirectional cell↔mark mapping.
+3. Run `validate_mapping`, `build` the final artifacts, then `verify-rerender` and `audit-design`.
+4. Run `check_result.py` and finalize the contract-shaped result honestly.
+
 ## Runtime contract
 
 1. Create `/app/work` and `/app/output`. Read `/input/task.md`, `/input/case.json`, every actual supplied PDF, table, text/data file, source image, and editable artifact, plus `/app/environment/resources.yaml` (or the documented `environment/resources.yaml` location). Inventory all of `/input`; inspect contents rather than filenames or domain labels. For PDFs, inspect relevant tables, figures, captions, and notes; for source images, inspect visible axes, ticks, legends, and labels. Record unreadable or unsupported inputs explicitly.

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true">
+  <title>Synthetic structural symbol library for graphical abstracts</title>
+  <desc>Neutral, editable structural glyphs. Inline only the symbols a figure uses; never reference this file from a delivered SVG. Styling and scientific meaning come from the case.</desc>
+  <defs>
+    <symbol id="sym-panel" viewBox="0 0 300 180">
+      <rect x="1" y="1" width="298" height="178" rx="12" fill="#f8fafc" stroke="currentColor" stroke-width="2"/>
+    </symbol>
+    <symbol id="sym-step-badge" viewBox="0 0 40 40">
+      <circle cx="20" cy="20" r="18" fill="#ffffff" stroke="currentColor" stroke-width="2.5"/>
+    </symbol>
+    <symbol id="sym-arrow" viewBox="0 0 100 20">
+      <line x1="0" y1="10" x2="86" y2="10" stroke="currentColor" stroke-width="3"/>
+      <path d="M 86 3 L 100 10 L 86 17 z" fill="currentColor"/>
+    </symbol>
+    <symbol id="sym-result-bar" viewBox="0 0 120 80">
+      <rect x="4" y="8" width="96" height="40" fill="#c9a44a" stroke="currentColor" stroke-width="2"/>
+      <line x1="4" y1="62" x2="116" y2="62" stroke="currentColor" stroke-width="2"/>
+    </symbol>
+    <symbol id="sym-axis" viewBox="0 0 120 100">
+      <path d="M 10 4 L 10 90 L 116 90" stroke="currentColor" stroke-width="2" fill="none"/>
+    </symbol>
+    <symbol id="sym-legend-item" viewBox="0 0 140 20">
+      <rect x="1" y="4" width="24" height="12" fill="#c9a44a" stroke="currentColor" stroke-width="1.5"/>
+      <line x1="34" y1="10" x2="138" y2="10" stroke="currentColor" stroke-width="1" opacity="0.3"/>
+    </symbol>
+    <symbol id="sym-conclusion-bracket" viewBox="0 0 120 20">
+      <path d="M 4 4 L 4 16 L 116 16 L 116 4" stroke="currentColor" stroke-width="2" fill="none"/>
+    </symbol>
+  </defs>
+</svg>

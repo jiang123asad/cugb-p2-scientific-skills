@@ -144,6 +144,13 @@ python "$ACADEMIC_EDITOR_SKILL_DIR/scripts/test_synthetic.py" \
 
 Use a new empty test work directory for each independent run. The synthetic suite exercises real template generation, deterministic rebuilds, notes/native exhibits, renderer failure/rasterization, scoped text/notes/move/image edits, unknown-part preservation, immutable baselines, scientific-token and ambiguity rejection, out-of-scope diffs, and the unchanged `pptx_diff.py` CLI. Missing `python-pptx` skips dependency fixtures; missing Office/LibreOffice skips full export while still testing the honest failure record. Skips are not passes and no score is produced.
 
+## Pre-flight
+
+- Fixed audience, language, time and slide count were read from the task, not assumed.
+- Every requested artifact exists under `/app/output`; `result.json` references only real files and keeps the original contract.
+- Every page was rendered and visually reviewed; notes are additive and source-bound.
+- Unresolved issues are disclosed in `result.json`; a technical audit is not scientific approval.
+
 ## Rubric gate and case router
 
 Read [references/slide-patterns.md](references/slide-patterns.md) before choosing page or edit operations.

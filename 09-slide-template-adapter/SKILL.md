@@ -109,6 +109,13 @@ Append each draft/export/fix to `versions/change_log.jsonl` with version, reason
 
 Update `result.json` incrementally with final relative paths, source/template/deck hashes and locators, uncertainties, environment/render status, validation, and version records in the original fields. Complete status requires all mandatory artifacts and disclosed limitations. If export or a required inheritance condition fails, deliver the honest editable partial and diagnostics without claiming full success.
 
+## Pre-flight
+
+- Fixed audience, language, time and slide count were read from the task, not assumed.
+- Every requested artifact exists under `/app/output`; `result.json` references only real files and keeps the original contract.
+- Every page was rendered and visually reviewed; notes are additive and source-bound.
+- Unresolved issues are disclosed in `result.json`; a technical audit is not scientific approval.
+
 ## Rubric gate and case router
 
 Read [references/template-patterns.md](references/template-patterns.md) before mapping content to template layouts.
