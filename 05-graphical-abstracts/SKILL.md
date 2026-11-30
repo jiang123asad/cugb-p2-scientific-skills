@@ -72,9 +72,18 @@ python "$SKILL_DIR/scripts/validate_svg.py" \
   --expect-width "$REQUESTED_WIDTH" --expect-height "$REQUESTED_HEIGHT"
 ```
 
+```bash
+# Final contract audit: exact case_id, contract fields/types, requested artifacts.
+python "$SKILL_DIR/scripts/check_result.py" --case /input/case.json \
+  --result /app/output/result.json --artifact-dir /app/output \
+  --require graphical_abstract.svg
+```
+
+Add one `--require` per artifact the task actually requests (for example a requested `graphical_abstract.png`/`graphical_abstract.pdf`, the IR when the contract requests it, or an edited source). A nonzero exit means fix the named result/artifact or keep the correct partial status; this audit does not certify scientific correctness.
+
 Set `REQUESTED_WIDTH` and `REQUESTED_HEIGHT` to the exact literal values parsed from `task.md` (for example `1200` or `180mm`); never substitute defaults. Use `--png-size WIDTHxHEIGHT` when specified; omit unavailable/unrequested previews and explain why. Add `--require-group ID` for additional task layers. Nonzero exit identifies malformed SVG/IR references, missing one-page/layer provenance structure, duplicate IDs, absent editable text, invalid canvas expectations, external dependencies, or malformed PNG/PDF containers. It does not prove scientific correctness or aesthetic quality.
 
-Deliver applicable contract outputs: final layered SVG, real PNG/PDF previews, `ir.json`, `panel_claim_evidence.json` (or equivalent IR section), `data_visual_map.json`, `source_map.json`, `versions.json`, `change_log.json`, `export_checks.json`, and updated `result.json`. Versions include parent/source hashes and actual per-element changes. `result.json` must reference only existing artifacts and retain every original output-contract field, uncertainty, and human-confirmation need.
+Deliver applicable contract outputs: final layered SVG, real PNG/PDF previews, `ir.json`, `panel_claim_evidence.json` (or equivalent IR section), `data_visual_map.json`, `source_map.json`, `versions.json`, `change_log.json`, `export_checks.json`, a passing `check_result.py` contract audit, and updated `result.json`. Versions include parent/source hashes and actual per-element changes. `result.json` must reference only existing artifacts and retain every original output-contract field, uncertainty, and human-confirmation need.
 
 ## Rubric gate and case router
 

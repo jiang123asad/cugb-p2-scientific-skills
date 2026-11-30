@@ -71,9 +71,18 @@ python "$SKILL_DIR/scripts/validate_svg.py" \
   --expect-width "$REQUESTED_WIDTH" --expect-height "$REQUESTED_HEIGHT"
 ```
 
+```bash
+# Final contract audit: exact case_id, contract fields/types, requested artifacts.
+python "$SKILL_DIR/scripts/check_result.py" --case /input/case.json \
+  --result /app/output/result.json --artifact-dir /app/output \
+  --require figure.svg
+```
+
+Add one `--require` per artifact the task actually requests (for example a requested `figure.png`/`figure.pdf`, the IR when the contract requests it, or an edited source). A nonzero exit means fix the named result/artifact or keep the correct partial status; this audit does not certify apparatus correctness.
+
 Set `REQUESTED_WIDTH` and `REQUESTED_HEIGHT` to the exact literal values parsed from `task.md` (for example `1200` or `180mm`); never substitute defaults. Omit preview arguments for previews that were not requested or could not be rendered; document that omission. Use `--png-size WIDTHxHEIGHT` when pixel dimensions are specified. Add `--require-group ID` for task-specific layers. The validator returns nonzero on malformed XML/IR references, duplicate IDs, missing layers or source IDs, absent editable text, invalid canvas expectations, external dependencies, or invalid PNG/PDF containers. It does **not** prove scientific correctness or visual fidelity.
 
-Deliver at least the applicable contract outputs: final `figure.svg`, real `figure.png`/`figure.pdf`, `ir.json`, `data_visual_map.json` (or the equivalent IR section), `source_map.json`, `versions.json`, `change_log.json`, `export_checks.json`, and updated `result.json`. Include source/case identifiers, artifact hashes, parent version, per-element edits, uncertainty, and human-confirmation needs. Ensure `result.json` points only to existing final artifacts and retains every original contract field.
+Deliver at least the applicable contract outputs: final `figure.svg`, real `figure.png`/`figure.pdf`, `ir.json`, `data_visual_map.json` (or the equivalent IR section), `source_map.json`, `versions.json`, `change_log.json`, `export_checks.json`, a passing `check_result.py` contract audit, and updated `result.json`. Include source/case identifiers, artifact hashes, parent version, per-element edits, uncertainty, and human-confirmation needs. Ensure `result.json` points only to existing final artifacts and retains every original contract field.
 
 ## Rubric gate and case router
 

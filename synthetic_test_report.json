@@ -6,7 +6,7 @@
     {
       "skill": "01-source-bound-schematics",
       "returncode": 0,
-      "seconds": 1.375,
+      "seconds": 1.312,
       "command": [
         "D:\\python\\python.exe",
         "-m",
@@ -20,7 +20,7 @@
     {
       "skill": "02-source-value-charts",
       "returncode": 0,
-      "seconds": 1.531,
+      "seconds": 1.985,
       "command": [
         "D:\\python\\python.exe",
         "-m",
@@ -34,7 +34,7 @@
     {
       "skill": "03-biological-pathway-diagrams",
       "returncode": 0,
-      "seconds": 0.765,
+      "seconds": 1.265,
       "command": [
         "D:\\python\\python.exe",
         "-m",
@@ -48,7 +48,7 @@
     {
       "skill": "04-apparatus-technical-routes",
       "returncode": 0,
-      "seconds": 0.657,
+      "seconds": 1.125,
       "command": [
         "D:\\python\\python.exe",
         "-m",
@@ -62,7 +62,7 @@
     {
       "skill": "05-graphical-abstracts",
       "returncode": 0,
-      "seconds": 0.672,
+      "seconds": 1.157,
       "command": [
         "D:\\python\\python.exe",
         "-m",
@@ -76,7 +76,7 @@
     {
       "skill": "06-paper-to-academic-slides",
       "returncode": 0,
-      "seconds": 3.546,
+      "seconds": 3.531,
       "command": [
         "D:\\python\\python.exe",
         "scripts/test_synthetic.py"
@@ -85,7 +85,7 @@
     {
       "skill": "07-academic-slide-editor",
       "returncode": 0,
-      "seconds": 6.063,
+      "seconds": 5.859,
       "command": [
         "D:\\python\\python.exe",
         "scripts/test_synthetic.py"
@@ -94,7 +94,7 @@
     {
       "skill": "08-research-talk-content",
       "returncode": 0,
-      "seconds": 5.453,
+      "seconds": 5.391,
       "command": [
         "D:\\python\\python.exe",
         "-m",
@@ -108,7 +108,7 @@
     {
       "skill": "09-slide-template-adapter",
       "returncode": 0,
-      "seconds": 6.359,
+      "seconds": 6.281,
       "command": [
         "D:\\python\\python.exe",
         "-m",

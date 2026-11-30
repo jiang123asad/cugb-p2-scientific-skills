@@ -105,6 +105,15 @@ python "$SKILL_DIR/scripts/validate_artifacts.py" /app/output/figure.svg \
   --expect-width "$REQUESTED_WIDTH" --expect-height "$REQUESTED_HEIGHT"
 ```
 
+```bash
+# Final contract audit: exact case_id, contract fields/types, requested artifacts.
+python "$SKILL_DIR/scripts/check_result.py" --case /input/case.json \
+  --result /app/output/result.json --artifact-dir /app/output \
+  --require figure.svg
+```
+
+Add one `--require` per artifact the task actually requests (for example a requested `figure.png`, `figure.pdf`, edited source, or mapping file). A nonzero exit means fix the named result/artifact or keep the correct partial status; this audit does not certify scientific correctness.
+
 Use literal dimensions parsed from `task.md`; add `--png-size WIDTHxHEIGHT` when specified. Omit unavailable/unrequested previews and explain the omission. For source-preserving edits add `--original-svg /app/work/original.svg --change-log /app/output/change_log.json`; the validator checks logged additions/updates/removals, source/output hashes, and unchanged identified elements. For a disclosed raster-bearing original, add `--allow-images` only when those images are preserved evidence, not a substitute for an editable new chart.
 
 Deliver applicable contract outputs: `figure.svg`, real `figure.png`/`figure.pdf`, `chart_data.json`, `mapping.json`, `plot_chart.py`, resolved `style.json`, `source_map.json`, `versions.json`, `change_log.json`, `export_checks.json`, validation logs, and updated `result.json`. Versions include actual source/parent/output hashes and rerun commands. Export checks include renderer/version, exit status, dimensions/DPI, observed fonts/fallbacks, colors, hashes, and residual defects. `result.json` points only to existing files and retains uncertainty and human-confirmation needs.
@@ -116,7 +125,7 @@ Deliver applicable contract outputs: `figure.svg`, real `figure.png`/`figure.pdf
 | Task completion | Re-read `task.md` and the frozen output contract; map each requested chart/panel/format/style/edit to existing artifacts. Missing requested work keeps `result.json` partial. |
 | Correctness | Run `validate_mapping.py --strict --verify-source-hashes`; inspect each final mark against raw/value/unit and scale, including error meaning and category/legend alignment. Never treat a container pass as scientific approval. |
 | Completeness | Check editable data/axes/labels/legend layers, ticks, units, error caps, source IDs, supplied annotations/sample sizes, script, and requested exports. `audit-design --strict` must pass with no overflow/collision/font/stroke/contrast/mapping errors. |
-| Verifiability | Deliver frozen data/mapping/style, self-contained `plot_chart.py`, `build_audit.json`, `design_audit.json`, `rerender_check.json`, real renderer `export_checks.json`, and change/source records. Independently rerun the script. |
+| Verifiability | Deliver frozen data/mapping/style, self-contained `plot_chart.py`, `build_audit.json`, `design_audit.json`, `rerender_check.json`, real renderer `export_checks.json`, a passing `check_result.py` contract audit, and change/source records. Independently rerun the script. |
 | Use gain and efficiency | Use `update-cell` plus deterministic rebuild instead of manual SVG edits. Only when requested comparison runs actually occurred, record identical inputs/settings, measured elapsed time, manual fixes, rerender count, and hashes; never invent a baseline, gain, or score. |
 | Final visual quality | Inspect final-size PNG and rendered PDF pages for clipping, long-label/category collision, font substitution/tofu, distinguishability without color, legend/mark consistency, and error-bar alignment. Repair frozen inputs/style and rerun all affected checks. |
 

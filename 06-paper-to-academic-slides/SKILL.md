@@ -7,6 +7,14 @@ description: Convert an actual paper and a supplied PowerPoint template into a f
 
 Build the talk from the supplied evidence, not from a generic paper-summary pattern. The deliverable is both an editable presentation and its reviewable evidence trail.
 
+## Quick start
+
+1. Read `/input/task.md`, `/input/case.json`, every named paper/material, the actual template, and `environment/resources.yaml`.
+2. Run `scripts/result_bootstrap.py` to create the contract-shaped partial result.
+3. Build the source ledger and fixed-length plan, then `scripts/build_deck.py` against the actual template.
+4. Export with `scripts/render_deck.py`, inspect every page, then run `scripts/quality_gate.py` and `scripts/audit_presentation.py`.
+5. Finalize the result honestly; a zero-exit audit is not scientific approval.
+
 ## Trigger and boundary
 
 **Trigger when** the request asks to turn a paper, preprint, or research material into an academic PPT/PPTX, designs a paper talk around a supplied template, or requires page-level claim/evidence/source mapping and speaker notes.

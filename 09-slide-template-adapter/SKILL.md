@@ -8,6 +8,14 @@ description: >-
 
 Treat the supplied PPTX as a package of masters, layouts, placeholders, themes, media, and relationships—not as a collection of page screenshots. Apply the actual template to **every** slide while preserving scientific content and source traceability. A visually similar cover is not template inheritance, and a technical pass does not certify scientific quality.
 
+## Quick start
+
+1. Read `/input/task.md`, `/input/case.json`, sources, the actual template, and every required starting deck.
+2. Run `scripts/audit_deck.py init-result` and inspect template/starting-deck inheritance.
+3. Write `deck_plan.json`, adapt through actual layouts, and fit content with contain-fit rules.
+4. Export the final PPTX with `scripts/render_deck.py` and inspect all pages.
+5. Run `scripts/audit_deck.py audit` and finalize honestly.
+
 ## Non-negotiables
 
 - Read `/input/task.md`, `/input/case.json`, all actual papers/materials, the actual template, the actual starting deck whenever edit/adapt is required, and `environment/resources.yaml`. Do not infer source content or template appearance from names.

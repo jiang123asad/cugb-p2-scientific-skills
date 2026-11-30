@@ -59,6 +59,27 @@ class SchematicToolTests(unittest.TestCase):
         report = tool.verify_rerender(ir_path, output / "schematic.svg", self.root / "rerender.json")
         self.assertTrue(report["byte_identical"])
 
+    def test_audit_result_contract_and_missing_field(self):
+        _, output = self.render()
+        case_path = SKILL_DIR / "examples" / "synthetic" / "case.json"
+        result = {
+            "case_id": "synthetic-minimal",
+            "status": "complete",
+            "editable_source": "schematic.svg",
+            "png_export": "schematic.png",
+            "pdf_export": "schematic.pdf",
+            "source_change_export_records": {"audit_path": "export_audit.json"},
+            "uncertainties": [],
+            "failures": [],
+        }
+        result_path = self.root / "result.json"
+        result_path.write_text(json.dumps(result), encoding="utf-8")
+        tool.audit_result(case_path, result_path, output)
+        del result["pdf_export"]
+        result_path.write_text(json.dumps(result), encoding="utf-8")
+        with self.assertRaises(tool.ToolError):
+            tool.audit_result(case_path, result_path, output)
+
     def test_source_tampering_and_determinism_failure(self):
         ir_path, output = self.render()
         bad = copy.deepcopy(self.ir)

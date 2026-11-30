@@ -7,6 +7,14 @@ description: Generate evidence-bound academic PPTX decks and perform source-pres
 
 Support two modes without confusing them: **generate** a fixed-length deck from actual scientific sources and template, or **edit/adapt** the actual starting deck through scoped versions. Both modes preserve claim–evidence–source mappings; edit mode additionally proves what changed and what stayed intact.
 
+## Quick start
+
+1. Read `/input/task.md`, `/input/case.json`, sources, the actual template, and any required starting deck.
+2. Run `scripts/result_bootstrap.py`; freeze the baseline for edit mode.
+3. Generate with `scripts/build_deck.py` or edit with `scripts/scoped_edit.py` plus `scripts/pptx_diff.py`.
+4. Export with `scripts/render_deck.py`, inspect all pages, run `scripts/quality_gate.py`, then `scripts/audit_presentation.py`.
+5. Finalize with honest status; a technical pass is not scientific approval.
+
 ## Trigger and boundary
 
 **Trigger when** asked to generate an academic presentation from supplied research, revise academic slides for audience/language/length, insert a sourced figure/table, change speaker notes, or perform local PPTX edits with version history and per-slide diffs.

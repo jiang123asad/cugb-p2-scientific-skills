@@ -8,6 +8,14 @@ description: >-
 
 Build a talk that a named audience can understand and challenge within the supplied time. The paper's section order is source material, not a narrative plan. Scientific claims come only from the actual supplied sources.
 
+## Quick start
+
+1. Read `/input/task.md`, `/input/case.json`, sources, and `environment/resources.yaml`.
+2. Run `scripts/audit_talk.py init-result`, then build the evidence ledger and fixed-time/page plan.
+3. Add notes, `qa.json`, and backup specs before drafting slides.
+4. Build with `scripts/build_talk.py build`, export with `scripts/render_talk.py`, and inspect every page.
+5. Run `scripts/audit_talk.py audit` and finalize honestly.
+
 ## Non-negotiables
 
 - Read `/input/task.md`, `/input/case.json`, every actual supplied paper/material, and `environment/resources.yaml` before planning. If edit/adapt is requested, also read the actual template and starting deck. Never infer scientific content from a filename or domain label.
