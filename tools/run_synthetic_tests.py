@@ -8,9 +8,9 @@ ROOT = Path(__file__).resolve().parents[1]
 commands = [
     ("01-source-bound-schematics", [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"]),
     ("02-source-value-charts", [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"]),
-    ("03-biological-pathway-diagrams", [sys.executable, "scripts/test_renderer.py"]),
-    ("04-apparatus-technical-routes", [sys.executable, "scripts/test_renderer.py"]),
-    ("05-graphical-abstracts", [sys.executable, "scripts/test_renderer.py"]),
+    ("03-biological-pathway-diagrams", [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"]),
+    ("04-apparatus-technical-routes", [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"]),
+    ("05-graphical-abstracts", [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"]),
     ("06-paper-to-academic-slides", [sys.executable, "scripts/test_synthetic.py"]),
     ("07-academic-slide-editor", [sys.executable, "scripts/test_synthetic.py"]),
     ("08-research-talk-content", [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"]),

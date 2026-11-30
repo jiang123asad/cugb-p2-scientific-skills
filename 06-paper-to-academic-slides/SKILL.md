@@ -22,6 +22,7 @@ Build the talk from the supplied evidence, not from a generic paper-summary patt
 5. Preserve numeric literals, units, signs, uncertainty intervals, sample sizes, conditions, figure/table/equation numbering, attribution, and evidence strength. “Suggests” must not become “proves”; prior work must not become the paper’s result. Never synthesize a missing figure, data point, citation, source quote, font state, export state, or successful check.
 6. All substantive text, tables, and editable diagrams must remain editable. Source figures may be images when extracted from the paper; label any raster formula or non-editable source visual honestly. Do not replace a missing scientific visual with decorative art.
 7. Produce a real PDF export and one real PNG render per slide when the required runtime tools are available. If not, emit the honest partial result and precise blocker; never rename a file, create a blank preview, or claim a render occurred.
+8. Budget is **900 seconds and 64 model calls**. Save an honest partial result and a usable deck early; target a validated PPTX with real exports by ~600 seconds, then finish page-level review and audits. When time is short, prioritize required artifacts and disclosed limitations over extra polish.
 
 ## Execute this workflow
 

@@ -16,6 +16,7 @@ Build a talk that a named audience can understand and challenge within the suppl
 - Save an honest `/app/output/result.json` immediately after contract discovery, with `status: "partial"` (or the contract's equivalent), known limitations, and empty/null unfinished values. Update it after each meaningful stage; never wait until export to create it.
 - Audience, communication goal, speaking time, and main-deck slide count are fixed constraints. Resolve conflicts explicitly rather than silently adding slides, shortening time, or changing the audience.
 - Keep claims, evidence, uncertainty, notes, and locators synchronized after every edit. Technical validation does not certify scientific correctness or presentation quality.
+- Budget is **900 seconds and 64 model calls**. Save an honest partial result and usable artifacts early; target a validated deck with real exports by ~600 seconds, then finish page review and audits. When time is short, prioritize required artifacts and disclosed limitations over extra polish.
 
 Read [references/method.md](references/method.md) for the editorial procedure and [references/delivery.md](references/delivery.md) for artifact schemas and verification.
 

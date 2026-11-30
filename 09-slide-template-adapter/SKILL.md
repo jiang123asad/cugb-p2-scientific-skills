@@ -15,6 +15,7 @@ Treat the supplied PPTX as a package of masters, layouts, placeholders, themes, 
 - Copy the exact `case_id` and instantiate every original `output_contract` field with the original nesting/types. Save honest partial `/app/output/result.json` immediately and update it after inventory, inspection, draft, export, and validation.
 - Audience, goal, time, and slide count remain fixed even though this Skill focuses on adaptation. Record them in `deck_plan.json`; do not fix density by silently adding slides or reducing the talk.
 - Preserve page-level source locators, speaker notes, uncertainty, and change history while moving content. Do not fabricate missing scientific material, fonts, layout relationships, renderings, or successful exports.
+- Budget is **900 seconds and 64 model calls**. Save an honest partial result and a usable adapted deck early; target a validated PPTX with real exports by ~600 seconds, then finish page review and the audit. When time is short, prioritize required artifacts and disclosed limitations over extra polish.
 
 Read [references/pptx_inheritance.md](references/pptx_inheritance.md) for package mechanics and [references/quality_gates.md](references/quality_gates.md) for fitting/export rules and schemas.
 

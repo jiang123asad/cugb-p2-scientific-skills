@@ -148,29 +148,7 @@ A minimal group pattern is:
 
 This pattern is structural documentation only; it is not case content.
 
-## 4. Optional deterministic renderer, reviewed layout overrides, and design QA
-
-This is an optional fallback for simple, strictly validated IRs; manual SVG composition remains the default. `scripts/render_ir.py` is an original standard-library IR-to-SVG builder. It consumes this schema, performs strict IR validation, constructs real vector/text layers with stable IDs and evidence attributes, rebuilds in memory to verify identical bytes, runs `scripts/design_qa.py`, and writes `design_qa.json` plus `export_checks.json`. It does not manage the runtime `result.json`; the early/atomic contract workflow must remain in force.
-
-Automatic layout uses evidenced compartment/membrane relations and semantic ranks, with loop-closing feedback edges retained and routed as closure paths. For a graph that cannot be routed cleanly automatically, an optional top-level `layout` object supplies **reviewed geometry only**, never new scientific claims:
-
-```json
-{
-  "layout": {
-    "entity_boxes": {"protein-a": [350, 250, 140, 54]},
-    "routes": {"edge-a-b": [[490, 277], [580, 277], [580, 427], [650, 427]]},
-    "edge_labels": {"edge-a-b": {"x": 560, "y": 350}}
-  }
-}
-```
-
-Entity boxes are `x,y,width,height` (or an object with those keys); custom routes are ordered `x,y` points and must begin/end on the semantic source/target boundaries. Unknown entities, malformed/nonfinite geometry, and nonpositive boxes are errors. QA checks custom geometry exactly as it checks automatic geometry. A passing layout is not evidence for an interaction.
-
-The renderer's biological glyphs are original, SBGN-inspired visual conventions only. Neither the renderer nor validators establish full SBGN compliance; use a dedicated SBGN validator if that claim is requested. The libSBGN/sbgnviz approaches are conceptual references only; no code is imported or copied.
-
-Export discovery actually imports CairoSVG or locates Inkscape/`rsvg-convert`; `resources.yaml` is only a discovery hint, not proof of availability. Requested formats use `--export png` / `--export pdf`; exact raster dimensions use `--png-width` and `--png-height`. Missing/failed renderers produce an honest partial export report and no dummy output. SVG, design QA, and structural validation must pass before export.
-
-## 5. Source-preserving edits
+## 4. Source-preserving edits
 
 1. Hash and copy the actual original editable source into `/app/work`; never overwrite the input. Record its path, hash, format, root canvas, IDs, groups, fonts, and linked/embedded assets.
 2. Parse requested changes against the evidence ledger. For each changed object record parent version, stable object/element ID, operation, before value, after value, evidence, and timestamp if actually available. Do not falsify times.
@@ -180,7 +158,7 @@ Export discovery actually imports CairoSVG or locates Inkscape/`rsvg-convert`; `
 
 `versions.json` should include version ID, parent version, input/source hashes, output hashes, and actual tool/runtime versions known. `change_log.json` should contain per-element operations, before/after values, evidence, and human confirmation. Do not invent version numbers for external tools or sources.
 
-## 6. Export, inspection, and result updates
+## 5. Export, inspection, and result updates
 
 Use only an available renderer. Record its exact invocation, version, exit code, stdout/stderr log paths, dimensions, DPI if requested/available, font handling/fallback, color mode if known, and SHA-256. Inspect both PNG and PDF renders visually, including the PDF rendered to an image when necessary. Check:
 
@@ -192,13 +170,11 @@ Use only an available renderer. Record its exact invocation, version, exit code,
 
 Container checks cannot replace this inspection. If export or inspection fails, retain logs, update uncertainty/limitations and status, and reference only artifacts that actually exist. Save `result.json` incrementally after IR validation, SVG creation, each export, validation, and final inspection. Preserve the exact original contract at every update.
 
-## 7. Validator CLI and limits
-
-Resolve `SKILL_DIR` as the actual installed Skill root (see `SKILL.md`), then:
+## 6. Validator CLI and limits
 
 ```bash
-python "$SKILL_DIR/scripts/validate_ir.py" IR.json --strict
-python "$SKILL_DIR/scripts/validate_svg.py" FIGURE.svg --ir IR.json \
+python /skills/weekly-skill/scripts/validate_ir.py IR.json --strict
+python /skills/weekly-skill/scripts/validate_svg.py FIGURE.svg --ir IR.json \
   [--png FIGURE.png] [--pdf FIGURE.pdf] \
   [--expect-width LITERAL] [--expect-height LITERAL] \
   [--png-size WIDTHxHEIGHT] [--require-group ID]

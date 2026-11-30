@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="640" viewBox="0 0 1000 640" role="img" aria-labelledby="syn-title syn-desc">
+  <title id="syn-title">SYNTHETIC EXAMPLE - NOT AN OFFICIAL CASE OR RESULT</title>
+  <desc id="syn-desc">Entirely invented pump-to-vessel interface illustration for the apparatus Skill. It is not evidence or an official case result.</desc>
+  <defs>
+    <marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#1f3b57"/>
+    </marker>
+  </defs>
+  <g id="layer-connections">
+    <g id="connection-C_FEED" data-source-ids="SYNTH_SOURCE">
+      <line x1="330" y1="340" x2="650" y2="340" stroke="#1f3b57" stroke-width="3"/>
+    </g>
+    <g id="flow-F_FEED" data-source-ids="SYNTH_SOURCE">
+      <line x1="330" y1="340" x2="640" y2="340" stroke="#1f3b57" stroke-width="3" marker-end="url(#arrowhead)"/>
+      <text x="470" y="322" font-family="Arial, sans-serif" font-size="16" fill="#1f3b57" text-anchor="middle">synthetic material flow</text>
+    </g>
+  </g>
+  <g id="layer-entities">
+    <g id="entity-E_PUMP" data-source-ids="SYNTH_SOURCE">
+      <rect x="120" y="260" width="210" height="160" rx="12" fill="#e8eef4" stroke="#1f3b57" stroke-width="2"/>
+      <text x="225" y="330" font-family="Arial, sans-serif" font-size="20" fill="#12263a" text-anchor="middle">Synthetic pump</text>
+      <text x="225" y="356" font-family="Arial, sans-serif" font-size="14" fill="#41607a" text-anchor="middle">port P_PUMP_OUT</text>
+    </g>
+    <g id="entity-E_VESSEL" data-source-ids="SYNTH_SOURCE">
+      <rect x="650" y="260" width="210" height="160" rx="12" fill="#eef4e8" stroke="#3c6b2f" stroke-width="2"/>
+      <text x="755" y="330" font-family="Arial, sans-serif" font-size="20" fill="#1f3b1a" text-anchor="middle">Synthetic vessel</text>
+      <text x="755" y="356" font-family="Arial, sans-serif" font-size="14" fill="#41603a" text-anchor="middle">port P_VESSEL_IN</text>
+    </g>
+  </g>
+  <g id="layer-steps">
+    <g id="step-ST_TRANSFER" data-source-ids="SYNTH_SOURCE">
+      <circle cx="490" cy="410" r="20" fill="#ffffff" stroke="#1f3b57" stroke-width="2"/>
+      <text x="490" y="417" font-family="Arial, sans-serif" font-size="18" fill="#1f3b57" text-anchor="middle">1</text>
+      <text x="490" y="452" font-family="Arial, sans-serif" font-size="14" fill="#41607a" text-anchor="middle">generated step: transfer synthetic feed</text>
+    </g>
+  </g>
+  <g id="layer-labels">
+    <text x="500" y="90" font-family="Arial, sans-serif" font-size="24" font-weight="bold" fill="#12263a" text-anchor="middle">SYNTHETIC INTERFACE EXAMPLE</text>
+    <text x="500" y="120" font-family="Arial, sans-serif" font-size="16" fill="#41607a" text-anchor="middle">NOT AN OFFICIAL CASE, RESULT, OR EVIDENCE</text>
+    <text x="500" y="580" font-family="Arial, sans-serif" font-size="14" fill="#6b7c8c" text-anchor="middle">One invented pump, one invented vessel, one generated step; the step number is marked generated, not sourced.</text>
+  </g>
+</svg>

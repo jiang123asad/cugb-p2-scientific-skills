@@ -22,6 +22,7 @@ Support two modes without confusing them: **generate** a fixed-length deck from 
 5. Preserve numeric values, decimal precision, units, intervals, signs, conditions, attribution, evidence strength, and original figure/table/equation numbers. Never invent missing scientific content. A user request to “improve” a result does not authorize changing its scientific meaning.
 6. Generate genuine editable PPTX content using actual masters/layouts/placeholders. In local edit mode, preserve all untouched slides, masters, layouts, themes, media, embedded objects, and unknown package parts. Do not rebuild the deck from scratch merely to change one text run.
 7. Export a real PDF and one real PNG per slide from the actual final deck; inspect all pages. If dependencies or export fail, deliver honest partial artifacts and errors, never fake previews or success records.
+8. Budget is **900 seconds and 64 model calls**. Save an honest partial result and a usable PPTX early; target a validated deck with real exports by ~600 seconds, then finish page-level review and the audit. When time is short, prioritize required artifacts and disclosed limitations over extra polish.
 
 ## Bootstrap for both modes
 

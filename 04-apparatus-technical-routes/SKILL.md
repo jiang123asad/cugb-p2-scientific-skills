@@ -14,15 +14,16 @@ Create the requested figure from the case materials, not from domain expectation
 2. Copy the exact `case_id` from `case.json`. Preserve the complete original `output_contract` without renaming, dropping, or retyping fields. Save its verbatim snapshot in `/app/work/output_contract.snapshot.json`.
 3. **Before extraction or rendering, write `/app/output/result.json`.** It must contain the exact `case_id`, every field required by the original output contract in its original shape, an honest `partial` status (or the contract's equivalent), actual output paths known so far, and limitations/uncertainty in the designated fields. If the contract is JSON Schema, instantiate all required properties with the correct container/scalar types and retain unknown future fields rather than filtering them. Do not wrap the result in a new schema. Update this file atomically whenever an artifact, validation result, or limitation changes.
 4. Use `/app/work` for extracted text, page renders, drafts, renderer logs, and temporary manifests. Put final editable sources, real previews, IR, mappings, provenance, versions/change records, and export checks in `/app/output`. Never write fabricated preview bytes or claim an unavailable tool ran.
+5. Budget is **900 seconds and 64 model calls**. At the first checkpoint (inventory plus initial result, target <=120 seconds/8 calls), save the source inventory and draft IR. At the second checkpoint (target <=600 seconds/44 calls), save a validated SVG and whatever real exports/checks are available. If time is short, finish evidence/audit records and an honest partial result rather than adding visual detail.
 
-## Method
-
-Resolve the actual installed Skill root (or run from it); never assume a fixed challenge mount:
+Resolve the actual installed Skill directory from this document's location; do not assume a fixed mount path. Run the commands below from the installed Skill root, or prefix relative paths with `$SKILL_DIR`:
 
 ```bash
-export SKILL_DIR="$(python -c 'import os; print(os.path.realpath(os.environ.get("SKILL_DIR", os.getcwd())))')"
+SKILL_DIR="$(python -c 'from pathlib import Path; print(Path("SKILL.md").resolve().parent)')"
 test -f "$SKILL_DIR/SKILL.md" || { echo "SKILL_DIR is not the installed Skill root" >&2; exit 2; }
 ```
+
+## Method
 
 ### 1. Establish the evidence ledger
 
@@ -47,9 +48,9 @@ python "$SKILL_DIR/scripts/validate_ir.py" /app/work/ir.json --strict
 
 Treat every error as a drawing blocker. Resolve it from evidence or record an honest partial result; never silence a topology error by deleting the element.
 
-### 3. Lay out or edit the real editable source
+### 3. Lay out a real editable source
 
-Generate SVG with a declared `viewBox` and requested canvas. This manual path is the default: mechanism and route figures require case-specific layout judgment, not a generic automatic grid. The optional deterministic helper `python "$SKILL_DIR/scripts/render_ir.py" /app/work/ir.json --output-dir /app/output --basename figure` is a fallback for a simple, strictly validated IR; do not ship an automatic layout that is rigid, crowded, or misleading. Keep text as `<text>`/`<tspan>`, not outlined glyphs or a raster screenshot. Use stable IDs and named groups: `layer-entities`, `layer-connections`, `layer-steps`, `layer-labels`, and, when needed, `layer-legend`. Each IR object has a corresponding `entity-*`, `connection-*`, `flow-*`, or `step-*` group with `data-source-ids`. Keep arrowheads, line styles, colors, and legends consistent with the IR.
+Generate SVG with a declared `viewBox` and requested canvas. Keep text as `<text>`/`<tspan>`, not outlined glyphs or a raster screenshot. Use stable IDs and named groups: `layer-entities`, `layer-connections`, `layer-steps`, `layer-labels`, and, when needed, `layer-legend`. Each IR object has a corresponding `entity-*`, `connection-*`, `flow-*`, or `step-*` group with `data-source-ids`. Keep arrowheads, line styles, colors, and legends consistent with the IR.
 
 For an edit task, copy the supplied source to `/app/work` and edit that copy. Preserve original IDs, groups, embedded assets, styles, and unaffected geometry; place revisions in named groups and log before/after values. Do not flatten a source, replace it with a screenshot, or redraw unaffected content unnecessarily. A raster-only original cannot be represented as a genuinely layered source: provide only evidence-backed vector additions and disclose the limitation.
 
@@ -76,17 +77,19 @@ Deliver at least the applicable contract outputs: final `figure.svg`, real `figu
 
 ## Rubric gate and case router
 
-Read [references/composition-patterns.md](references/composition-patterns.md) before laying out the apparatus or route.
+Read [references/composition-patterns.md](references/composition-patterns.md) before composing the apparatus or route.
 
-Route the case: **create** → evidence/IR → manual composition (optional deterministic fallback for simple IRs) → exports; **edit** → preserve ports, IDs, groups and unaffected geometry, change only requested elements; **repair** → audit the existing figure, then fix the smallest supported defect set.
+Route the case: **create** → evidence ledger/IR → manual editable SVG composition → real exports; **edit** → edit a copy of the supplied source, preserve IDs, groups and unaffected geometry, and log targeted changes; **repair** → inspect the existing figure, fix the smallest evidence-supported defect first, and never redraw unaffected content. A case may combine routes.
 
-Before finalizing, check the public dimensions:
+Before finalizing, check each public dimension against actual artifacts:
 
-- **Actual effect (40):** the requested apparatus/route exists as a usable figure; equipment names/counts, ports, connections, flow directions, step order and values agree with the source; the six elements (entities, spatial relation, data encoding, labels/legend, editable source, export) are covered; the source→element→render record is reviewable.
-- **Use gain (25):** an explicit entity-port-flow IR, composition recipes and deterministic checks reduce redraws; record real commands/hashes; do not claim an unmeasured baseline gain.
-- **Innovation (15):** separation of physical connections from directed flows, port-bound routing, and split/merge/recycle validation are the differentiators.
-- **Reliability (10):** ambiguous ports/directions, missing media, overflow and export failure are handled honestly without inventing a pipe or stage.
-- **Ecosystem (10):** reusable patterns, validators, synthetic example, dependencies and limits are present.
+- **Actual effect (40):** requested figure/files exist; equipment, ports, connections, flow directions, step order/numbering, splits, merges, recycles and data mappings agree with the source; all required components and export formats are present; connection/flow/step/source records are independently reviewable.
+- **Use gain (25):** the entity-port-connection-flow IR, composition patterns, validators and targeted edits reduce redraws and re-exports; record actual commands and hashes; do not claim an unmeasured baseline or score.
+- **Innovation (15):** separate connection/flow semantics, port-aware routing, split/merge/recycle preservation and evidence-locator auditing are the differentiators; demonstrate them in artifacts.
+- **Reliability (10):** missing or ambiguous port/direction/numbering, conflicting input and renderer failure each have an explicit outcome; never invent a pipe, stage, or flow to complete a drawing.
+- **Ecosystem (10):** reusable composition patterns, validator CLIs, clearly labeled synthetic input/output examples, negative tests, dependencies and limits are included.
+
+A technically valid SVG with a wrong apparatus topology is not complete.
 
 ## Failure handling and limits
 
@@ -99,4 +102,16 @@ Before finalizing, check the public dimensions:
 
 ## Clearly labeled synthetic minimal example
 
-[examples/synthetic_minimal.json](examples/synthetic_minimal.json) is a **SYNTHETIC MINIMAL EXAMPLE — NOT AN OFFICIAL CASE OR RESULT**. It shows one pump-to-vessel connection, one directed flow, one step, locators, and a channel mapping. Adapt the schema, not its scientific content, after reading real case files.
+[examples/synthetic_minimal.json](examples/synthetic_minimal.json) and [examples/synthetic_minimal.svg](examples/synthetic_minimal.svg) are **SYNTHETIC MINIMAL EXAMPLES — NOT AN OFFICIAL CASE OR RESULT**. They show one fictional pump-to-vessel connection, one directed flow, one generated step, locators, a channel mapping, and the corresponding layered editable SVG. Adapt the schema and visual grammar, not the invented content, after reading real case files.
+
+```bash
+python "$SKILL_DIR/scripts/validate_ir.py" \
+  "$SKILL_DIR/examples/synthetic_minimal.json" --strict
+python "$SKILL_DIR/scripts/validate_svg.py" \
+  "$SKILL_DIR/examples/synthetic_minimal.svg" \
+  --ir "$SKILL_DIR/examples/synthetic_minimal.json" \
+  --expect-width 1000 --expect-height 640
+python -m unittest discover -s "$SKILL_DIR/tests" -v
+```
+
+Both validator commands return 0 for the bundled synthetic pair; the unittest suite adds negative mutations (orphan flow reference, missing layer, missing source IDs).

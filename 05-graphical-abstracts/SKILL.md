@@ -14,15 +14,16 @@ Compress the supplied research into one evidence-bound reading path. Do not make
 2. Copy the exact `case_id` from `case.json`. Preserve the complete original `output_contract` without renaming, dropping, or retyping fields. Save its verbatim snapshot in `/app/work/output_contract.snapshot.json`.
 3. **Before extraction or rendering, write `/app/output/result.json`.** Include exact `case_id`, every original output-contract field in its original shape, an honest `partial` status (or contract equivalent), known paths, and current limitations/uncertainty. If the contract is JSON Schema, instantiate all required properties with correct types and preserve unknown fields rather than filtering them; do not invent a wrapper schema. Update atomically as artifacts and checks complete.
 4. Use `/app/work` for extraction, page renders, drafts, and logs. Put final editable sources, actual previews, panel/claim/evidence IR, data mappings, provenance, versions/change records, export checks, and `result.json` in `/app/output`. Never create dummy previews or claim unavailable software ran.
+5. Budget is **900 seconds and 64 model calls**. At the first checkpoint (inventory plus initial result, target <=120 seconds/8 calls), save the source inventory and draft IR. At the second checkpoint (target <=600 seconds/44 calls), save a validated SVG and whatever real exports/checks are available. If time is short, finish evidence/audit records and an honest partial result rather than adding visual detail.
 
-## Method
-
-Resolve the actual installed Skill root (or run from it); never assume a fixed challenge mount:
+Resolve the actual installed Skill directory from this document's location; do not assume a fixed mount path. Run the commands below from the installed Skill root, or prefix relative paths with `$SKILL_DIR`:
 
 ```bash
-export SKILL_DIR="$(python -c 'import os; print(os.path.realpath(os.environ.get("SKILL_DIR", os.getcwd())))')"
+SKILL_DIR="$(python -c 'from pathlib import Path; print(Path("SKILL.md").resolve().parent)')"
 test -f "$SKILL_DIR/SKILL.md" || { echo "SKILL_DIR is not the installed Skill root" >&2; exit 2; }
 ```
+
+## Method
 
 ### 1. Build the evidence ledger and select the main line
 
@@ -47,9 +48,7 @@ python "$SKILL_DIR/scripts/validate_ir.py" /app/work/ir.json --strict
 
 Resolve all errors from actual sources or deliver an explicit partial result. Do not “fix” missing evidence by inventing a claim or numeric mapping.
 
-### 3. Compose or edit the one-page editable SVG
-
-Compose the one page directly from the validated IR; manual composition is the default because the question→method→result→conclusion page needs case-specific layout and a dominant result panel, not a generic bento grid. The optional deterministic helper `python "$SKILL_DIR/scripts/render_ir.py" /app/work/ir.json --output-dir /app/output --basename graphical_abstract` is a fallback for a simple, strictly validated IR; do not ship an automatic layout that is rigid, crowded, or hides the core result.
+### 3. Compose a one-page editable SVG
 
 Honor the requested canvas and reading direction. Use clear panel titles/numbers, a dominant core-result panel, restrained decoration, legible labels, aligned arrows, and accessible color plus non-color cues. Maintain scale/unit/legend consistency. Distinguish observed relationships from proposed mechanisms by labels or line style only when that distinction is source-supported.
 
@@ -79,17 +78,19 @@ Deliver applicable contract outputs: final layered SVG, real PNG/PDF previews, `
 
 ## Rubric gate and case router
 
-Read [references/composition-patterns.md](references/composition-patterns.md) before composing the page.
+Read [references/composition-patterns.md](references/composition-patterns.md) before composing the one-page abstract.
 
-Route the case: **create** → evidence/claim/panel IR → manual one-page composition (optional deterministic fallback for simple IRs) → real exports; **edit** → preserve source IDs and unaffected panels, change only evidenced content; **repair** → inspect the existing page for reading-order, dominance, label or unit defects first.
+Route the case: **create** → evidence ledger → one question-method-result-conclusion line → manual editable SVG composition → real exports; **edit** → edit a copy of the supplied source, preserve IDs, groups and unaffected geometry, and log targeted changes; **repair** → inspect the existing page, fix the smallest evidence-supported defect first. A case may combine routes.
 
-Before finalizing, check the public dimensions:
+Before finalizing, check each public dimension against actual artifacts:
 
-- **Actual effect (40):** one page with question→method→core result→conclusion; entities/relations/data/legend agree with the source; all four roles and required auxiliary information (legend, units, scale, panel numbers) are covered; claims and values map to locators.
-- **Use gain (25):** a panel/claim/evidence IR and composition recipe reduce re-layout and redraw work; record actual commands/hashes; no unmeasured comparison claim.
-- **Innovation (15):** explicit reading order, claim-evidence links, schematic/quantitative separation, and dominant-result geometry are the differentiators.
-- **Reliability (10):** missing result/unit, ambiguous claim, too much content and export failure are handled without inventing a chart.
-- **Ecosystem (10):** reusable abstract patterns, validator, synthetic example, dependencies and limits are present.
+- **Actual effect (40):** requested one-page abstract/files exist; the question, method, core result and conclusion are source-supported; entities, spatial relations, quantitative encodings, legends and units agree with the source; the panel-claim-evidence chain is independently reviewable.
+- **Use gain (25):** the panel/claim/evidence IR, composition patterns, validators and targeted edits reduce redraws and re-exports; record actual commands and hashes; do not claim an unmeasured baseline or score.
+- **Innovation (15):** explicit reading order, schematic-versus-quantitative separation, panel-claim-evidence binding and evidence-locator auditing are the differentiators; demonstrate them in artifacts.
+- **Reliability (10):** missing result/value/unit, conflicting claims and renderer failure each have an explicit outcome; never invent a result or quantitative scale to fill the page.
+- **Ecosystem (10):** reusable composition patterns, validator CLIs, clearly labeled synthetic input/output examples, negative tests, dependencies and limits are included.
+
+A readable page with an unsupported or misread core result is not complete.
 
 ## Failure handling and limits
 
@@ -102,4 +103,16 @@ Before finalizing, check the public dimensions:
 
 ## Clearly labeled synthetic minimal example
 
-[examples/synthetic_minimal.json](examples/synthetic_minimal.json) is a **SYNTHETIC MINIMAL EXAMPLE — NOT AN OFFICIAL CASE OR RESULT**. It demonstrates four ordered panels, claim-evidence links, one schematic arrow, one explicitly synthetic quantitative bar mapping, and provenance. Copy the structure only after reading real inputs; never reuse its claims or values.
+[examples/synthetic_minimal.json](examples/synthetic_minimal.json) and [examples/synthetic_minimal.svg](examples/synthetic_minimal.svg) are **SYNTHETIC MINIMAL EXAMPLES — NOT AN OFFICIAL CASE OR RESULT**. They demonstrate four ordered panels, claim-evidence links, one schematic arrow, one explicitly synthetic quantitative bar mapping, provenance, and the corresponding layered editable SVG. Copy the structure only after reading real inputs; never reuse its claims or values.
+
+```bash
+python "$SKILL_DIR/scripts/validate_ir.py" \
+  "$SKILL_DIR/examples/synthetic_minimal.json" --strict
+python "$SKILL_DIR/scripts/validate_svg.py" \
+  "$SKILL_DIR/examples/synthetic_minimal.svg" \
+  --ir "$SKILL_DIR/examples/synthetic_minimal.json" \
+  --expect-width 1200 --expect-height 675
+python -m unittest discover -s "$SKILL_DIR/tests" -v
+```
+
+Both validator commands return 0 for the bundled synthetic pair; the unittest suite adds negative mutations (missing conclusion role, incomplete reading order, missing layer).

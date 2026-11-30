@@ -79,16 +79,6 @@ Each mapping names the depicted IR element and its evidence:
 
 Channels include position, arrow direction, line style, color, label, length, area, or angle. Do not map a schematic arrow to a quantitative scale. Quantitative length/area/color mappings must retain actual values, units, scale, and legend entries. Uncertainty records have `id`, `element_ids`, `issue`, `impact`, `status` (`open`/`resolved`), and optionally `resolution`; cite evidence where relevant.
 
-## Optional deterministic renderer and design QA
-
-This is an optional fallback for simple, strictly validated IRs; manual SVG composition remains the default. `scripts/render_ir.py` consumes the IR above and an optional canvas such as `{"width":"1200","height":"760","viewBox":"0 0 1200 760"}`. It uses longest-path entity ranks with evidenced recycle flows excluded only for rank calculation; recycle edges remain in the graph and are routed around a lower bus to close the visual cycle. Port positions derive from each owner boundary and declared direction. Connections and flows remain separate groups, and multiple flows retain independent direction/medium semantics.
-
-The builder writes stable `entity-*`, `port-*`, `connection-*`, `flow-*`, and `step-*` groups, real text, resolved arrow markers, `data-source-ids`, mapping IDs, and named layers. Medium semantics always combine color with line pattern, arrow, and visible text; no schematic route length is a measured quantity. Generated step numbers are visibly disclosed as generated. Visual mappings receive deterministic `mapping-000` IDs and matching legend items.
-
-`scripts/design_qa.py` independently rejects illegible estimated final-size text, collisions/clipping, off-boundary ports, route/endpoint mismatches, ambiguous crossings, split/merge cardinality errors, disconnected recycle roles, step-label mismatches, and legend/data mismatches. Text measurement is a conservative estimate and does not replace actual font rendering or visual inspection. `render_ir.py` builds twice for deterministic bytes and blocks export if QA fails. Use `scripts/test_renderer.py` to exercise the bundled synthetic example and a comprehensive temporary synthetic split/merge/closed-recycle graph plus malformed cases.
-
-Real export is limited to actually imported CairoSVG or discovered Inkscape/`rsvg-convert`; a resources file mention alone is not availability. Missing or failed export is recorded as partial and never replaced by a placeholder. The renderer does not own `result.json`; the runtime must write it early and update it atomically under the exact original contract.
-
 ## Topology review
 
 The supplied validator checks:

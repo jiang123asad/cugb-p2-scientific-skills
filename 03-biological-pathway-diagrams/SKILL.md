@@ -14,17 +14,18 @@ Treat the figure as a set of reviewable biological statements, not as a collecti
 2. Copy `case_id` exactly from `case.json`. Snapshot the complete, unmodified `output_contract` at `/app/work/output_contract.snapshot.json`.
 3. **Before detailed scientific extraction, layout, or rendering, save `/app/output/result.json`.** Copy the exact `case_id`; instantiate every original `output_contract` field in its original shape, including required fields and schema types; use an honest `partial` status (or a valid contract equivalent); and record current limitations and uncertainty in designated fields. Do not rename, drop, retype, or wrap contract fields. If it is JSON Schema, preserve unknown/future properties, instantiate all required properties with valid container/scalar types, and add audit properties only where `additionalProperties` permits; otherwise use contract-designated fields and sidecar files. Write a sibling temporary file and atomically replace `result.json` whenever status, artifacts, checks, or limitations change.
 4. Read every supplied primary biological source, PDF, table/data file, image, and editable figure. Inspect actual PDF text, figures, captions and tables; actual table cells and units; visible image content; and source SVG structure. Record unreadable/unsupported inputs. Put extracted text, page renders, drafts, logs, and temporary manifests in `/app/work`. Put final IR, editable SVG, actual exports, mappings, provenance, version/change records, export checks, and `result.json` in `/app/output`. Never use dummy preview bytes, nonexistent paths, invented software state, or prepared answers.
+5. Budget is **900 seconds and 64 model calls**. At the first checkpoint (inventory plus initial result, target <=120 seconds/8 calls), save the source inventory and draft IR. At the second checkpoint (target <=600 seconds/44 calls), save a validated SVG and whatever real exports/checks are available. If time is short, finish evidence/audit records and an honest partial result rather than adding visual detail.
+
+Resolve the actual installed Skill directory from this document's location; do not assume a fixed mount path. Run the commands below from the installed Skill root, or prefix relative paths with `$SKILL_DIR`:
+
+```bash
+SKILL_DIR="$(python -c 'from pathlib import Path; print(Path("SKILL.md").resolve().parent)')"
+test -f "$SKILL_DIR/SKILL.md" || { echo "SKILL_DIR is not the installed Skill root" >&2; exit 2; }
+```
 
 No package installation is needed or permitted for this Skill. Its validators use Python 3 standard library only. Use PDF/image/table readers and SVG-to-PNG/PDF renderers only when actually available in `environment/resources.yaml`; record the real command and version. If no renderer is available, retain the editable source and report the missing export honestly.
 
 ## Method
-
-Resolve the actual installed Skill directory once; do not assume a challenge-specific mount point. Run the following from the installed Skill root, or set `SKILL_DIR` to that root first:
-
-```bash
-export SKILL_DIR="$(python -c 'import os; print(os.path.realpath(os.environ.get("SKILL_DIR", os.getcwd())))')"
-test -f "$SKILL_DIR/SKILL.md" || { echo "SKILL_DIR is not the installed Skill root" >&2; exit 2; }
-```
 
 ### 1. Establish source and identity ledgers
 
@@ -51,9 +52,7 @@ python "$SKILL_DIR/scripts/validate_ir.py" /app/work/ir.json --strict
 
 Any nonzero exit blocks final asserted export. Resolve errors from actual evidence or preserve an honest partial IR/result. Do not bypass an error by deleting an unsupported scientific statement while leaving it in the drawing.
 
-### 3. Lay out or edit a layered editable SVG
-
-Compose the SVG directly from the validated IR; manual layout is the default because publication-quality figures need case-specific composition and human-readable judgment. The optional deterministic helper `python "$SKILL_DIR/scripts/render_ir.py" /app/work/ir.json --output-dir /app/output --basename pathway` may be used for a simple, strictly validated IR where reproducible geometry is the explicit priority; it is a fallback, not a replacement for visual composition. If its automatic layout is rigid, crowded, or semantically misleading, do not ship it — compose the editable SVG directly.
+### 3. Lay out a layered editable SVG
 
 Honor the requested canvas and reading direction. Place compartments as labeled containers and membranes as explicit boundaries; position receptor and membrane domains only as evidenced. Route source-to-target activation with an arrow, inhibition with a bar terminal, binding without an invented direction, modification with a type label, and transport across the declared locations. Keep branches visibly separate and feedback paths visibly closed. Avoid crossings that reverse apparent direction or suggest unsupported interactions.
 
@@ -84,15 +83,15 @@ Deliver applicable original-contract outputs plus final `pathway.svg`, real `pat
 
 Read [references/composition-patterns.md](references/composition-patterns.md) before laying out the pathway.
 
-Route the case: **create** → evidence/IR → manual composition (optional deterministic fallback for simple IRs) → exports; **edit** → edit a copy of the supplied SVG, preserve IDs/groups/unaffected geometry, and log targeted changes; **repair** → inspect the existing figure and fix the smallest evidence-supported defects first.
+Route the case: **create** → evidence/IR → manual editable SVG composition → real exports; **edit** → edit a copy of the supplied SVG, preserve IDs, groups and unaffected geometry, and log targeted changes; **repair** → inspect the existing figure and fix the smallest evidence-supported defect first. A case may combine routes.
 
-Before finalizing, check the public dimensions:
+Before finalizing, check each public dimension against actual artifacts:
 
-- **Actual effect (40):** requested pathway/files exist; gene/protein/complex/species, edge type, direction, compartment, branch, feedback and legend agree with the source; coverage includes all required entities, interactions, branches/loops, and formats; entity/edge/legend/source records are reviewable.
-- **Use gain (25):** source-bound IR, composition recipes, validators and targeted edits reduce redraws; record actual commands/hashes; do not claim an unmeasured baseline gain.
-- **Innovation (15):** semantic edge grammar, location-aware rendering, branch/feedback preservation, and evidence-locator auditing are the differentiators.
-- **Reliability (10):** missing/ambiguous identity, direction, location, and renderer failure are distinguished and handled without inventing biology.
-- **Ecosystem (10):** reusable pathway patterns, validator CLI, synthetic example, dependencies, and limits are present.
+- **Actual effect (40):** requested pathway/files exist; gene/protein/complex/species identity, edge type, direction, compartments, branches, feedback and legend agree with the source; every required entity, interaction, branch/loop and export format is present; entity/edge/legend/source records are independently reviewable.
+- **Use gain (25):** the source-bound IR, composition patterns, validators and targeted edits reduce redraws and re-exports; record actual commands and hashes; do not claim an unmeasured baseline or score.
+- **Innovation (15):** semantic edge grammar, location/membrane constraints, branch/feedback preservation and evidence-locator auditing are the differentiators; demonstrate them in artifacts.
+- **Reliability (10):** missing or ambiguous identity/direction/location, conflicting input and renderer failure each have an explicit outcome; never invent biology to complete a drawing.
+- **Ecosystem (10):** reusable composition patterns, validator CLIs, a clearly labeled synthetic input/output pair, negative tests, dependencies and limits are included.
 
 A technically valid SVG with a wrong biological claim is not complete.
 
@@ -118,6 +117,7 @@ python "$SKILL_DIR/scripts/validate_svg.py" \
   "$SKILL_DIR/examples/synthetic_minimal.svg" \
   --ir "$SKILL_DIR/examples/synthetic_minimal.json" \
   --expect-width 800 --expect-height 500
+python -m unittest discover -s "$SKILL_DIR/tests" -v
 ```
 
-Both commands return 0 for the bundled synthetic pair. No synthetic PNG/PDF or `result.json` is supplied as a substitute for actual runtime exports and case-specific results.
+Both validator commands return 0 for the bundled synthetic pair; the unittest suite adds negative mutations (invalid edge kind, missing layer, edge-kind mismatch). No synthetic PNG/PDF or `result.json` is supplied as a substitute for actual runtime exports and case-specific results.

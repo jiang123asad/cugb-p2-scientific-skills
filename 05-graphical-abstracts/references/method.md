@@ -60,16 +60,6 @@ Use actual source values and units. `unitless` is valid only when genuinely unit
 
 Uncertainty records contain `id`, `element_ids`, `issue`, `impact`, `status` (`open`/`resolved`), and optional `resolution`. Include relevant source locators and never mark human confirmation that did not occur.
 
-## Optional deterministic renderer and design QA
-
-This is an optional fallback for simple, strictly validated IRs; manual composition remains the default. `scripts/render_ir.py` consumes the one-page IR and produces real SVG text/vector groups. Its bento layout places pre-result question/method panels in a narrow reading column, gives result panels the dominant central area, and places conclusion last. Every adjacent `reading_order` pair has a corresponding numbered reading arrow with endpoints on panel boundaries. Claims retain `claim-*` groups, visible evidence badges, and `data-evidence-ids`; visuals retain `visual-*` groups and claim/source attributes.
-
-Schematics always carry a visible `SCHEMATIC` / `not to scale` label and cannot have quantitative mappings. Quantitative length, position, area, color, and angle encodings interpolate only the declared domain/range, display source evidence values/units, and have a unique `legend_id` with scale/domain/range semantics. Evidence values must be present, within numeric domains, and unit-consistent. Duplicate legend IDs and unsupported channels are errors rather than silent substitutes.
-
-`scripts/design_qa.py` checks estimated final-size text legibility, collisions/clipping, one-page structure, reading order and connector endpoints, dominant result area (largest result exceeds each non-result by at least 15%), claim/evidence consistency, redundant non-color cues, schematic/quantitative separation, and visible legend/value/unit agreement. These are geometric/consistency heuristics, not scientific review or a font engine. The builder compares two in-memory builds, runs QA before export, and writes `design_qa.json` and `export_checks.json`.
-
-Real exports use only actually imported CairoSVG or discovered Inkscape/`rsvg-convert`. `--export png` and `--export pdf` request formats; `--png-width`/`--png-height` set exact raster dimensions. Missing/failed renderers produce an honest partial status and no dummy files. The runtime retains responsibility for early and atomic `result.json` updates under the exact original output contract. `scripts/test_renderer.py` runs synthetic success, determinism, malformed reading order, schematic/data confusion, legibility/unit failure, and export-discovery tests in temporary directories.
-
 ## Reading and visual review
 
 The validator checks collection structure, duplicate IDs, locators, panel coverage, one-page reading order, claim-evidence references, schematic/quantitative separation, mapping completeness, and units. It cannot determine whether a conclusion overstates a paper. Review that manually against the evidence.
