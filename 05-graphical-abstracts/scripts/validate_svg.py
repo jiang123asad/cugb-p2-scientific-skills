@@ -93,6 +93,118 @@ def parse_size(value):
     return int(match.group(1)), int(match.group(2))
 
 
+def mapping_identifier(mapping, position):
+    """Return an explicit mapping ID or a backward-compatible declared-field alias."""
+    explicit = mapping.get("id", mapping.get("mapping_id"))
+    if isinstance(explicit, str) and explicit.strip():
+        return explicit.strip()
+    element_id, evidence_id = mapping.get("element_id"), mapping.get("evidence_id")
+    if isinstance(element_id, str) and element_id and isinstance(evidence_id, str) and evidence_id:
+        return "%s:%s" % (element_id, evidence_id)
+    return None
+
+
+def visible_text(element):
+    return " ".join("".join(element.itertext()).split()) if element is not None else ""
+
+
+def contains_unit(text, unit):
+    if not isinstance(unit, str) or not unit:
+        return False
+    return re.search(r"(?<![\w])" + re.escape(unit) + r"(?![\w])", text, re.UNICODE) is not None
+
+
+def validate_data_mappings(root, ir):
+    """Cross-check SVG visual metadata against declared IR data mappings.
+
+    This deliberately checks declared metadata and visible text, not automatic layout.
+    Legacy mappings without an ID use the declared ``element_id:evidence_id`` alias.
+    """
+    errors = []
+    by_id = {}
+    for element in root.iter():
+        element_id = element.get("id")
+        if element_id:
+            by_id[element_id] = element
+    visuals = ir.get("visual_elements", [])
+    mappings = ir.get("data_mappings", [])
+    if not isinstance(visuals, list) or not isinstance(mappings, list):
+        return ["visual_elements and data_mappings must be arrays for SVG cross-validation"]
+    mapping_by_id = {}
+    mappings_by_visual = {}
+    for position, mapping in enumerate(mappings):
+        if not isinstance(mapping, dict):
+            continue
+        mapping_id = mapping_identifier(mapping, position)
+        where = "data_mappings[%d]" % position
+        if mapping_id is None:
+            errors.append(where + ": requires id/mapping_id or element_id plus evidence_id for SVG linkage")
+            continue
+        if mapping_id in mapping_by_id:
+            errors.append(where + ": duplicate SVG data mapping identifier " + mapping_id)
+            continue
+        mapping_by_id[mapping_id] = mapping
+        mappings_by_visual.setdefault(mapping.get("element_id"), []).append((mapping_id, mapping))
+    for visual in visuals:
+        if not isinstance(visual, dict) or not isinstance(visual.get("id"), str):
+            continue
+        visual_id = visual["id"]
+        group = by_id.get("visual-" + visual_id)
+        if group is None:
+            continue  # The existing IR-element presence check reports this once.
+        where = "visual-" + visual_id
+        encoding = visual.get("encoding")
+        declared_encoding = group.get("data-encoding")
+        if declared_encoding is not None and declared_encoding != encoding:
+            errors.append(where + ": data-encoding differs from IR encoding " + repr(encoding))
+        associated = mappings_by_visual.get(visual_id, [])
+        expected_ids = {mapping_id for mapping_id, _ in associated}
+        actual_ids = {item for item in re.split(r"[\s,]+", group.get("data-mapping-ids", "").strip()) if item}
+        if encoding == "quantitative":
+            if not associated:
+                errors.append(where + ": quantitative visual has no declared data_mappings")
+            if actual_ids != expected_ids:
+                errors.append(where + ": data-mapping-ids must exactly match declared mappings; expected %s, found %s" %
+                             (", ".join(sorted(expected_ids)) or "<none>", ", ".join(sorted(actual_ids)) or "<none>"))
+            channel = group.get("data-channel", group.get("data-visual-channel"))
+            if not channel:
+                errors.append(where + ": quantitative visual requires data-channel")
+            elif channel != visual.get("visual_channel"):
+                errors.append(where + ": data-channel %r differs from visual_channel %r" % (channel, visual.get("visual_channel")))
+            for mapping_id, mapping in associated:
+                if mapping.get("channel") != visual.get("visual_channel"):
+                    errors.append(where + ": mapping " + mapping_id + " channel differs from the declared visual channel")
+            legend_id = visual.get("legend_id")
+            legend = None
+            if isinstance(legend_id, str):
+                for candidate in (legend_id, "legend-" + legend_id, "legend-item-" + legend_id):
+                    if candidate in by_id:
+                        legend = by_id[candidate]
+                        break
+            if legend is None:
+                errors.append(where + ": quantitative visual lacks its declared legend " + repr(legend_id))
+            legend_text = visible_text(legend)
+            visual_and_legend_text = (visible_text(group) + " " + legend_text).strip()
+            for mapping_id, mapping in associated:
+                label = mapping.get("legend_label")
+                if not isinstance(label, str) or not label.strip() or label.strip() not in legend_text:
+                    errors.append(where + ": legend for mapping " + mapping_id + " must visibly contain label " + repr(label))
+                unit = mapping.get("unit")
+                if not contains_unit(visual_and_legend_text, unit):
+                    errors.append(where + ": mapping " + mapping_id + " unit " + repr(unit) + " is not visibly shown in the visual or legend")
+        elif encoding == "schematic":
+            if associated:
+                errors.append(where + ": schematic visual must not link quantitative data_mappings")
+            if actual_ids:
+                errors.append(where + ": schematic visual must not have data-mapping-ids")
+            for attribute in ("data-value", "data-unit", "data-scale", "data-domain", "data-range"):
+                if group.get(attribute) is not None:
+                    errors.append(where + ": schematic visual must not masquerade as a measurement using " + attribute)
+            if group.get("data-quantitative", "").lower() == "true":
+                errors.append(where + ": schematic visual must not declare data-quantitative=true")
+    return errors
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("svg", help="Final layered graphical-abstract SVG")
@@ -178,6 +290,7 @@ def main(argv=None):
                         errors.append(group_id + ": data-source-ids is required")
                     elif not expected_sources.issubset(actual_sources):
                         errors.append(group_id + ": data-source-ids omit " + ", ".join(sorted(expected_sources - actual_sources)))
+            errors.extend(validate_data_mappings(root, ir))
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             errors.append("cannot read IR: %s" % exc)
 

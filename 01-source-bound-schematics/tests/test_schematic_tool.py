@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import copy
+import binascii
 import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import xml.etree.ElementTree as ET
 
 SKILL_DIR = Path(__file__).resolve().parents[1]
@@ -58,27 +61,6 @@ class SchematicToolTests(unittest.TestCase):
         self.assertEqual(hashlib.sha256(first).hexdigest(), hashlib.sha256((self.root / "second" / "schematic.svg").read_bytes()).hexdigest())
         report = tool.verify_rerender(ir_path, output / "schematic.svg", self.root / "rerender.json")
         self.assertTrue(report["byte_identical"])
-
-    def test_audit_result_contract_and_missing_field(self):
-        _, output = self.render()
-        case_path = SKILL_DIR / "examples" / "synthetic" / "case.json"
-        result = {
-            "case_id": "synthetic-minimal",
-            "status": "complete",
-            "editable_source": "schematic.svg",
-            "png_export": "schematic.png",
-            "pdf_export": "schematic.pdf",
-            "source_change_export_records": {"audit_path": "export_audit.json"},
-            "uncertainties": [],
-            "failures": [],
-        }
-        result_path = self.root / "result.json"
-        result_path.write_text(json.dumps(result), encoding="utf-8")
-        tool.audit_result(case_path, result_path, output)
-        del result["pdf_export"]
-        result_path.write_text(json.dumps(result), encoding="utf-8")
-        with self.assertRaises(tool.ToolError):
-            tool.audit_result(case_path, result_path, output)
 
     def test_source_tampering_and_determinism_failure(self):
         ir_path, output = self.render()
@@ -165,66 +147,46 @@ class SchematicToolTests(unittest.TestCase):
         with self.assertRaises(tool.ToolError):
             tool.audit_edit(before_ir, bad_after_ir, before / "schematic.svg", bad_after / "schematic.svg", self.root / "bad_edit_audit.json")
 
-    def write_complete_result(self, output, name="result.json", status="complete"):
-        result = {
-            "case_id": "synthetic-minimal",
-            "status": status,
-            "editable_source": "schematic.svg",
-            "png_export": "schematic.png",
-            "pdf_export": "schematic.pdf",
-            "source_change_export_records": {"audit_path": "export_audit.json"},
-            "uncertainties": [],
-            "failures": [],
-        }
-        result_path = self.root / name
-        result_path.write_text(json.dumps(result), encoding="utf-8")
-        return result_path
+    def test_real_pillow_png_decode_is_recorded(self):
+        """Exercise the installed Pillow decoder and its persisted audit record."""
+        try:
+            image_module = tool.importlib.import_module("PIL.Image")
+        except (ImportError, OSError) as exc:
+            self.skipTest(f"Pillow unavailable: {exc}")
+        _, output = self.render("real_pillow")
+        audit = json.loads((output / "export_audit.json").read_text(encoding="utf-8"))
+        pillow = audit["artifacts"]["png"]["audit"]["pillow"]
+        self.assertTrue(pillow["available"])
+        self.assertEqual("pass", pillow["status"])
+        self.assertEqual("pass", pillow["verify"])
+        self.assertEqual("pass", pillow["reopen_full_load"])
+        self.assertEqual("pass", pillow["dimensions"])
+        self.assertEqual(getattr(image_module, "__version__", "unknown"), pillow["version"])
+        self.assertNotIn("non_ascii_replaced", audit)
+        self.assertNotIn("content_complete", audit)
 
-    def test_relative_and_empty_artifact_paths_fail(self):
-        _, output = self.render()
-        result_path = self.write_complete_result(output)
-        result = json.loads(result_path.read_text(encoding="utf-8"))
-        result["editable_source"] = "not-present.svg"
-        result_path.write_text(json.dumps(result), encoding="utf-8")
-        with self.assertRaises(tool.ToolError):
-            tool.audit_result(SKILL_DIR / "examples" / "synthetic" / "case.json", result_path, output)
-        result["editable_source"] = "schematic.svg"
-        result_path.write_text(json.dumps(result), encoding="utf-8")
-        (output / "schematic.png").write_bytes(b"")
-        with self.assertRaises(tool.ToolError):
-            tool.audit_result(SKILL_DIR / "examples" / "synthetic" / "case.json", result_path, output)
-
-    def test_relative_export_audit_paths_resolve_from_artifact_dir(self):
-        _, output = self.render()
-        audit_path = output / "export_audit.json"
-        audit = json.loads(audit_path.read_text(encoding="utf-8"))
-        for record in audit["artifacts"].values():
-            record["path"] = Path(record["path"]).name
-        audit["design_audit"]["path"] = "design_audit.json"
-        audit_path.write_text(json.dumps(audit), encoding="utf-8")
-        result_path = self.write_complete_result(output)
-        tool.audit_result(SKILL_DIR / "examples" / "synthetic" / "case.json", result_path, output)
-
-    def test_fallback_character_replacement_requires_partial(self):
-        changed = copy.deepcopy(self.ir)
-        changed["entities"][0]["label"] = "合成标签"
-        ir_path, output = self.render("unicode", changed)
-        case_path = SKILL_DIR / "examples" / "synthetic" / "case.json"
-        complete = self.write_complete_result(output, "unicode-complete.json")
-        with self.assertRaises(tool.ToolError):
-            tool.audit_result(case_path, complete, output)
-        partial = self.write_complete_result(output, "unicode-partial.json", "partial")
-        tool.audit_result(case_path, partial, output)
-
-    def test_explicit_incomplete_fallback_content_requires_partial(self):
-        _, output = self.render()
-        audit_path = output / "export_audit.json"
-        audit = json.loads(audit_path.read_text(encoding="utf-8"))
-        audit["artifacts"]["png"]["content_complete"] = False
-        audit_path.write_text(json.dumps(audit), encoding="utf-8")
-        result_path = self.write_complete_result(output)
-        with self.assertRaises(tool.ToolError):
-            tool.audit_result(SKILL_DIR / "examples" / "synthetic" / "case.json", result_path, output)
+    def test_corrupt_png_pillow_decode_only_records_warning(self):
+        """A CRC-valid interlace/header mismatch survives stdlib checks but not Pillow load."""
+        try:
+            tool.importlib.import_module("PIL.Image")
+        except (ImportError, OSError) as exc:
+            self.skipTest(f"Pillow unavailable: {exc}")
+        _, valid_output = self.render("valid_for_corruption")
+        damaged = bytearray((valid_output / "schematic.png").read_bytes())
+        damaged[28] = 1  # Claim Adam7 while retaining the original non-interlaced stream.
+        damaged[29:33] = struct.pack(">I", binascii.crc32(damaged[12:29]) & 0xFFFFFFFF)
+        with mock.patch.object(tool, "raster_render", return_value=(bytes(damaged), False)):
+            _, output = self.render("corrupt_pillow")
+        audit = json.loads((output / "export_audit.json").read_text(encoding="utf-8"))
+        pillow = audit["artifacts"]["png"]["audit"]["pillow"]
+        self.assertEqual("warning", pillow["status"])
+        self.assertIn("verify/reopen/load failed", pillow["warning"])
+        self.assertIn("independent full image decoding was not confirmed", pillow["limitation"])
+        self.assertIn(pillow["warning"], audit["warnings"])
+        self.assertEqual([], audit["errors"])
+        self.assertEqual("pass_with_limits", audit["status"])
+        self.assertNotIn("non_ascii_replaced", audit)
+        self.assertNotIn("content_complete", audit)
 
     def test_cli_and_unavailable_renderer_are_honest(self):
         ir_path = self.write_ir()

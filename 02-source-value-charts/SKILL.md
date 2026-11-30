@@ -8,13 +8,6 @@ description: >-
 
 The deliverable is a reproducible, editable chart whose visible encodings can be traced in both directions between source cells and marks. Read [references/method.md](references/method.md) before extraction or drawing. The synthetic example is an interface illustration only, never case evidence.
 
-## Quick start
-
-1. Read `/input/task.md`, `/input/case.json`, every supplied source, and `environment/resources.yaml`.
-2. Run `init-result`; freeze the data and build the bidirectional cell↔mark mapping.
-3. Run `validate_mapping`, `build` the final artifacts, then `verify-rerender` and `audit-design`.
-4. Run `check_result.py` and finalize the contract-shaped result honestly.
-
 ## Runtime contract
 
 1. Create `/app/work` and `/app/output`. Read `/input/task.md`, `/input/case.json`, every actual supplied PDF, table, text/data file, source image, and editable artifact, plus `/app/environment/resources.yaml` (or the documented `environment/resources.yaml` location). Inventory all of `/input`; inspect contents rather than filenames or domain labels. For PDFs, inspect relevant tables, figures, captions, and notes; for source images, inspect visible axes, ticks, legends, and labels. Record unreadable or unsupported inputs explicitly.
@@ -99,7 +92,7 @@ For an edit, copy the supplied source to `/app/work`; never alter `/input`. Pres
 
 ### 5. Render, inspect, validate, and version
 
-Use only dependencies/renderers actually available through `environment/resources.yaml`; do not install packages. Produce real PNG and PDF from the **final** SVG when requested. Match exact dimensions, aspect ratio, DPI, color, fonts, and filenames. Visually inspect the PNG and rendered PDF pages for numeric/category/legend alignment, scale and unit labels, error-bar direction/meaning, clipping, overlap, font substitution/tofu, and source-edit fidelity. Container checks alone are not visual inspection.
+Use only dependencies/renderers actually available through `environment/resources.yaml`; do not install packages. Produce real PNG and PDF from the **final** SVG when requested. Match exact dimensions, aspect ratio, DPI, color, fonts, and filenames. Both export paths perform structural PNG checks and, when Pillow is already importable, `verify()` followed by a fresh open/full `load()` and dimension comparison. Missing Pillow is a warning, not a silent decode claim. Existing PDF container checks remain; when pypdf or pdfinfo is already available, they also require one recognized page and compare MediaBox/page dimensions with the numeric SVG size (allowing the standard 0.75 px-to-pt scale). Unavailable or unrecognizable page metadata produces warnings and leaves rendered-page review mandatory; only a recognized multipage or size contradiction fails. Visually inspect the PNG and rendered PDF pages for numeric/category/legend alignment, scale and unit labels, error-bar direction/meaning, clipping, overlap, font substitution/tofu, and source-edit fidelity. Container checks alone are not visual inspection.
 
 ```bash
 python "$TOOL" audit-design --data /app/output/chart_data.json \
@@ -112,15 +105,6 @@ python "$SKILL_DIR/scripts/validate_artifacts.py" /app/output/figure.svg \
   --expect-width "$REQUESTED_WIDTH" --expect-height "$REQUESTED_HEIGHT"
 ```
 
-```bash
-# Final contract audit: exact case_id, contract fields/types, requested artifacts.
-python "$SKILL_DIR/scripts/check_result.py" --case /input/case.json \
-  --result /app/output/result.json --artifact-dir /app/output \
-  --require figure.svg
-```
-
-Add one `--require` per artifact the task actually requests (for example a requested `figure.png`, `figure.pdf`, edited source, or mapping file). A nonzero exit means fix the named result/artifact or keep the correct partial status; this audit does not certify scientific correctness.
-
 Use literal dimensions parsed from `task.md`; add `--png-size WIDTHxHEIGHT` when specified. Omit unavailable/unrequested previews and explain the omission. For source-preserving edits add `--original-svg /app/work/original.svg --change-log /app/output/change_log.json`; the validator checks logged additions/updates/removals, source/output hashes, and unchanged identified elements. For a disclosed raster-bearing original, add `--allow-images` only when those images are preserved evidence, not a substitute for an editable new chart.
 
 Deliver applicable contract outputs: `figure.svg`, real `figure.png`/`figure.pdf`, `chart_data.json`, `mapping.json`, `plot_chart.py`, resolved `style.json`, `source_map.json`, `versions.json`, `change_log.json`, `export_checks.json`, validation logs, and updated `result.json`. Versions include actual source/parent/output hashes and rerun commands. Export checks include renderer/version, exit status, dimensions/DPI, observed fonts/fallbacks, colors, hashes, and residual defects. `result.json` points only to existing files and retains uncertainty and human-confirmation needs.
@@ -132,7 +116,7 @@ Deliver applicable contract outputs: `figure.svg`, real `figure.png`/`figure.pdf
 | Task completion | Re-read `task.md` and the frozen output contract; map each requested chart/panel/format/style/edit to existing artifacts. Missing requested work keeps `result.json` partial. |
 | Correctness | Run `validate_mapping.py --strict --verify-source-hashes`; inspect each final mark against raw/value/unit and scale, including error meaning and category/legend alignment. Never treat a container pass as scientific approval. |
 | Completeness | Check editable data/axes/labels/legend layers, ticks, units, error caps, source IDs, supplied annotations/sample sizes, script, and requested exports. `audit-design --strict` must pass with no overflow/collision/font/stroke/contrast/mapping errors. |
-| Verifiability | Deliver frozen data/mapping/style, self-contained `plot_chart.py`, `build_audit.json`, `design_audit.json`, `rerender_check.json`, real renderer `export_checks.json`, a passing `check_result.py` contract audit, and change/source records. Independently rerun the script. |
+| Verifiability | Deliver frozen data/mapping/style, self-contained `plot_chart.py`, `build_audit.json`, `design_audit.json`, `rerender_check.json`, real renderer `export_checks.json`, and change/source records. Independently rerun the script. |
 | Use gain and efficiency | Use `update-cell` plus deterministic rebuild instead of manual SVG edits. Only when requested comparison runs actually occurred, record identical inputs/settings, measured elapsed time, manual fixes, rerender count, and hashes; never invent a baseline, gain, or score. |
 | Final visual quality | Inspect final-size PNG and rendered PDF pages for clipping, long-label/category collision, font substitution/tofu, distinguishability without color, legend/mark consistency, and error-bar alignment. Repair frozen inputs/style and rerun all affected checks. |
 

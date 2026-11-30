@@ -210,7 +210,7 @@ def main(argv=None):
                 raise ContractError("output exists; use --merge only for deliberate resume")
             result = load_json(output)
             if result.get("case_id") != case["case_id"]:
-                raise ContractError("existing result case_id differs from actual case; refusing to merge or rewrite")
+                raise ContractError("existing result case_id differs from actual case; refusing to merge")
             merge_missing(result, skeleton)
             result["case_id"] = case["case_id"]
             if result.get("status") in (None, ""):

@@ -25,6 +25,10 @@ _build_spec = importlib.util.spec_from_file_location("talk_build_for_production_
 assert _build_spec is not None and _build_spec.loader is not None
 build_talk = importlib.util.module_from_spec(_build_spec)
 _build_spec.loader.exec_module(build_talk)
+_audit_spec = importlib.util.spec_from_file_location("talk_audit_for_production_tests", AUDIT)
+assert _audit_spec is not None and _audit_spec.loader is not None
+audit_talk = importlib.util.module_from_spec(_audit_spec)
+_audit_spec.loader.exec_module(audit_talk)
 
 
 def write_json(path: Path, value: object) -> None:
@@ -88,6 +92,69 @@ class TalkProductionTests(unittest.TestCase):
             self.assertEqual(result["artifacts"]["pdf"], "")
             self.assertFalse((root / "not-created.pptx").exists())
             self.assertFalse((root / "not-created.pdf").exists())
+
+    def test_assertion_evidence_guidance_positive_and_administrative_exemption(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _, plan_path, ledger_path, qa_path = fixture(root)
+            plan = json.loads(plan_path.read_text(encoding="utf-8"))
+            plan["talk_brief"] = {
+                "audience": "methods collaborators",
+                "goal": "judge causal attribution",
+                "key_messages": ["The comparison is defined.", "Assignment bounds causality."],
+                "time_priorities": ["Reserve most time for the assignment limitation."],
+            }
+            plan["slides"][0].update({
+                "role": "result",
+                "visual": {"source_id": "synthetic-note", "locator": "page 1, paragraph 2", "use": "show the comparison description"},
+            })
+            plan["slides"][1]["role"] = "discussion"
+            ledger_doc = json.loads(ledger_path.read_text(encoding="utf-8"))
+            ledger = {entry["evidence_id"]: entry for entry in ledger_doc["evidence"]}
+            qa = json.loads(qa_path.read_text(encoding="utf-8"))
+            warnings, checks = audit_talk.check_talk_guidance(plan, ledger, qa)
+            self.assertEqual([], warnings)
+            self.assertTrue(all(value in {"pass", "not_applicable"} for value in checks.values()))
+            plan["slides"] = [{"slide": 1, "kind": "administrative", "title": "Results", "role": "cover"}]
+            warnings, checks = audit_talk.check_talk_guidance(plan, ledger, qa)
+            self.assertEqual("not_applicable", checks["conclusion_sentence_titles"])
+            self.assertFalse(any("topic-style" in warning for warning in warnings))
+
+    def test_assertion_evidence_guidance_negative_warnings(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _, plan_path, ledger_path, qa_path = fixture(root)
+            plan = json.loads(plan_path.read_text(encoding="utf-8"))
+            plan["key_messages"] = ["one", "two", "three", "four"]
+            plan["slides"][0].update({"role": "result", "action_title": "Results"})
+            plan["slides"][0].pop("visual", None)
+            ledger_doc = json.loads(ledger_path.read_text(encoding="utf-8"))
+            ledger = {entry["evidence_id"]: entry for entry in ledger_doc["evidence"]}
+            qa = json.loads(qa_path.read_text(encoding="utf-8"))
+            qa["questions"][0]["sources"] = [{"source_id": "synthetic-note", "locator": ""}]
+            qa["questions"][0]["backup_slide"] = ""
+            warnings, checks = audit_talk.check_talk_guidance(plan, ledger, qa)
+            for key in ("key_message_count", "conclusion_sentence_titles", "result_visual_evidence", "qa_evidence_pointers"):
+                self.assertEqual("warn", checks[key])
+            self.assertTrue(any("1–3" in warning for warning in warnings))
+            self.assertTrue(any("topic-style" in warning for warning in warnings))
+            self.assertTrue(any("visual evidence" in warning for warning in warnings))
+            self.assertTrue(any("evidence locator" in warning for warning in warnings))
+
+    def test_qa_guidance_recommends_at_most_ten_high_probability_questions(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _, plan_path, ledger_path, qa_path = fixture(root)
+            plan = json.loads(plan_path.read_text(encoding="utf-8"))
+            plan["key_messages"] = ["One bounded takeaway."]
+            ledger_doc = json.loads(ledger_path.read_text(encoding="utf-8"))
+            ledger = {entry["evidence_id"]: entry for entry in ledger_doc["evidence"]}
+            qa = json.loads(qa_path.read_text(encoding="utf-8"))
+            question = qa["questions"][0]
+            qa["questions"] = [{**question, "id": f"Q{index}"} for index in range(1, 12)]
+            warnings, checks = audit_talk.check_talk_guidance(plan, ledger, qa)
+            self.assertEqual("warn", checks["qa_priority_scope"])
+            self.assertTrue(any("more than 10" in warning for warning in warnings))
 
     def test_layout_selection_covers_all_masters_and_disambiguates_names(self) -> None:
         def layout(name: str, part: str) -> SimpleNamespace:
@@ -203,7 +270,10 @@ class TalkProductionTests(unittest.TestCase):
             write_json(output / "result.json", {"case_id": "synthetic-production-test", "presentation": "presentation.pptx", "evidence": ["evidence_map.json"], "status": "complete", "uncertainty": ["Synthetic test only; limited Python renderer is disclosed."]})
             audited = run([sys.executable, AUDIT, "audit", "--case", case, "--output", output, "--expected-slides", 2, "--expected-seconds", 120, "--report", output / "audit_report.json"])
             self.assertEqual(audited.returncode, 0, audited.stderr)
-            self.assertEqual(json.loads((output / "audit_report.json").read_text(encoding="utf-8"))["status"], "pass")
+            audit_report = json.loads((output / "audit_report.json").read_text(encoding="utf-8"))
+            self.assertEqual(audit_report["status"], "pass")
+            self.assertEqual(audit_report["talk_guidance_checks"]["key_message_count"], "warn")
+            self.assertTrue(any("1–3" in warning for warning in audit_report["warnings"]))
 
     def test_real_python_export_and_honest_failure(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

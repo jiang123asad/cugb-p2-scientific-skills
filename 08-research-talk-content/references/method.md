@@ -24,6 +24,31 @@ Every substantive claim needs at least one evidence item even when its strength 
 
 Useful narrative moves include problem → failed assumption → new approach → decisive evidence → boundary; observed anomaly → competing explanations → discriminating result → residual ambiguity; or current progress → evidence → risk → next decision. Select one because it fits the inputs, not because it is a universal template.
 
+## Internal talk brief and Assertion–Evidence practice
+
+Before page prose, add this internal editorial brief to `talk_plan.json` (the existing `constraints` remain authoritative for fixed values):
+
+```json
+{
+  "talk_brief": {
+    "audience": "Named audience, prior knowledge, interests, and likely challenges",
+    "goal": "Observable understanding, decision, or evaluation after the talk",
+    "key_messages": ["One to three source-bounded take-home messages"],
+    "time_priorities": [
+      "Must retain: decisive evidence and limitation",
+      "Can compress: background",
+      "Can move to backup: secondary analysis"
+    ]
+  }
+}
+```
+
+The `key_messages` array must contain 1–3 distinct, nonempty messages. Time priorities should identify what receives the fixed seconds first, what can be compressed, and what moves to notes/Q&A/backup; they never authorize exceeding the fixed count/time. Repeat key messages in the opening, evidence chain, and conclusion only where repetition improves orientation rather than adding filler.
+
+Follow the [Assertion–Evidence approach](https://assertion-evidence.com): use a succinct sentence headline that communicates the page's assertion and support it with visual evidence rather than a topic phrase plus an unrelated bullet list. On result and discussion/interpretation pages, the `action_title` is a complete, source-bounded conclusion sentence. A direct visual is the actual source figure/table/data reconstruction that supports that conclusion, with a precise `visual.locator`; decorative imagery, a citation without a visual, and a nearby unrelated chart do not qualify. Covers, agendas, and administrative dividers are exempt from the long-title guidance.
+
+The [UNH oral presentation guide](https://unh.edu/undergrad-research/sites/default/files/media/2022-07/oral-presentation-guide.pdf) independently emphasizes purpose, audience, one to three key points, prioritizing topics and allocating time, transitions, explicit conclusions, and preparation for the ten most likely questions. These are editorial checks, not proof that a deck will communicate successfully.
+
 ## Page contract
 
 A page plan contains:
@@ -32,14 +57,16 @@ A page plan contains:
 {
   "slide": 4,
   "kind": "evidence",
+  "role": "result",
+  "action_title": "The treatment reduced loss under the tested conditions",
   "claim": "One source-bounded sentence",
   "audience_reason": "Why this audience needs it here",
   "evidence_ids": ["E7"],
   "evidence_strength": "direct",
-  "visual": {"source_id": "paper", "locator": "PDF p. 8, Fig. 3b", "use": "crop panel without altering data"},
+  "visual": {"path": "/input/figure3b.png", "source_id": "paper", "locator": "PDF p. 8, Fig. 3b", "use": "crop panel without altering data"},
   "planned_seconds": 75,
   "transition": "The next limitation qualifies this result",
-  "notes": "Delivery, caveat, and pointer guidance"
+  "notes": "Conclusion: restate the bounded takeaway. Evidence reading: identify the compared traces, axes, denominator, and caveat while pointing to them. Transition: connect this result to the next question."
 }
 ```
 
@@ -51,7 +78,7 @@ Record candidate content before deleting it from the working outline. For each d
 
 ## Q&A stress test
 
-Cover at least the challenges suggested by the actual evidence: causal/mechanistic alternatives, dataset and preprocessing, controls/baselines, statistical uncertainty and sample size, robustness/generalization, reproducibility, and limitations. Do not generate irrelevant generic questions merely to fill categories. Each answer distinguishes:
+Cover at least the challenges suggested by the actual evidence: causal/mechanistic alternatives, dataset and preprocessing, controls/baselines, statistical uncertainty and sample size, robustness/generalization, reproducibility, and limitations. Select at most the ten most likely questions for this audience and goal; do not generate irrelevant generic questions merely to fill categories or pad the list. Each answer distinguishes:
 
 - **Answerable:** concise source-bound response and locator.
 - **Partially answerable:** what is known, what inference is permitted, and residual uncertainty.
@@ -61,4 +88,4 @@ A backup slide is a targeted evidence view, not a dumping ground. Give it a ques
 
 ## Human review after automation
 
-Read each slide headline in sequence without the paper: it should form the intended argument. Then read each note while timing aloud. Finally challenge every quantitative statement and every verb implying causality, superiority, significance, or generality against its evidence item. Record corrections as a new version and rerun rendering and audit.
+Read each slide headline in sequence without the paper: it should form the intended argument. Then read each note while timing aloud. On key pages verify that the notes explicitly cover the page conclusion, how to read/point to the evidence, and the transition; their presence alone is not evidence of a successful delivery. Finally challenge every quantitative statement and every verb implying causality, superiority, significance, or generality against its evidence item. Record corrections as a new version and rerun rendering and audit.

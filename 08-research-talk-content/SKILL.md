@@ -59,7 +59,7 @@ Distinguish direct evidence, bounded inference, and unresolved interpretation. I
 
 ### 3. Derive the narrative from audience, time, and goal
 
-Write one sentence for each: what the audience already knows, what they must understand or decide, and what they are likely to challenge. Choose a narrative pattern that serves those answers—for example, decision → evidence → caveats for reviewers, or problem → approach → progress → risks for a group meeting. Do not default to abstract/introduction/methods/results/discussion compression.
+Write one sentence for each: what the audience already knows, what they must understand or decide, and what they are likely to challenge. Before ordering slides, record an internal `talk_brief` in `talk_plan.json`: the fixed audience and goal, **1–3 nonempty `key_messages`**, and `time_priorities` naming what must survive compression and what can move to notes/backup. The brief is an editorial aid, not a claim that the talk is effective. Choose a narrative pattern that serves those answers—for example, decision → evidence → caveats for reviewers, or problem → approach → progress → risks for a group meeting. Do not default to abstract/introduction/methods/results/discussion compression.
 
 Create `talk_plan.json` with exactly the required main-deck sequence. For every slide define one primary claim or administrative purpose, the audience reason for its position, evidence IDs, visual source, planned seconds, and the verbal transition to the next slide. A figure is not evidence for an unrelated headline merely because it appears nearby in the paper.
 
@@ -69,13 +69,13 @@ Budget all main-deck seconds, including opening, transitions, and closing. Keep 
 
 ### 4. Draft pages and speaker notes together
 
-Each substantive page gets one defensible headline, only the evidence needed for that headline, and a visible locator or short citation. Preserve source figure/table numbering in references even if display numbering changes. Label a reconstructed visual as such and retain its source data locator.
+Each substantive page gets one defensible headline, only the evidence needed for that headline, and a visible locator or short citation. For result and discussion/interpretation pages (`role: "result"` or `"discussion"`), use a complete conclusion-sentence `action_title`, not a topic label such as “Results” or “Model performance”; support a result headline with a direct source visual identified in `visual` by an actual path/evidence and exact locator. Cover, agenda, section-divider, and other genuinely administrative pages may retain short titles. Preserve source figure/table numbering in references even if display numbering changes. Label a reconstructed visual as such and retain its source data locator.
 
-Notes must add delivery value rather than repeat the page: state the claim, why it matters to this audience, what to point at, caveats, timing, and the next transition. Keep the spoken wording consistent with evidence strength. Record notes in the PPTX notes parts and in `speaker_notes.md` for review.
+Notes must add delivery value rather than repeat the page. On every key evidence/result/discussion page, include: **this page's conclusion**, **how to read the direct evidence** (what to point at, comparison/axis/denominator, and caveat), and **the transition to the next page**. Keep the spoken wording consistent with evidence strength. Record notes in the PPTX notes parts and in `speaker_notes.md` for review. Structured notes support rehearsal but cannot mechanically prove intelligibility, timing, or deliverability; rehearse aloud and inspect the actual pages.
 
 ### 5. Prepare source-bound Q&A and backups
 
-Create `qa.json` and a readable `qa.md`. For each anticipated challenge, record the question, challenge type (mechanism, data, controls, statistics, generalization, limitations, or other), concise answer points, exact evidence locators, uncertainty, what cannot be answered from the sources, and a backup-slide ID. Do not invent rebuttals, extra experiments, or numbers.
+Create `qa.json` and a readable `qa.md`. Prepare **at most 10 highest-probability questions**, prioritized from the stated audience, goal, key messages, and actual limitations rather than generic category filling. For each anticipated challenge, record the question, challenge type (mechanism, data, controls, statistics, generalization, limitations, or other), concise answer points, exact evidence locators, uncertainty, what cannot be answered from the sources, and a backup-slide ID. Do not invent rebuttals, extra experiments, or numbers. Keep lower-probability questions out of the primary set or explicitly separately parked; do not evade the ten-question focus with duplicates.
 
 Create `backup_slides.md` specifications with a single claim, source visual/data, exact locators, and speaker notes. If the fixed count covers the entire file, include backups only within that count. If the task defines the count as the main talk and requests separate backups, put them in a separate editable backup deck with its own real PDF/PNGs. If backup slides were not requested as actual slides, retain the source-bound specifications and state that choice; never silently exceed the main count.
 
@@ -106,7 +106,7 @@ After revisions, rerun page mapping and all checks. Append each version's reason
 
 ### 7. Audit and finalize
 
-The helper checks file integrity, fixed counts/time, source mappings, notes, Q&A bindings, and contract fields. It does not judge scientific validity or aesthetic quality.
+The helper checks file integrity, fixed counts/time, source mappings, notes, Q&A bindings, and contract fields. It also emits nonfatal Assertion–Evidence/UNH guidance warnings for missing or excessive key messages, short topic-style result/discussion titles, result pages without direct visual evidence, more than 10 Q&A items, and Q&A entries without evidence/backup pointers. These warnings do not break legacy structurally valid inputs. The helper does not judge scientific validity, aesthetic quality, whether a title is genuinely a complete assertion, or whether notes make the talk deliverable.
 
 ```bash
 python scripts/audit_talk.py audit \
@@ -119,7 +119,9 @@ Replace `12` and `720` with the actual task values. A nonzero exit means the nam
 
 ## Pre-flight
 
-- Fixed audience, language, time and slide count were read from the task, not assumed.
+- Fixed audience, language, time and slide count were read from the task, not assumed; the internal brief names 1–3 key messages and explicit time priorities.
+- Result/discussion headlines read as bounded conclusion sentences, result claims have direct visual evidence, and key-page notes state conclusion, evidence reading, and transition.
+- Q&A is limited to the ten most likely challenges with exact evidence and backup pointers.
 - Every requested artifact exists under `/app/output`; `result.json` references only real files and keeps the original contract.
 - Every page was rendered and visually reviewed; notes are additive and source-bound.
 - Unresolved issues are disclosed in `result.json`; a technical audit is not scientific approval.
@@ -160,7 +162,7 @@ Check the public dimensions before finalizing:
 
 ## Executable synthetic tests
 
-From the installed Skill root, run `python -m unittest discover -s tests -v`. The tests use temporary directories and invented data only. They cover deterministic byte-identical builds, real layout/master/theme chains, additive notes, fixed-count/editorial/Q&A failures, genuine PDF/PNG rendering, corrupt-input failure, and the original audit CLI. Test passes are not official-case metrics.
+From the installed Skill root, run `python -m unittest discover -s tests -v`. The tests use temporary directories and invented data only. They cover deterministic byte-identical builds, real layout/master/theme chains, additive notes, fixed-count/editorial/Q&A failures, genuine PDF/PNG rendering, corrupt-input failure, nonfatal Assertion–Evidence/UNH guidance (including administrative-title exemptions), and the original audit CLI. Test passes are not official-case metrics.
 
 ## Clearly labeled synthetic minimal example
 

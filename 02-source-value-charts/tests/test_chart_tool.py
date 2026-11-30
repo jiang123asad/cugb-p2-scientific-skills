@@ -10,8 +10,12 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
+from unittest import mock
 import xml.etree.ElementTree as ET
+import struct
+import zlib
 
 SKILL_DIR = Path(__file__).resolve().parents[1]
 TOOL_PATH = SKILL_DIR / "scripts" / "chart_tool.py"
@@ -21,6 +25,46 @@ SPEC = importlib.util.spec_from_file_location("chart_tool", TOOL_PATH)
 tool = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
 SPEC.loader.exec_module(tool)
+SCRIPTS_DIR = SKILL_DIR / "scripts"
+sys.path.insert(0, str(SCRIPTS_DIR))
+try:
+    ARTIFACT_SPEC = importlib.util.spec_from_file_location("validate_artifacts", ARTIFACT_VALIDATOR)
+    artifacts = importlib.util.module_from_spec(ARTIFACT_SPEC)
+    assert ARTIFACT_SPEC.loader is not None
+    ARTIFACT_SPEC.loader.exec_module(artifacts)
+finally:
+    sys.path.pop(0)
+
+
+def png_chunk(kind, payload):
+    return struct.pack(">I", len(payload)) + kind + payload + struct.pack(">I", zlib.crc32(kind + payload) & 0xFFFFFFFF)
+
+
+def synthetic_png(width=3, height=2):
+    """Synthetic real RGB PNG bytes, generated locally without image packages."""
+    scanlines = b"".join(b"\x00" + b"\x20\x40\x60" * width for _ in range(height))
+    return b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) + png_chunk(b"IDAT", zlib.compress(scanlines)) + png_chunk(b"IEND", b"")
+
+
+def synthetic_pdf(width=640, height=420, page_count=1):
+    """Synthetic real PDF with a valid xref and one or two page objects."""
+    page_ids = [3 + index for index in range(page_count)]
+    content_id = 3 + page_count
+    objects = [b"<< /Type /Catalog /Pages 2 0 R >>", ("<< /Type /Pages /Kids [%s] /Count %d >>" % (" ".join(f"{item} 0 R" for item in page_ids), page_count)).encode()]
+    for page_id in page_ids:
+        objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} {height}] /Contents {content_id} 0 R >>".encode())
+    objects.append(b"<< /Length 0 >>\nstream\n\nendstream")
+    output = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = [0]
+    for index, obj in enumerate(objects, 1):
+        offsets.append(len(output))
+        output.extend(f"{index} 0 obj\n".encode() + obj + b"\nendobj\n")
+    xref = len(output)
+    output.extend(f"xref\n0 {len(objects)+1}\n".encode() + b"0000000000 65535 f \n")
+    for offset in offsets[1:]:
+        output.extend(f"{offset:010d} 00000 n \n".encode())
+    output.extend(f"trailer\n<< /Size {len(objects)+1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode())
+    return bytes(output)
 
 
 def digest(path):
@@ -141,6 +185,109 @@ class ChartToolTests(unittest.TestCase):
             tool.render_svg(self.data, bad, self.style)
         with self.assertRaises(tool.ToolError):
             tool.update_cell(self.data_path, self.mapping_path, "T_SYNTH", "R_A", "response", "1.75", 1.75, "nM", self.source, "0" * 64, self.root / "no.json", self.root / "no-map.json")
+
+    def test_synthetic_real_previews_pass_both_validation_paths(self):
+        """Synthetic real PNG/PDF: builder and standalone validator accept matching one-page output."""
+        self.build("real_previews")
+        output = self.root / "real_previews"
+        png, pdf = output / "figure.png", output / "figure.pdf"
+        png.write_bytes(synthetic_png(640, 420))
+        pdf.write_bytes(synthetic_pdf(640, 420))
+        report = tool.png_audit(png, 640, 420)
+        self.assertIn(report["pillow"]["status"], {"pass", "unavailable"})
+        self.validate_artifacts(output / "figure.svg", extra=("--png", png, "--pdf", pdf, "--png-size", "640x420"))
+
+    def test_synthetic_forged_png_load_and_missing_pillow_warning(self):
+        """Synthetic forged decoder failure is fatal; absent Pillow is an explicit limitation."""
+        png = self.root / "synthetic.png"
+        png.write_bytes(synthetic_png())
+        events = []
+        class FakeImage:
+            size = (3, 2)
+            fail_load = False
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def verify(self): events.append("verify")
+            def load(self):
+                events.append("load")
+                if self.fail_load: raise OSError("synthetic forged pixel stream")
+        class FakeImageModule:
+            __version__ = "synthetic"
+            @staticmethod
+            def open(stream):
+                events.append("open")
+                return FakeImage()
+        original_tool_import = tool.importlib.import_module
+        with mock.patch.object(tool.importlib, "import_module", side_effect=lambda name: FakeImageModule if name == "PIL.Image" else original_tool_import(name)):
+            report = tool.png_audit(png, 3, 2)
+        self.assertEqual("pass", report["pillow"]["status"])
+        self.assertEqual(["open", "verify", "open", "load"], events)
+        FakeImage.fail_load = True
+        with mock.patch.object(tool.importlib, "import_module", side_effect=lambda name: FakeImageModule if name == "PIL.Image" else original_tool_import(name)):
+            with self.assertRaisesRegex(tool.ToolError, "forged pixel stream"):
+                tool.png_audit(png, 3, 2)
+        original_artifact_import = artifacts.importlib.import_module
+        with mock.patch.object(artifacts.importlib, "import_module", side_effect=lambda name: FakeImageModule if name == "PIL.Image" else original_artifact_import(name)):
+            with self.assertRaisesRegex(ValueError, "forged pixel stream"):
+                artifacts.check_png(png, [])
+        FakeImage.fail_load = False
+        def missing(name):
+            if name == "PIL.Image": raise ImportError("synthetic missing Pillow")
+            return original_tool_import(name)
+        with mock.patch.object(tool.importlib, "import_module", side_effect=missing):
+            report = tool.png_audit(png, 3, 2)
+        self.assertEqual("unavailable", report["pillow"]["status"])
+        self.assertIn("not performed", report["warnings"][0])
+        warnings = []
+        with mock.patch.object(artifacts.importlib, "import_module", side_effect=missing):
+            self.assertEqual((3, 2, None), artifacts.check_png(png, warnings))
+        self.assertIn("not performed", warnings[0])
+
+    def test_synthetic_pdf_page_count_mediabox_and_unavailable_warning(self):
+        """Synthetic real/forge PDF: recognized multipage/wrong MediaBox fail; unknown does not."""
+        one_page = self.root / "one.pdf"
+        two_pages = self.root / "two.pdf"
+        one_page.write_bytes(synthetic_pdf())
+        two_pages.write_bytes(synthetic_pdf(page_count=2))
+        def fake_pypdf(count, width=640, height=420):
+            page = types.SimpleNamespace(mediabox=types.SimpleNamespace(width=width, height=height))
+            return types.SimpleNamespace(PdfReader=lambda path: types.SimpleNamespace(pages=[page] * count))
+        original_tool_import = tool.importlib.import_module
+        with mock.patch.object(tool.importlib, "import_module", side_effect=lambda name: fake_pypdf(1) if name == "pypdf" else original_tool_import(name)):
+            report = tool.pdf_audit(one_page, 640, 420)
+        self.assertEqual(1, report["page_count"])
+        self.assertEqual(640, report["page_width"])
+        with mock.patch.object(tool.importlib, "import_module", side_effect=lambda name: fake_pypdf(2) if name == "pypdf" else original_tool_import(name)):
+            with self.assertRaisesRegex(tool.ToolError, "exactly one page"):
+                tool.pdf_audit(two_pages, 640, 420)
+            with self.assertRaisesRegex(tool.ToolError, "exactly one page"):
+                tool.pdf_audit(one_page, 640, 420)
+        with mock.patch.object(tool.importlib, "import_module", side_effect=lambda name: fake_pypdf(1, 320, 210) if name == "pypdf" else original_tool_import(name)):
+            with self.assertRaisesRegex(tool.ToolError, "does not match"):
+                tool.pdf_audit(one_page, 640, 420)
+        original_artifact_import = artifacts.importlib.import_module
+        with mock.patch.object(artifacts.importlib, "import_module", side_effect=lambda name: fake_pypdf(2) if name == "pypdf" else original_artifact_import(name)):
+            with self.assertRaisesRegex(ValueError, "exactly one page"):
+                artifacts.check_pdf(two_pages, (640, 420), [])
+        unreadable = types.SimpleNamespace(PdfReader=mock.Mock(side_effect=ValueError("synthetic unrecognized pages")))
+        warnings = []
+        with mock.patch.object(artifacts.importlib, "import_module", side_effect=lambda name: unreadable if name == "pypdf" else original_artifact_import(name)), mock.patch.object(artifacts.shutil, "which", return_value=None):
+            report = artifacts.check_pdf(one_page, (640, 420), warnings)
+        self.assertEqual("unavailable", report["status"])
+        self.assertTrue(any("unknown metadata is not a page-count failure" in warning for warning in warnings))
+        def missing(name):
+            if name == "pypdf": raise ImportError("synthetic missing pypdf")
+            return original_tool_import(name)
+        with mock.patch.object(tool.importlib, "import_module", side_effect=missing), mock.patch.object(tool.shutil, "which", return_value=None):
+            report = tool.pdf_audit(one_page, 640, 420)
+        self.assertEqual("unavailable", report["status"])
+        self.assertIsNone(report["page_count"])
+        self.assertIn("visual review", report["warnings"][-1])
+        warnings = []
+        with mock.patch.object(artifacts.importlib, "import_module", side_effect=missing), mock.patch.object(artifacts.shutil, "which", return_value=None):
+            report = artifacts.check_pdf(one_page, (640, 420), warnings)
+        self.assertEqual("unavailable", report["status"])
+        self.assertTrue(any("rendered-page review" in warning for warning in warnings))
 
     def test_design_failure_and_unavailable_renderer_are_honest(self):
         long_data, long_mapping = copy.deepcopy(self.data), copy.deepcopy(self.mapping)

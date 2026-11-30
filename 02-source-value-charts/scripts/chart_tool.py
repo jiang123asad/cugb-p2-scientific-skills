@@ -12,6 +12,7 @@ import binascii
 import copy
 import hashlib
 import importlib
+import io
 import json
 import math
 from pathlib import Path
@@ -652,10 +653,94 @@ def png_audit(path: Path, expected_width=None, expected_height=None):
     require(len(raw) == height * stride and all(raw[row*stride] in {0,1,2,3,4} for row in range(height)), "PNG scanlines invalid")
     if expected_width is not None:
         require((width, height) == (expected_width, expected_height), f"PNG dimensions {(width,height)} != {(expected_width,expected_height)}")
-    return {"width": width, "height": height, "bit_depth": bit_depth, "color_type": "RGB" if color_type == 2 else "RGBA", "crc_zlib": "pass"}
+    report = {"width": width, "height": height, "bit_depth": bit_depth, "color_type": "RGB" if color_type == 2 else "RGBA", "crc_zlib": "pass", "warnings": []}
+    try:
+        image_module = importlib.import_module("PIL.Image")
+    except (ImportError, OSError) as exc:
+        warning = f"Pillow unavailable ({exc}); PNG CRC/zlib/scanlines passed, but independent verify/reopen/full-load decoding was not performed."
+        report["pillow"] = {"available": False, "status": "unavailable", "limitation": warning}
+        report["warnings"].append(warning)
+    else:
+        try:
+            with image_module.open(io.BytesIO(data)) as image:
+                image.verify()
+            with image_module.open(io.BytesIO(data)) as image:
+                image.load()
+                require(tuple(image.size) == (width, height), f"Pillow decoded dimensions {image.size} != {(width,height)}")
+            report["pillow"] = {"available": True, "status": "pass", "verify": "pass", "reopen_full_load": "pass", "dimensions": "pass", "version": getattr(image_module, "__version__", "unknown")}
+        except Exception as exc:
+            raise ToolError(f"Pillow PNG verify/reopen/load failed: {exc}") from exc
+    return report
 
 
-def pdf_audit(path: Path):
+def _check_pdf_page_details(page_count, page_size, expected_size):
+    """Fail only on recognized contradictions; unknown page metadata stays a warning."""
+    if page_count is not None:
+        require(page_count == 1, f"PDF must contain exactly one page; recognized page count is {page_count}")
+    if page_size is not None:
+        width, height = page_size
+        require(math.isfinite(width) and math.isfinite(height) and width > 0 and height > 0, f"PDF page size is invalid: {page_size}")
+        if expected_size is not None:
+            expected_width, expected_height = expected_size
+            scale_x, scale_y = width / expected_width, height / expected_height
+            require(abs(scale_x - scale_y) <= 0.002, f"PDF MediaBox/page aspect ratio {page_size} != SVG {(expected_width,expected_height)}")
+            # Numeric SVG dimensions are CSS px. Renderers commonly emit either
+            # matching user units or 72/96=0.75 PDF points per SVG pixel.
+            require(any(abs(scale_x - allowed) <= 0.002 for allowed in (1.0, 0.75)), f"PDF MediaBox/page size {page_size} does not match SVG {(expected_width,expected_height)} at 1.0 or 0.75 scale")
+
+
+def _optional_pdf_audit(path: Path, expected_width=None, expected_height=None):
+    expected = (expected_width, expected_height) if expected_width is not None and expected_height is not None else None
+    warnings = []
+    try:
+        pypdf = importlib.import_module("pypdf")
+    except (ImportError, OSError) as exc:
+        warnings.append(f"pypdf unavailable ({exc})")
+    else:
+        try:
+            reader = pypdf.PdfReader(str(path))
+            page_count = len(reader.pages)
+            page_size = None
+            if page_count:
+                box = reader.pages[0].mediabox
+                page_size = (float(box.width), float(box.height))
+            _check_pdf_page_details(page_count, page_size, expected)
+            if page_count and page_size is None:
+                warnings.append("pypdf did not expose a recognizable MediaBox/page size; manual rendered-page size review remains required")
+            return {"backend": "pypdf", "status": "warning" if page_count and page_size is None else "pass", "page_count": page_count, "page_width": page_size[0] if page_size else None, "page_height": page_size[1] if page_size else None, "warnings": warnings}
+        except ToolError:
+            raise
+        except Exception as exc:
+            warnings.append(f"pypdf could not recognize page count/MediaBox ({exc}); trying pdfinfo without treating unknown metadata as a page-count failure")
+    executable = shutil.which("pdfinfo")
+    if executable:
+        try:
+            completed = subprocess.run([executable, str(path)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=20, check=False)
+            if completed.returncode != 0:
+                warnings.append(f"pdfinfo exited {completed.returncode}: {completed.stderr.strip() or completed.stdout.strip()}")
+            else:
+                output = completed.stdout
+                page_match = re.search(r"^Pages:\s*(\d+)\s*$", output, re.M)
+                size_match = re.search(r"^Page size:\s*([0-9.]+)\s+x\s+([0-9.]+)\s+pts", output, re.M)
+                page_count = int(page_match.group(1)) if page_match else None
+                page_size = (float(size_match.group(1)), float(size_match.group(2))) if size_match else None
+                if page_count is None:
+                    warnings.append("pdfinfo did not report a recognizable page count; this is not by itself a validation failure")
+                if page_size is None:
+                    warnings.append("pdfinfo did not report a recognizable page size; manual rendered-page size review remains required")
+                _check_pdf_page_details(page_count, page_size, expected)
+                return {"backend": "pdfinfo", "status": "pass" if page_count is not None and page_size is not None else "warning", "page_count": page_count, "page_width": page_size[0] if page_size else None, "page_height": page_size[1] if page_size else None, "warnings": warnings}
+        except ToolError:
+            raise
+        except (OSError, subprocess.SubprocessError, ValueError) as exc:
+            warnings.append(f"pdfinfo could not recognize page metadata: {exc}")
+    else:
+        warnings.append("pdfinfo executable unavailable")
+    warnings.append("PDF single-page/MediaBox verification unavailable or inconclusive; retain rendered-page visual review.")
+    return {"backend": None, "status": "unavailable", "page_count": None, "page_width": None, "page_height": None, "warnings": warnings}
+
+
+def pdf_audit(path: Path, expected_width=None, expected_height=None):
     data = path.read_bytes()
     header = re.match(rb"%PDF-(\d\.\d)", data)
     require(header is not None and b"%%EOF" in data[-2048:], "PDF header/EOF missing")
@@ -663,7 +748,10 @@ def pdf_audit(path: Path):
     require(matches, "PDF startxref missing")
     offset = int(matches[-1].group(1))
     require(0 <= offset < len(data) and (data[offset:offset+4] == b"xref" or re.match(rb"\d+\s+\d+\s+obj", data[offset:])), "PDF xref offset invalid")
-    return {"header": "PDF-" + header.group(1).decode(), "xref_eof": "pass", "font_embedding": "unknown; inspect renderer output"}
+    report = {"header": "PDF-" + header.group(1).decode(), "xref_eof": "pass", "font_embedding": "unknown; inspect renderer output"}
+    report.update(_optional_pdf_audit(path, expected_width, expected_height))
+    report["page_check"] = {key: report[key] for key in ("backend", "status", "page_count", "page_width", "page_height", "warnings")}
+    return report
 
 
 def program_version(command):
@@ -731,7 +819,7 @@ def export_svg(svg_path: Path, formats, renderer="auto", out_dir=None, audit_pat
     require(formats and set(formats) <= {"png", "pdf"}, "formats must contain png and/or pdf")
     backend = discover_renderer(renderer)
     record = {key: value for key, value in backend.items() if key != "module"}
-    report = {"schema_version": "1.0", "tool_version": TOOL_VERSION, "svg": str(svg_path), "svg_sha256": sha256_file(svg_path), "requested_formats": formats, "renderer": record, "artifacts": {}, "errors": []}
+    report = {"schema_version": "1.0", "tool_version": TOOL_VERSION, "svg": str(svg_path), "svg_sha256": sha256_file(svg_path), "requested_formats": formats, "renderer": record, "artifacts": {}, "errors": [], "warnings": []}
     if not backend.get("name"):
         report["status"] = "failed"
         report["errors"].append("No requested SVG renderer is available. Searched: " + "; ".join(backend["attempted"]) + ". SVG retained; no preview claimed.")
@@ -747,7 +835,8 @@ def export_svg(svg_path: Path, formats, renderer="auto", out_dir=None, audit_pat
         expected = (int(round(float(root.get("width")))), int(round(float(root.get("height")))))
         for fmt, path in (("png", png_path), ("pdf", pdf_path)):
             if path:
-                check = png_audit(path, *expected) if fmt == "png" else pdf_audit(path)
+                check = png_audit(path, *expected) if fmt == "png" else pdf_audit(path, *expected)
+                report["warnings"].extend(check.get("warnings", []))
                 report["artifacts"][fmt] = {"path": str(path), "sha256": sha256_file(path), "bytes": path.stat().st_size, "audit": check}
         report["status"] = "pass_with_unconfirmed_visual_review"
     except Exception as exc:

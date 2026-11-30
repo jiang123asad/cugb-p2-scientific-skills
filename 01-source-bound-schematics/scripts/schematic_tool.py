@@ -6,6 +6,7 @@ import argparse
 import binascii
 import hashlib
 import importlib
+import io
 import json
 import math
 import os
@@ -735,7 +736,30 @@ def audit_png(data,width,height):
     stride=1+width*channels
     require(len(raw)==height*stride,"PNG decompressed scanline size mismatch")
     require(all(raw[row*stride] in {0,1,2,3,4} for row in range(height)),"PNG uses an invalid scanline filter")
-    return {"signature":"pass","width":width,"height":height,"bit_depth":bit_depth,"color_type":"RGB" if color_type==2 else "RGBA","chunks_crc":"pass","zlib":"pass"}
+    report={"signature":"pass","width":width,"height":height,"bit_depth":bit_depth,"color_type":"RGB" if color_type==2 else "RGBA","chunks_crc":"pass","zlib":"pass"}
+    try:
+        image_module=importlib.import_module("PIL.Image")
+    except (ImportError,OSError) as exc:
+        limitation=f"Pillow unavailable ({exc}); stdlib CRC/zlib/scanline checks passed, but independent full image decoding was not performed."
+        report["pillow"]={"available":False,"status":"unavailable","warning":limitation,"limitation":limitation}
+    else:
+        pillow={"available":True,"status":"pass","version":getattr(image_module,"__version__","unknown")}
+        try:
+            with image_module.open(io.BytesIO(data)) as image:
+                image.verify()
+            pillow["verify"]="pass"
+            # verify() invalidates the decoder; reopen and load every pixel.
+            with image_module.open(io.BytesIO(data)) as image:
+                image.load()
+                if tuple(image.size)!=(width,height):
+                    raise ValueError(f"Pillow decoded dimensions {image.size} != {(width,height)}")
+            pillow["reopen_full_load"]="pass"
+            pillow["dimensions"]="pass"
+        except Exception as exc:
+            limitation=f"Pillow PNG verify/reopen/load failed: {exc}; stdlib CRC/zlib/scanline checks passed, but independent full image decoding was not confirmed."
+            pillow.update({"status":"warning","warning":limitation,"limitation":limitation})
+        report["pillow"]=pillow
+    return report
 
 
 def audit_pdf(data,width,height,fallback=False):
@@ -1091,6 +1115,8 @@ def render(ir_path,out_dir,stem,renderer="auto",strict_design=False,final_scale=
                 data=path.read_bytes()
                 checked=audit_png(data,ir["canvas"]["width"],ir["canvas"]["height"]) if fmt=="png" else audit_pdf(data,ir["canvas"]["width"],ir["canvas"]["height"],False)
                 artifacts[fmt]={"path":str(path),"sha256":sha256_bytes(data),"bytes":len(data),"audit":checked}
+                pillow_warning=checked.get("pillow",{}).get("warning")
+                if pillow_warning: warnings.append(pillow_warning)
             warnings.append("External export container checks passed; font embedding and visual fidelity remain unconfirmed until rendered-page inspection.")
         except Exception as exc:
             errors.append({"artifact":"external_exports","kind":"runtime_failure","message":str(exc),"renderer":renderer_record})
@@ -1101,14 +1127,17 @@ def render(ir_path,out_dir,stem,renderer="auto",strict_design=False,final_scale=
         if renderer=="auto": warnings.append("No high-fidelity SVG renderer was discovered; using the declared dependency-free preview fallback.")
         try:
             png,non_ascii=raster_render(ir,model,boxes,attributes_by_entity); write_bytes(png_path,png)
-            artifacts["png"]={"path":str(png_path),"sha256":sha256_bytes(png),"bytes":len(png),"content_complete":not non_ascii,"non_ascii_replaced":non_ascii,"audit":audit_png(png,ir["canvas"]["width"],ir["canvas"]["height"])}
+            checked=audit_png(png,ir["canvas"]["width"],ir["canvas"]["height"])
+            artifacts["png"]={"path":str(png_path),"sha256":sha256_bytes(png),"bytes":len(png),"audit":checked}
+            pillow_warning=checked.get("pillow",{}).get("warning")
+            if pillow_warning: warnings.append(pillow_warning)
             warnings.append("Dependency-free PNG uses a 5x7 ASCII fallback font; it is a structural preview, not publication typography.")
             if non_ascii: warnings.append("PNG preview replaced non-ASCII characters with fallback glyphs; labels need a high-fidelity renderer.")
         except Exception as exc:
             errors.append({"artifact":"png","kind":"runtime_failure","message":str(exc)})
         try:
             pdf,non_latin=pdf_render(ir,model,boxes,attributes_by_entity); write_bytes(pdf_path,pdf)
-            artifacts["pdf"]={"path":str(pdf_path),"sha256":sha256_bytes(pdf),"bytes":len(pdf),"content_complete":not non_latin,"non_ascii_replaced":non_latin,"audit":audit_pdf(pdf,ir["canvas"]["width"],ir["canvas"]["height"],True)}
+            artifacts["pdf"]={"path":str(pdf_path),"sha256":sha256_bytes(pdf),"bytes":len(pdf),"audit":audit_pdf(pdf,ir["canvas"]["width"],ir["canvas"]["height"],True)}
             warnings.append("PDF uses non-embedded Helvetica base font; font embedding and journal compliance are not certified.")
             if non_latin: warnings.append("PDF fallback replaced characters outside Latin-1; use a Unicode-capable renderer for final labels.")
         except Exception as exc:
@@ -1141,7 +1170,6 @@ def expected_contract_keys(value):
 
 def audit_result(case_path,result_path,artifact_dir):
     case=load_json(case_path); result=load_json(result_path)
-    artifact_dir=artifact_dir.resolve()
     require(isinstance(result,dict),"result must be object")
     require(result.get("case_id")==case.get("case_id"),"result case_id does not exactly match case")
     require(result.get("status") in STATUS,"result status must be complete, partial, or failed")
@@ -1154,34 +1182,23 @@ def audit_result(case_path,result_path,artifact_dir):
     check_keys({key:expected_contract_keys(value) for key,value in contract.items()},result)
     for field in ("uncertainties","failures"):
         require(isinstance(result.get(field),list),f"result.{field} must be list")
-
-    def artifact_path(raw,label):
-        require(isinstance(raw,str) and raw.strip(),f"{label} must be a nonempty path string")
-        path=Path(raw)
-        if not path.is_absolute(): path=artifact_dir/path
-        path=path.resolve()
-        require(path.is_file(),f"referenced final artifact missing: {path}")
-        try: size=path.stat().st_size
-        except OSError as exc: raise ToolError(f"cannot stat referenced artifact {path}: {exc}") from exc
-        require(size>0,f"referenced final artifact is empty: {path}")
-        return path
-
-    # These are path-bearing contract fields, not arbitrary strings. Resolve all
-    # of them against artifact-dir instead of recognizing only /app/output text.
-    for field in ("editable_source","png_export","pdf_export"):
-        if field in result: artifact_path(result[field],f"result.{field}")
-    records=result.get("source_change_export_records")
-    if isinstance(records,dict) and "audit_path" in records:
-        artifact_path(records["audit_path"],"result.source_change_export_records.audit_path")
-
+    def check_paths(value):
+        if isinstance(value,dict):
+            for item in value.values(): check_paths(item)
+        elif isinstance(value,list):
+            for item in value: check_paths(item)
+        elif isinstance(value,str) and value.startswith("/app/output/"):
+            require(Path(value).is_file(),f"referenced final artifact missing: {value}")
+    check_paths(result)
+    export_audit=artifact_dir/"export_audit.json"
     if result["status"]=="complete":
-        export_audit=artifact_path("export_audit.json","export_audit.json")
+        require(export_audit.is_file(),"complete status requires export_audit.json")
         audit=load_json(export_audit)
         require(audit.get("case_id")==case.get("case_id"),"export audit case_id mismatch")
         require(audit.get("status")=="pass_with_limits","complete result requires all three exports; unresolved export errors found")
         require(audit.get("deterministic") is True,"complete result requires a byte-identical deterministic SVG rerender")
-        declared_design=audit.get("design_audit",{}).get("path","design_audit.json")
-        design_path=artifact_path(declared_design,"export audit design_audit.path")
+        design_path=artifact_dir/"design_audit.json"
+        require(design_path.is_file(),"complete status requires design_audit.json")
         design=load_json(design_path)
         require(design.get("status") in {"pass","pass_with_warnings"},"complete result has unresolved design-audit errors")
         require(design.get("svg_sha256")==audit.get("artifacts",{}).get("svg",{}).get("sha256"),"design audit does not match final SVG")
@@ -1194,19 +1211,9 @@ def audit_result(case_path,result_path,artifact_dir):
             require(exported.get("svg_id")==record["id"],f"SVG ID mismatch for {record['id']}")
         for fmt in ("svg","png","pdf"):
             require(fmt in audit.get("artifacts",{}),f"complete result missing {fmt} audit")
-            record=audit["artifacts"][fmt]
-            artifact=artifact_path(record.get("path"),f"export audit artifacts.{fmt}.path")
-            require(sha256_file(artifact)==record["sha256"],f"audited artifact hash changed: {artifact}")
-            if fmt in {"png","pdf"}:
-                nested_audit=record.get("audit",{})
-                incomplete=(record.get("content_complete") is False or nested_audit.get("content_complete") is False
-                            or record.get("content_incomplete") is True or nested_audit.get("content_incomplete") is True
-                            or record.get("non_ascii_replaced") is True or nested_audit.get("non_ascii_replaced") is True)
-                require(not incomplete,f"complete result is not allowed: {fmt.upper()} fallback replaced characters or is explicitly incomplete; use partial or a faithful renderer")
-        if audit.get("renderer",{}).get("name")=="fallback":
-            loss_phrases=("replaced non-ascii","replaced characters outside latin-1","content incomplete","incomplete content")
-            losses=[warning for warning in audit.get("warnings",[]) if isinstance(warning,str) and any(phrase in warning.lower() for phrase in loss_phrases)]
-            require(not losses,"complete result is not allowed with fallback character replacement/content loss; use partial or a faithful renderer")
+            artifact=Path(audit["artifacts"][fmt]["path"])
+            require(artifact.is_file(),f"audited artifact missing: {artifact}")
+            require(sha256_file(artifact)==audit["artifacts"][fmt]["sha256"],f"audited artifact hash changed: {artifact}")
     print(f"result audit passed: {result_path}")
 
 

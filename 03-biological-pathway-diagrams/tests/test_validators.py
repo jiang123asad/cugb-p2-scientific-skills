@@ -1,125 +1,131 @@
-"""Synthetic-only tests for the biological pathway validators.
+#!/usr/bin/env python3
+"""SYNTHETIC regression tests only; no official biological case, result, or score."""
+from __future__ import annotations
 
-These tests use the bundled fictional example and temporary mutations. They are
-not official case results, biological evidence, or a quality score.
-"""
-
+import copy
+import importlib.util
 import json
-import subprocess
+from pathlib import Path
+import struct
 import sys
 import tempfile
 import unittest
-from pathlib import Path
+from unittest import mock
+import xml.etree.ElementTree as ET
+import zlib
 
-SKILL_ROOT = Path(__file__).resolve().parents[1]
-VALIDATE_IR = SKILL_ROOT / "scripts" / "validate_ir.py"
-VALIDATE_SVG = SKILL_ROOT / "scripts" / "validate_svg.py"
-EXAMPLE_DIR = SKILL_ROOT / "examples"
-EXAMPLE_IR = EXAMPLE_DIR / "synthetic_minimal.json"
-EXAMPLE_SVG = EXAMPLE_DIR / "synthetic_minimal.svg"
-
-
-def run(command):
-    return subprocess.run(
-        [sys.executable, *map(str, command)],
-        capture_output=True,
-        text=True,
-    )
+SKILL_DIR = Path(__file__).resolve().parents[1]
+SCRIPTS_DIR = SKILL_DIR / "scripts"
+sys.path.insert(0, str(SCRIPTS_DIR))
+try:
+    SPEC = importlib.util.spec_from_file_location("pathway_validate_svg", SCRIPTS_DIR / "validate_svg.py")
+    validator = importlib.util.module_from_spec(SPEC)
+    assert SPEC.loader is not None
+    SPEC.loader.exec_module(validator)
+finally:
+    sys.path.pop(0)
 
 
-class BiologicalPathwayValidatorTests(unittest.TestCase):
-    def mutated_ir(self, mutate):
-        data = json.loads(EXAMPLE_IR.read_text(encoding="utf-8"))
-        mutate(data)
-        handle = tempfile.NamedTemporaryFile(
-            "w", suffix=".json", delete=False, encoding="utf-8"
-        )
-        with handle:
-            json.dump(data, handle, ensure_ascii=False)
-        self.addCleanup(Path(handle.name).unlink, missing_ok=True)
-        return Path(handle.name)
+def png_chunk(kind, payload):
+    return struct.pack(">I", len(payload)) + kind + payload + struct.pack(">I", zlib.crc32(kind + payload) & 0xFFFFFFFF)
 
-    def mutated_svg(self, old, new):
-        svg = EXAMPLE_SVG.read_text(encoding="utf-8")
-        self.assertIn(old, svg)
-        handle = tempfile.NamedTemporaryFile(
-            "w", suffix=".svg", delete=False, encoding="utf-8"
-        )
-        with handle:
-            handle.write(svg.replace(old, new, 1))
-        self.addCleanup(Path(handle.name).unlink, missing_ok=True)
-        return Path(handle.name)
 
-    def test_synthetic_ir_strict_passes(self):
-        result = run([VALIDATE_IR, EXAMPLE_IR, "--strict"])
-        self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+def synthetic_png():
+    """Real 2x1 RGB PNG made only from synthetic bytes."""
+    raw = b"\x00" + b"\x30\x60\x90" * 2
+    return b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 1, 8, 2, 0, 0, 0)) + png_chunk(b"IDAT", zlib.compress(raw)) + png_chunk(b"IEND", b"")
 
-    def test_invalid_edge_kind_fails(self):
-        def mutate(data):
-            data["edges"][0]["kind"] = "magic"
 
-        result = run([VALIDATE_IR, self.mutated_ir(mutate), "--strict"])
-        self.assertNotEqual(result.returncode, 0)
+class PathwaySvgTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="synthetic-pathway-test-")
+        self.root_dir = Path(self.temp.name)
+        self.ir = json.loads((SKILL_DIR / "examples" / "synthetic_minimal.json").read_text(encoding="utf-8"))
+        self.svg = (SKILL_DIR / "examples" / "synthetic_minimal.svg").read_bytes()
 
-    def test_synthetic_svg_matches_example_ir(self):
-        result = run(
-            [
-                VALIDATE_SVG,
-                EXAMPLE_SVG,
-                "--ir",
-                EXAMPLE_IR,
-                "--expect-width",
-                "800",
-                "--expect-height",
-                "500",
-            ]
-        )
-        self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+    def tearDown(self):
+        self.temp.cleanup()
 
-    def test_svg_missing_required_layer_fails(self):
-        svg = self.mutated_svg('id="layer-legend"', 'id="layer-legend-x"')
-        result = run([VALIDATE_SVG, svg, "--ir", EXAMPLE_IR])
-        self.assertNotEqual(result.returncode, 0)
+    def document_errors(self, svg=None, ir=None):
+        root = ET.fromstring(svg if svg is not None else self.svg)
+        errors = []
+        validator.validate_svg_document(root, ir or self.ir, [], "800", "500", errors)
+        return errors
 
-    def test_svg_edge_kind_mismatch_fails(self):
-        svg = self.mutated_svg('data-kind="activation"', 'data-kind="inhibition"')
-        result = run([VALIDATE_SVG, svg, "--ir", EXAMPLE_IR])
-        self.assertNotEqual(result.returncode, 0)
-    def entity_use_svg(self, reference, symbol_body=None):
-        svg = EXAMPLE_SVG.read_text(encoding="utf-8")
-        old = '<rect x="170" y="85" width="45" height="100" rx="10" fill="#fca5a5"/>'
-        self.assertIn(old, svg)
-        svg = svg.replace(old, f'<use href="{reference}"/>', 1)
-        if symbol_body is not None:
-            svg = svg.replace(
-                "</defs>",
-                f'<symbol id="sym-synthetic-entity" viewBox="0 0 45 100">{symbol_body}</symbol></defs>',
-                1,
-            )
-        handle = tempfile.NamedTemporaryFile("w", suffix=".svg", delete=False, encoding="utf-8")
-        with handle:
-            handle.write(svg)
-        self.addCleanup(Path(handle.name).unlink, missing_ok=True)
-        return Path(handle.name)
+    def test_synthetic_example_and_activation_semantics_remain_valid(self):
+        self.assertEqual([], validator.validate_document(self.ir, strict=True))
+        self.assertEqual([], self.document_errors())
+        root = ET.fromstring(self.svg)
+        marker = next(node for node in root.iter() if node.get("id") == "marker-activation")
+        self.assertEqual("arrow", marker.get("data-marker-shape"))
 
-    def test_entity_use_of_local_vector_symbol_passes(self):
-        svg = self.entity_use_svg("#sym-synthetic-entity", '<rect x="0" y="0" width="45" height="100"/>')
-        result = run([VALIDATE_SVG, svg, "--ir", EXAMPLE_IR])
-        self.assertEqual(0, result.returncode, result.stderr or result.stdout)
+    def test_synthetic_bidirectional_activation_and_inhibition_are_rejected(self):
+        root = ET.fromstring(self.svg)
+        edge = next(node for node in root.iter() if node.get("id") == "edge-activation-a-b")
+        line = next(node for node in edge.iter() if validator.local_name(node.tag) == "path")
+        line.set("marker-start", "url(#marker-activation)")
+        errors = self.document_errors(ET.tostring(root))
+        self.assertTrue(any("bidirectional appearance" in error for error in errors), errors)
 
-    def test_entity_use_missing_or_external_reference_fails(self):
-        missing = self.entity_use_svg("#sym-missing")
-        external = self.entity_use_svg("https://example.com/symbols.svg#sym-synthetic-entity")
-        for svg in (missing, external):
-            result = run([VALIDATE_SVG, svg, "--ir", EXAMPLE_IR])
-            self.assertNotEqual(0, result.returncode)
+        inhibition_ir = copy.deepcopy(self.ir)
+        inhibition_ir["edges"][0]["kind"] = "inhibition"
+        root = ET.fromstring(self.svg)
+        edge = next(node for node in root.iter() if node.get("id") == "edge-activation-a-b")
+        edge.set("data-kind", "inhibition")
+        marker = next(node for node in root.iter() if node.get("id") == "marker-activation")
+        marker.set("data-marker-shape", "bar")
+        line = next(node for node in edge.iter() if validator.local_name(node.tag) == "path")
+        line.set("marker-start", "url(#marker-activation)")
+        errors = self.document_errors(ET.tostring(root), inhibition_ir)
+        self.assertTrue(any("bidirectional appearance" in error for error in errors), errors)
 
-    def test_entity_use_symbol_without_vector_primitive_fails(self):
-        svg = self.entity_use_svg("#sym-synthetic-entity", '<text x="0" y="10">not a shape</text>')
-        result = run([VALIDATE_SVG, svg, "--ir", EXAMPLE_IR])
-        self.assertNotEqual(0, result.returncode)
-        self.assertIn("no vector graphical primitive", result.stderr)
+    def test_synthetic_inhibition_correct_bar_and_wrong_arrow(self):
+        inhibition_ir = copy.deepcopy(self.ir)
+        inhibition_ir["edges"][0]["kind"] = "inhibition"
+        root = ET.fromstring(self.svg)
+        edge = next(node for node in root.iter() if node.get("id") == "edge-activation-a-b")
+        edge.set("data-kind", "inhibition")
+        marker = next(node for node in root.iter() if node.get("id") == "marker-activation")
+        marker.set("data-marker-shape", "bar")
+        self.assertEqual([], self.document_errors(ET.tostring(root), inhibition_ir))
+        marker.set("data-marker-shape", "arrow")
+        errors = self.document_errors(ET.tostring(root), inhibition_ir)
+        self.assertTrue(any("data-marker-shape='bar'" in error for error in errors), errors)
+
+    def test_synthetic_png_verify_reopen_load_forge_and_limit(self):
+        path = self.root_dir / "synthetic.png"
+        path.write_bytes(synthetic_png())
+        events = []
+        class FakeImage:
+            size = (2, 1)
+            fail = False
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def verify(self): events.append("verify")
+            def load(self):
+                events.append("load")
+                if self.fail: raise OSError("synthetic forged decode")
+        class FakeModule:
+            @staticmethod
+            def open(stream):
+                events.append("open")
+                return FakeImage()
+        original_import = validator.importlib.import_module
+        with mock.patch.object(validator.importlib, "import_module", side_effect=lambda name: FakeModule if name == "PIL.Image" else original_import(name)):
+            self.assertEqual([], validator.validate_png(path, (2, 1), []))
+        self.assertEqual(["open", "verify", "open", "load"], events)
+        FakeImage.fail = True
+        with mock.patch.object(validator.importlib, "import_module", side_effect=lambda name: FakeModule if name == "PIL.Image" else original_import(name)):
+            errors = validator.validate_png(path, (2, 1), [])
+        self.assertTrue(any("forged decode" in error for error in errors), errors)
+        def missing(name):
+            if name == "PIL.Image": raise ImportError("synthetic missing Pillow")
+            return original_import(name)
+        warnings = []
+        with mock.patch.object(validator.importlib, "import_module", side_effect=missing):
+            self.assertEqual([], validator.validate_png(path, (2, 1), warnings))
+        self.assertTrue(any("not performed" in warning for warning in warnings))
 
 
 if __name__ == "__main__":
-    unittest.main()
+    unittest.main(verbosity=2)

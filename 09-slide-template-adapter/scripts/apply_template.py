@@ -300,9 +300,8 @@ class CopyContext:
 def reassign_conflicting_shape_ids(slide: Any, element: Any) -> list[dict[str, Any]]:
     """Give copied cNvPr nodes IDs unused anywhere on the destination slide.
 
-    Only animation targets contained in the copied element are remapped.  Timing
-    on a source slide is outside the copied shape and is deliberately not claimed
-    to be transferred; callers record that limitation alongside each reassignment.
+    Only explicit animation targets contained in the copied element are remapped.
+    Source slide-level timing is outside the copied shape and is not transferred.
     """
     c_nv_pr = f"{{{P_NS}}}cNvPr"
     used: set[int] = set()
@@ -332,7 +331,8 @@ def reassign_conflicting_shape_ids(slide: Any, element: Any) -> list[dict[str, A
         used.add(next_id)
         next_id += 1
     if changes:
-        # Internal references are safe only when one copied node owned the old ID.
+        # Internal references are safe only when one reassigned copied node owned
+        # the old ID. Never touch timing elsewhere on the source/destination page.
         for target in element.iter(f"{{{P_NS}}}spTgt"):
             old = target.get("spid")
             candidates = [change for change in changes if old is not None and str(change["old_id"]) == old]
@@ -497,6 +497,11 @@ def adapt(plan: dict[str, Any], template_path: Path, starting_path: Path | None,
         original_notes = ""
         if source is not None:
             original_notes = notes_text(source)
+            if source.element.find("p:timing", NS) is not None:
+                context.warnings.append(
+                    f"slide {number}: source slide-level animation/timing was not migrated; "
+                    "only explicit references inside copied shape XML can be remapped"
+                )
             source_title = source.shapes.title
             if source_title is not None and source_title.text.strip():
                 if title_shape is None:

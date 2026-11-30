@@ -1,0 +1,77 @@
+{
+  "status": "historical_best_sources",
+  "selection": [
+    {
+      "challenge_id": "challenge-98e5a474",
+      "directory": "01-source-bound-schematics",
+      "title": "科研示意图生成与编辑",
+      "source_archive": "packages_final/01-source-bound-schematics.zip",
+      "best_attempt_id": 128376,
+      "best_score": 76.0
+    },
+    {
+      "challenge_id": "challenge-1bd90d8a",
+      "directory": "02-source-value-charts",
+      "title": "科研数据图表生成与编辑",
+      "source_archive": "packages_final/02-source-value-charts.zip",
+      "best_attempt_id": 128377,
+      "best_score": 80.3333
+    },
+    {
+      "challenge_id": "challenge-83d4f050",
+      "directory": "03-biological-pathway-diagrams",
+      "title": "生物机制图与通路图",
+      "source_archive": "packages/03-biological-pathway-diagrams.zip",
+      "best_attempt_id": 125635,
+      "best_score": 66.3333
+    },
+    {
+      "challenge_id": "challenge-9034312d",
+      "directory": "04-apparatus-technical-routes",
+      "title": "实验装置与技术路线图",
+      "source_archive": "packages_v8/04-apparatus-technical-routes.zip",
+      "best_attempt_id": 128995,
+      "best_score": 76.6667
+    },
+    {
+      "challenge_id": "graphical-abstract-7030fff2",
+      "directory": "05-graphical-abstracts",
+      "title": "Graphical Abstract",
+      "source_archive": "packages/05-graphical-abstracts.zip",
+      "best_attempt_id": 125637,
+      "best_score": 78.0
+    },
+    {
+      "challenge_id": "ppt-c7b80f0d",
+      "directory": "06-paper-to-academic-slides",
+      "title": "论文转学术 PPT",
+      "source_archive": "packages_final/06-paper-to-academic-slides.zip",
+      "best_attempt_id": 128381,
+      "best_score": 74.0
+    },
+    {
+      "challenge_id": "ppt-6ad93034",
+      "directory": "07-academic-slide-editor",
+      "title": "学术 PPT 生成与编辑",
+      "source_archive": "packages_final/07-academic-slide-editor.zip",
+      "best_attempt_id": 128382,
+      "best_score": 75.3333
+    },
+    {
+      "challenge_id": "challenge-20870c35",
+      "directory": "08-research-talk-content",
+      "title": "学术汇报内容组织",
+      "source_archive": "packages_v8/08-research-talk-content.zip",
+      "best_attempt_id": 128999,
+      "best_score": 77.0
+    },
+    {
+      "challenge_id": "ppt-710fbc72",
+      "directory": "09-slide-template-adapter",
+      "title": "学术 PPT 模板与格式适配",
+      "source_archive": "packages_final/09-slide-template-adapter.zip",
+      "best_attempt_id": 128384,
+      "best_score": 73.6667
+    }
+  ]
+}

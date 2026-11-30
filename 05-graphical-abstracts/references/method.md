@@ -51,12 +51,12 @@ Evidence has `id`, `kind` (`text`, `table`, `figure`, `numeric`, or `image`), `s
 A quantitative mapping is:
 
 ```json
-{"element_id":"V1","evidence_id":"EV1","channel":"length","scale":"linear",
+{"id":"DM1","element_id":"V1","evidence_id":"EV1","channel":"length","scale":"linear",
  "domain":[0,2],"range":[0,120],"unit":"actual-unit","legend_label":"actual condition",
  "source_locators":[{"source_id":"S1","locator":"table 2, row 3, column 4"}]}
 ```
 
-Use actual source values and units. `unitless` is valid only when genuinely unitless. `domain` and `range` may be numeric pairs or categorical arrays but must be explicit. The mapping evidence must support at least one claim attached to that visual. Use the same scale and legend semantics across comparable panels; do not encode a categorical condition with a continuous color scale unless justified by actual ordered data.
+Use actual source values and units. `unitless` is valid only when genuinely unitless. `domain` and `range` may be numeric pairs or categorical arrays but must be explicit. Give each mapping a unique `id` (or `mapping_id`) for SVG linkage. For backward compatibility, a legacy mapping without an explicit ID uses its declared `element_id:evidence_id` pair as the linkage alias; duplicate aliases still require explicit IDs. On each quantitative `visual-<id>` group, set `data-mapping-ids` to the exact associated mapping ID set and `data-channel` to the declared visual channel. The declared legend must visibly contain every mapping's `legend_label`, and every mapping `unit` must appear in editable visual/legend text. Schematic groups must not carry mapping links or quantitative value/unit/scale/domain/range metadata. The SVG validator compares these fields and visible labels; it does not infer data or impose an automatic layout. The mapping evidence must support at least one claim attached to that visual. Use the same scale and legend semantics across comparable panels; do not encode a categorical condition with a continuous color scale unless justified by actual ordered data.
 
 Uncertainty records contain `id`, `element_ids`, `issue`, `impact`, `status` (`open`/`resolved`), and optional `resolution`. Include relevant source locators and never mark human confirmation that did not occur.
 

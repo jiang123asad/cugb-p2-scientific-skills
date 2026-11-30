@@ -27,9 +27,9 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import build_deck
+import audit_presentation
 import quality_gate
 import render_deck
-import audit_presentation
 
 HAS_PPTX = importlib.util.find_spec("pptx") is not None and importlib.util.find_spec("PIL") is not None
 WORK_ROOT = None
@@ -213,7 +213,7 @@ class StandardLibraryTests(SyntheticBase):
         self.assertIn("case_id differs", completed.stderr)
         self.assertEqual(result_path.read_bytes(), original)
 
-    def test_layout_selection_covers_all_masters_and_rejects_ambiguous_names(self):
+    def test_layout_selection_covers_all_masters_and_rejects_ambiguity(self):
         def layout(name, part):
             return SimpleNamespace(name=name, part=SimpleNamespace(partname=part), placeholders=[])
         first = layout("Shared", "/ppt/slideLayouts/slideLayout1.xml")
@@ -228,14 +228,36 @@ class StandardLibraryTests(SyntheticBase):
         self.assertEqual(len(build_deck.inventory_template(prs)["layouts"]), 3)
         with self.assertRaises(build_deck.BuildError):
             build_deck.choose_layout(prs, {"slide_number": 1, "layout_name": "Shared"})
+        with self.assertRaises(build_deck.BuildError):
+            build_deck.choose_layout(prs, {"slide_number": 1, "role": "evidence"})
+        with self.assertRaises(build_deck.BuildError):
+            build_deck.choose_layout(prs, {"slide_number": 1,
+                                           "layout_part": "/ppt/slideLayouts/slideLayout20.xml"})
 
-    def test_shell_pdf_without_pages_is_an_error(self):
+    def test_preview_set_is_exact_and_dimensions_are_recorded(self):
+        previews = self.folder / "audit-previews"
+        previews.mkdir()
+        for number in (1, 2, 3):
+            write_source_png(previews / ("slide-%03d.png" % number))
+        audit = audit_presentation.Audit()
+        audit_presentation.audit_previews(previews, 2, audit)
+        self.assertTrue(any("slide-003.png" in error for error in audit.errors))
+        self.assertTrue(audit.metrics["preview_dimensions_consistent"])
+        (previews / "slide-003.png").unlink()
+        write_source_png(previews / "slide-002.png", 160, 160)
+        audit = audit_presentation.Audit()
+        audit_presentation.audit_previews(previews, 2, audit)
+        self.assertEqual(audit.errors, [])
+        self.assertFalse(audit.metrics["preview_dimensions_consistent"])
+        self.assertTrue(any("dimensions differ" in warning for warning in audit.warnings))
+
+    def test_shell_pdf_without_page_markers_remains_warning(self):
         shell = self.folder / "shell.pdf"
         shell.write_bytes(b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n")
         audit = audit_presentation.Audit()
         audit_presentation.audit_pdf(shell, 1, audit)
-        self.assertTrue(any("page count not inferable" in error for error in audit.errors))
-        self.assertEqual(audit.warnings, [])
+        self.assertEqual(audit.errors, [])
+        self.assertTrue(any("page count not inferable" in warning for warning in audit.warnings))
 
     def test_real_pdf_raster_component_and_count(self):
         source = self.folder / "raster-input.pdf"

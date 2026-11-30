@@ -1,0 +1,136 @@
+[
+  {
+    "challenge_id": "challenge-98e5a474",
+    "directory": "01-source-bound-schematics",
+    "baseline_attempt_id": 128376,
+    "baseline_score": 76.0,
+    "modified": [
+      "scripts/schematic_tool.py",
+      "tests/test_schematic_tool.py"
+    ],
+    "added": [],
+    "removed": []
+  },
+  {
+    "challenge_id": "challenge-1bd90d8a",
+    "directory": "02-source-value-charts",
+    "baseline_attempt_id": 128377,
+    "baseline_score": 80.3333,
+    "modified": [
+      "SKILL.md",
+      "scripts/chart_tool.py",
+      "scripts/validate_artifacts.py",
+      "tests/test_chart_tool.py"
+    ],
+    "added": [],
+    "removed": []
+  },
+  {
+    "challenge_id": "challenge-83d4f050",
+    "directory": "03-biological-pathway-diagrams",
+    "baseline_attempt_id": 125635,
+    "baseline_score": 66.3333,
+    "modified": [
+      "SKILL.md",
+      "scripts/validate_svg.py"
+    ],
+    "added": [
+      "GITHUB_URL.txt",
+      "tests/test_validators.py"
+    ],
+    "removed": []
+  },
+  {
+    "challenge_id": "challenge-9034312d",
+    "directory": "04-apparatus-technical-routes",
+    "baseline_attempt_id": 128995,
+    "baseline_score": 76.6667,
+    "modified": [
+      "SKILL.md",
+      "examples/synthetic_minimal.svg",
+      "references/composition-patterns.md",
+      "references/method.md",
+      "scripts/audit_layout.py",
+      "scripts/validate_svg.py",
+      "tests/test_symbols_and_layout.py",
+      "tests/test_validators.py"
+    ],
+    "added": [],
+    "removed": []
+  },
+  {
+    "challenge_id": "graphical-abstract-7030fff2",
+    "directory": "05-graphical-abstracts",
+    "baseline_attempt_id": 125637,
+    "baseline_score": 78.0,
+    "modified": [
+      "SKILL.md",
+      "examples/synthetic_minimal.json",
+      "references/method.md",
+      "scripts/validate_ir.py",
+      "scripts/validate_svg.py"
+    ],
+    "added": [
+      "GITHUB_URL.txt",
+      "tests/test_validators.py"
+    ],
+    "removed": []
+  },
+  {
+    "challenge_id": "ppt-c7b80f0d",
+    "directory": "06-paper-to-academic-slides",
+    "baseline_attempt_id": 128381,
+    "baseline_score": 74.0,
+    "modified": [
+      "scripts/audit_presentation.py",
+      "scripts/build_deck.py",
+      "scripts/result_bootstrap.py",
+      "scripts/test_synthetic.py"
+    ],
+    "added": [],
+    "removed": []
+  },
+  {
+    "challenge_id": "ppt-6ad93034",
+    "directory": "07-academic-slide-editor",
+    "baseline_attempt_id": 128382,
+    "baseline_score": 75.3333,
+    "modified": [
+      "scripts/build_deck.py",
+      "scripts/result_bootstrap.py",
+      "scripts/scoped_edit.py",
+      "scripts/test_synthetic.py"
+    ],
+    "added": [],
+    "removed": []
+  },
+  {
+    "challenge_id": "challenge-20870c35",
+    "directory": "08-research-talk-content",
+    "baseline_attempt_id": 128999,
+    "baseline_score": 77.0,
+    "modified": [
+      "SKILL.md",
+      "references/delivery.md",
+      "references/method.md",
+      "references/talk-patterns.md",
+      "scripts/audit_talk.py",
+      "tests/test_production.py"
+    ],
+    "added": [],
+    "removed": []
+  },
+  {
+    "challenge_id": "ppt-710fbc72",
+    "directory": "09-slide-template-adapter",
+    "baseline_attempt_id": 128384,
+    "baseline_score": 73.6667,
+    "modified": [
+      "scripts/apply_template.py",
+      "scripts/audit_deck.py",
+      "tests/test_production.py"
+    ],
+    "added": [],
+    "removed": []
+  }
+]

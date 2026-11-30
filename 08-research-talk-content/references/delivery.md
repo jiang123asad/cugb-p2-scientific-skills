@@ -34,7 +34,13 @@ The original contract controls field names and required structure. Canonical com
 {
   "case_id": "exact source case id",
   "constraints": {"audience": "...", "goal": "...", "slide_count": 2, "total_seconds": 120, "backup_count_rule": "..."},
-  "slides": [{"slide": 1, "kind": "evidence", "claim": "...", "evidence_strength": "direct", "planned_seconds": 60, "evidence_ids": ["E1"], "audience_reason": "...", "transition": "..."}],
+  "talk_brief": {
+    "audience": "named audience and prior knowledge",
+    "goal": "observable post-talk understanding/decision",
+    "key_messages": ["1–3 source-bounded take-home messages"],
+    "time_priorities": ["must retain", "can compress", "move to notes/backup"]
+  },
+  "slides": [{"slide": 1, "kind": "evidence", "role": "result", "action_title": "A complete conclusion-sentence headline", "claim": "...", "evidence_strength": "direct", "visual": {"path": "/input/actual-figure.png", "source_id": "paper", "locator": "PDF p. 2, Fig. 1a"}, "planned_seconds": 60, "evidence_ids": ["E1"], "audience_reason": "...", "transition": "...", "notes": "Conclusion; evidence reading/pointer; transition"}],
   "decisions": [
     {"candidate": "...", "decision": "included", "rationale": "...", "evidence_ids": ["E1"], "disposition": "slide 1"},
     {"candidate": "...", "decision": "excluded", "rationale": "...", "evidence_ids": ["E2"], "disposition": "omitted"}
@@ -61,7 +67,7 @@ The original contract controls field names and required structure. Canonical com
 }
 ```
 
-Administrative entries use `kind: "administrative"`, `claim: null`, empty `evidence`, and strength `not_applicable`. An entry can duplicate the ledger locator for independent review; the helper verifies source IDs and any referenced evidence IDs against the ledger.
+Administrative entries use `kind: "administrative"`, `claim: null`, empty `evidence`, and strength `not_applicable`; their covers/agendas may keep short `title` values. An entry can duplicate the ledger locator for independent review; the helper verifies source IDs and any referenced evidence IDs against the ledger. Result pages use `role: "result"` and identify the direct supporting visual in `visual` with a real path/evidence and exact locator. Discussion/interpretation pages use `role: "discussion"`. On key pages, notes explicitly contain the page conclusion, evidence-reading/pointer instructions, and transition; these fields aid rehearsal but do not mechanically certify delivery quality.
 
 `qa.json`:
 
@@ -87,7 +93,7 @@ Administrative entries use `kind: "administrative"`, `claim: null`, empty `evide
 }
 ```
 
-Every Q&A and backup source must have a nonempty source ID and locator. An unanswerable question may use a source locator showing the closest relevant limitation and must say what is absent; it must not have an empty source list merely to bypass binding.
+Every Q&A and backup source must have a nonempty source ID and locator. Limit the primary `questions` array to the ten highest-probability audience challenges and bind each to a backup ID. An unanswerable question may use a source locator showing the closest relevant limitation and must say what is absent; it must not have an empty source list merely to bypass binding.
 
 `render_report.json` records the actual exporter/render commands, versions, fonts observed/missing, and unresolved differences. Its `slides` array covers every final page in order; each entry has `slide`, `status`, `observations`, and `checks` for `claims_sources`, `notes`, `layout_text`, `images_fonts`, and `export_consistency`. Each check is `pass`, `fail`, `unknown`, or `not_applicable`; unresolved `fail`/`unknown` checks prevent a passing audit. `versions/change_log.jsonl` contains one JSON object per line with at least `version`, `change`, `reason`, `files`, and `status`; append rather than rewrite history.
 
@@ -136,11 +142,12 @@ Checks include:
 - evidence/source/ledger cross-links and source-bound uncertainty for all substantive pages;
 - source-bound Q&A and backups, including answerability and exact question/backup locator consistency;
 - action/assertion titles, audience/goal rationale, evidence coverage/exclusions, and paper-section-order heuristics;
+- nonfatal `talk_guidance_checks` for 1–3 key messages, topic-style short result/discussion titles, direct visual evidence on result pages, the ten-question Q&A focus, and Q&A evidence/backup pointers;
 - final PPTX/PDF SHA-256 continuity with the recorded export operations;
 - page-level visual review records for every final slide;
 - parseable change records.
 
-Diagnostics are sorted and written deterministically. Any failed check exits `1`; bad CLI/input exits `2`. Warnings do not certify quality and are not a substitute for full visual/source review.
+Diagnostics are sorted and written deterministically. Any failed structural check exits `1`; bad CLI/input exits `2`. Guidance warnings remain compatible with legacy valid inputs and do not certify scientific quality, visual quality, complete sentence semantics, or presentation deliverability. Human source review, page inspection, and timed rehearsal remain necessary.
 
 ## Version discipline
 

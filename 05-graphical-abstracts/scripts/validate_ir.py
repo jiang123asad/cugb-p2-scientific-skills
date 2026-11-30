@@ -222,11 +222,22 @@ def validate(data):
     if not isinstance(mappings, list):
         errors.append("data_mappings: required array is missing or not an array")
         mappings = []
+    mapping_ids = set()
     for pos, mapping in enumerate(mappings):
         path = "data_mappings[%d]" % pos
         if not isinstance(mapping, dict):
             errors.append(path + ": must be an object")
             continue
+        explicit_id = mapping.get("id", mapping.get("mapping_id"))
+        if "id" in mapping and "mapping_id" in mapping and mapping["id"] != mapping["mapping_id"]:
+            errors.append(path + ": id and mapping_id must agree when both are present")
+        if explicit_id is not None:
+            if not isinstance(explicit_id, str) or not ID_RE.fullmatch(explicit_id):
+                errors.append(path + ": id/mapping_id must match " + ID_RE.pattern)
+            elif explicit_id in mapping_ids:
+                errors.append(path + ": duplicate mapping id " + explicit_id)
+            else:
+                mapping_ids.add(explicit_id)
         visual_id = mapping.get("element_id")
         evidence_id = mapping.get("evidence_id")
         if visual_id not in visuals:

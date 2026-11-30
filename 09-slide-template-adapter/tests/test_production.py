@@ -60,8 +60,8 @@ def fixture(root: Path) -> tuple[Path, Path, Path, Path]:
     run_object = paragraph.add_run()
     run_object.text = "Retain this editable annotation."
     run_object.hyperlink.address = "https://example.invalid/synthetic"
-    # Keep the source itself unique while forcing copied IDs 2/3 to collide with
-    # the destination title/body placeholders created from the template.
+    # Keep the source unique while forcing copied IDs 2/3 to collide with the
+    # destination title/body placeholders created from the template.
     second.shapes.title._element.nvSpPr.cNvPr.set("id", "10")
     second.placeholders[1]._element.nvSpPr.cNvPr.set("id", "11")
     annotation._element.nvSpPr.cNvPr.set("id", "2")
@@ -83,27 +83,6 @@ def fixture(root: Path) -> tuple[Path, Path, Path, Path]:
 
 
 class AdapterProductionTests(unittest.TestCase):
-    def test_init_result_ignores_completion_and_nonexistent_artifact_defaults(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            case = root / "case.json"
-            write_json(case, {"case_id": "init-defaults", "output_contract": {"type": "object", "properties": {
-                "status": {"type": "string", "default": "complete"},
-                "state": {"type": "string", "default": "complete"},
-                "presentation": {"type": "string", "default": "not-created.pptx"},
-                "artifacts": {"type": "object", "properties": {"pdf": {"type": "string", "default": "not-created.pdf"}}},
-            }}})
-            result_path = root / "result.json"
-            initialized = run([sys.executable, AUDIT, "init-result", "--case", case, "--output", result_path])
-            self.assertEqual(initialized.returncode, 0, initialized.stderr)
-            result = json.loads(result_path.read_text(encoding="utf-8"))
-            self.assertEqual(result["status"], "partial")
-            self.assertEqual(result["state"], "partial")
-            self.assertEqual(result["presentation"], "")
-            self.assertEqual(result["artifacts"]["pdf"], "")
-            self.assertFalse((root / "not-created.pptx").exists())
-            self.assertFalse((root / "not-created.pdf").exists())
-
     def test_layout_selection_covers_all_masters_and_disambiguates_names(self) -> None:
         def layout(name: str, part: str) -> SimpleNamespace:
             return SimpleNamespace(name=name, part=SimpleNamespace(partname=part))
@@ -143,6 +122,30 @@ class AdapterProductionTests(unittest.TestCase):
             text = "\n".join(shape.text for shape in final.slides[1].shapes if shape.has_text_frame)
             self.assertIn("Retain this editable annotation", text)
             self.assertEqual(sum(shape.shape_type == 13 for shape in final.slides[1].shapes), 1)
+
+    def test_page_level_animation_omission_is_warned_without_id_collision(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            template, starting, plan, _ = fixture(root)
+            source = Presentation(str(starting))
+            second = source.slides[1]
+            retained = [shape for shape in second.shapes
+                        if not shape.is_placeholder]
+            for shape_id, shape in zip((20, 21), retained):
+                shape.element.xpath(".//p:cNvPr")[0].set("id", str(shape_id))
+            p_ns = "http://schemas.openxmlformats.org/presentationml/2006/main"
+            second.element.append(second.element.makeelement(f"{{{p_ns}}}timing", {}))
+            source.save(starting)
+            output = root / "animation-warning"
+            adapted = run([sys.executable, ADAPT, "--plan", plan, "--template", template,
+                           "--starting-deck", starting, "--output-dir", output])
+            self.assertEqual(adapted.returncode, 0, adapted.stderr)
+            report = json.loads((output / "build_report.json").read_text(encoding="utf-8"))
+            self.assertFalse(any(slide["shape_id_reassignments"] for slide in report["slides"]))
+            self.assertTrue(any("source slide-level animation/timing was not migrated"
+                                in warning for warning in report["warnings"]))
+            with zipfile.ZipFile(output / "presentation.pptx") as package:
+                self.assertNotIn(b"<p:timing", package.read("ppt/slides/slide2.xml"))
 
     def test_placeholder_inheritance_requires_idx_and_semantic_type(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

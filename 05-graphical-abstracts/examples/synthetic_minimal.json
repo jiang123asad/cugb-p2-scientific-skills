@@ -98,7 +98,7 @@
   ],
   "data_mappings": [
     {
-      "element_id": "V_RESULT", "evidence_id": "EV_RESULT", "channel": "length",
+      "id": "DM_SYNTH_RESULT", "element_id": "V_RESULT", "evidence_id": "EV_RESULT", "channel": "length",
       "scale": "linear", "domain": [0, 2], "range": [0, 120],
       "unit": "synthetic-unit", "legend_label": "Synthetic signal",
       "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic result sentence"}]

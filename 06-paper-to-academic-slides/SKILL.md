@@ -7,14 +7,6 @@ description: Convert an actual paper and a supplied PowerPoint template into a f
 
 Build the talk from the supplied evidence, not from a generic paper-summary pattern. The deliverable is both an editable presentation and its reviewable evidence trail.
 
-## Quick start
-
-1. Read `/input/task.md`, `/input/case.json`, every named paper/material, the actual template, and `environment/resources.yaml`.
-2. Run `scripts/result_bootstrap.py` to create the contract-shaped partial result.
-3. Build the source ledger and fixed-length plan, then `scripts/build_deck.py` against the actual template.
-4. Export with `scripts/render_deck.py`, inspect every page, then run `scripts/quality_gate.py` and `scripts/audit_presentation.py`.
-5. Finalize the result honestly; a zero-exit audit is not scientific approval.
-
 ## Trigger and boundary
 
 **Trigger when** the request asks to turn a paper, preprint, or research material into an academic PPT/PPTX, designs a paper talk around a supplied template, or requires page-level claim/evidence/source mapping and speaker notes.
@@ -30,7 +22,6 @@ Build the talk from the supplied evidence, not from a generic paper-summary patt
 5. Preserve numeric literals, units, signs, uncertainty intervals, sample sizes, conditions, figure/table/equation numbering, attribution, and evidence strength. “Suggests” must not become “proves”; prior work must not become the paper’s result. Never synthesize a missing figure, data point, citation, source quote, font state, export state, or successful check.
 6. All substantive text, tables, and editable diagrams must remain editable. Source figures may be images when extracted from the paper; label any raster formula or non-editable source visual honestly. Do not replace a missing scientific visual with decorative art.
 7. Produce a real PDF export and one real PNG render per slide when the required runtime tools are available. If not, emit the honest partial result and precise blocker; never rename a file, create a blank preview, or claim a render occurred.
-8. Budget is **900 seconds and 64 model calls**. Save an honest partial result and a usable deck early; target a validated PPTX with real exports by ~600 seconds, then finish page-level review and audits. When time is short, prioritize required artifacts and disclosed limitations over extra polish.
 
 ## Execute this workflow
 
@@ -138,13 +129,6 @@ python "$PAPER_SLIDES_SKILL_DIR/scripts/test_synthetic.py" \
 ```
 
 It uses a real minimal PPTX template when `python-pptx` is importable, real available PDF rasterization, explicit failure cases, and deterministic duplicate builds. Use a new empty test work directory for each independent run. A missing Office/LibreOffice exporter is reported as a skipped full-export test, while the no-exporter failure path is still tested. Read the JSON summary; never convert skips into passes.
-
-## Pre-flight
-
-- Fixed audience, language, time and slide count were read from the task, not assumed.
-- Every requested artifact exists under `/app/output`; `result.json` references only real files and keeps the original contract.
-- Every page was rendered and visually reviewed; notes are additive and source-bound.
-- Unresolved issues are disclosed in `result.json`; a technical audit is not scientific approval.
 
 ## Rubric gate and case router
 

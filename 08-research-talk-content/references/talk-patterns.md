@@ -18,10 +18,10 @@ Paper question → design/evidence quality → core result → context/limitatio
 Scope and selection → consensus → disagreement/evidence gaps → implications. Do not force an experimental result chain when the source is a review.
 
 ## Page roles and budgets
-Title, question, approach, evidence, interpretation, limitation, conclusion, Q&A backup. Each substantive page has one action title, one claim, ≤5–7 lines, a sourced exhibit, and notes that add delivery value. Body ≥18 pt; captions ≥12 pt; keep units, n, and uncertainty.
+Title, question, approach, evidence, interpretation, limitation, conclusion, Q&A backup. Each substantive page has one action title, one claim, ≤5–7 lines, a sourced exhibit, and notes that add delivery value. Result/discussion pages use a complete conclusion-sentence title tied to a direct visual; short cover/agenda titles remain acceptable. Key-page notes name the conclusion, explain how to read/point at the evidence, and give the next transition. Body ≥18 pt; captions ≥12 pt; keep units, n, and uncertainty.
 
 ## Q&A preparation
-For each anticipated challenge, record the question type, a short answer, exact evidence locator, uncertainty, and a backup slide. Answers may say “the source does not establish this”; never invent a post-hoc analysis.
+For each anticipated challenge, record the question type, a short answer, exact evidence locator, uncertainty, and a backup slide. Prioritize no more than ten high-probability questions for the actual audience and key messages. Answers may say “the source does not establish this”; never invent a post-hoc analysis.
 
 ## Final check
 1. The audience/goal is visible in the narrative, not just in metadata.

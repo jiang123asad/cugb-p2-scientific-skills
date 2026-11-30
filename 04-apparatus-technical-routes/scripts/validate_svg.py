@@ -12,11 +12,14 @@ visual inspection, or scientific/topological review.
 """
 import argparse
 import json
+import math
 import re
 import struct
 import sys
 import xml.etree.ElementTree as ET
 import zlib
+
+from audit_layout import SvgGeometry, distance_to_box
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -93,6 +96,71 @@ def parse_size(value):
     return int(match.group(1)), int(match.group(2))
 
 
+def marker_value(element, name):
+    value = element.get(name)
+    if value is not None:
+        return value.strip()
+    for declaration in element.get("style", "").split(";"):
+        property_name, separator, raw_value = declaration.partition(":")
+        if separator and property_name.strip() == name:
+            return raw_value.strip()
+    return ""
+
+
+def marker_reference(value):
+    match = re.fullmatch(r"url\(\s*#([^\s)]+)\s*\)", value or "")
+    return match.group(1) if match else None
+
+
+def check_flow_direction(flow, group, geometry, boxes, marker_ids, tolerance, errors):
+    """Require an end arrow and compare its path direction with IR from/to.
+
+    Unsupported or missing port geometry remains the layout auditor's warning;
+    this function never substitutes an entity bbox for a declared port.
+    """
+    flow_id = flow["id"]
+    if flow.get("directed", True) is False:
+        return
+    element, ends = geometry.connector_with_element(group, allow_unsupported=True)
+    if element is None:
+        errors.append("flow-" + flow_id + ": directed flow lacks a supported line/path connector")
+        return
+    for child in group.iter():
+        if local_name(child.tag) not in {"line", "path"}:
+            continue
+        marker_start = marker_value(child, "marker-start")
+        if marker_start and marker_start.lower() != "none":
+            errors.append("flow-" + flow_id + ": unexpected marker-start; direction must be shown only at the to end")
+    marker_end = marker_value(element, "marker-end")
+    if not marker_end or marker_end.lower() == "none":
+        errors.append("flow-" + flow_id + ": directed flow requires marker-end on its connector")
+        return
+    marker_id = marker_reference(marker_end)
+    if marker_id is None or marker_id not in marker_ids:
+        errors.append("flow-" + flow_id + ": marker-end must reference an existing local SVG marker using url(#id)")
+    if ends is None:
+        return
+    from_ref = flow.get("from") or {}
+    to_ref = flow.get("to") or {}
+    from_id = from_ref.get("entity_id")
+    to_id = to_ref.get("entity_id")
+    from_box = boxes.get(from_id)
+    to_box = boxes.get(to_id)
+    if from_ref.get("port_id"):
+        from_box = geometry.port_box(from_id, from_ref["port_id"])[0]
+    if to_ref.get("port_id"):
+        to_box = geometry.port_box(to_id, to_ref["port_id"])[0]
+    if from_box is None or to_box is None:
+        return
+    start, end = ends
+    direct = distance_to_box(start, from_box) <= tolerance and distance_to_box(end, to_box) <= tolerance
+    reverse = distance_to_box(start, to_box) <= tolerance and distance_to_box(end, from_box) <= tolerance
+    if reverse and not direct:
+        errors.append("flow-" + flow_id + ": marker-end path runs opposite to IR from/to")
+    elif not direct:
+        errors.append("flow-" + flow_id + ": marker-end connector does not attach to IR from/to")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("svg", help="Final layered SVG")
@@ -155,6 +223,17 @@ def main(argv=None):
         try:
             with open(args.ir, "r", encoding="utf-8") as handle:
                 ir = json.load(handle, object_pairs_hook=no_duplicate_keys)
+            geometry = SvgGeometry(root)
+            boxes = {}
+            for entity in ir.get("entities", []):
+                if isinstance(entity, dict) and isinstance(entity.get("id"), str):
+                    group = geometry.groups.get("entity-" + entity["id"])
+                    boxes[entity["id"]] = geometry.bbox(group) if group is not None else None
+            marker_ids = {element.get("id") for element in root.iter()
+                          if local_name(element.tag) == "marker" and element.get("id")}
+            canvas_values = [float(item) for item in re.split(r"[\s,]+", root.get("viewBox", "").strip()) if item]
+            tolerance = (max(4.0, 0.02 * math.hypot(canvas_values[2], canvas_values[3]))
+                         if len(canvas_values) == 4 else 4.0)
             for collection, prefix in (("entities", "entity-"), ("connections", "connection-"),
                                        ("flows", "flow-"), ("steps", "step-")):
                 items = ir.get(collection, [])
@@ -177,6 +256,8 @@ def main(argv=None):
                         errors.append(group_id + ": data-source-ids is required")
                     elif not expected_sources.issubset(actual_sources):
                         errors.append(group_id + ": data-source-ids omit " + ", ".join(sorted(expected_sources - actual_sources)))
+                    if collection == "flows":
+                        check_flow_direction(item, group, geometry, boxes, marker_ids, tolerance, errors)
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             errors.append("cannot read IR: %s" % exc)
 

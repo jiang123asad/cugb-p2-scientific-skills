@@ -67,6 +67,14 @@ A flow supplies direction and medium independently:
 
 `numbering` is `source` or `generated`. Generated numbers must be disclosed as layout metadata, not quoted as source wording. Numbers are unique positive integers. Dependencies must exist and point to an earlier number; do not encode recycle as a backward step dependency—use a recycle flow. Parallel steps can share prerequisites but not the same number. Preserve noncontiguous source numbers; if generating numbers, use a deterministic main-sequence order and explain branch numbering.
 
+### SVG port anchors, arrow direction, and exact step badges
+
+For each connection/flow endpoint with a `port_id`, add a dedicated visible shape such as a small circle at the port. Identify it with exact `data-port-id="P1"` (and optionally `data-entity-id="E1"`) or stable `id="port-P1"`; `id="port-E1-P1"` is also accepted. Keep the identifier unique. If both forms are present on the same shape they must agree. Route the line/path endpoint to this shape. `audit_layout.py` uses that port geometry instead of the entity bounding box. Missing, duplicate/ambiguous, hidden, or non-shape anchors produce warnings and no guessed fallback; a visible port label without shape geometry is insufficient.
+
+Every directed flow connector needs `marker-end="url(#existing_marker)"`; do not add `marker-start` unless the IR explicitly represents a separate reverse flow, in which case draw that flow separately. `validate_svg.py` checks the marker and compares supported line/path endpoint direction with `from`/`to` when port geometry is available. It deliberately does not infer endpoints for unsupported curves.
+
+For a step numbered `N`, use `data-step-number="N"` on its badge or step group, or a separate visible `<text>N</text>` badge. Matching is exact: step 1 is not satisfied by text `10`, and an incorrect structured value is not rescued by an unrelated substring elsewhere in the step group.
+
 ### Data/visual channels and uncertainty
 
 Each mapping names the depicted IR element and its evidence:

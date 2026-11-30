@@ -17,10 +17,14 @@ rendered-page visual inspection or scientific review.
 import argparse
 import ast
 import hashlib
+import importlib
+import io
 import json
 import math
 import re
+import shutil
 import struct
+import subprocess
 import sys
 import xml.etree.ElementTree as ET
 import zlib
@@ -42,8 +46,8 @@ def sha256(path):
     return hasher.hexdigest()
 
 
-def check_png(path):
-    """Return (width, height, dpi_xy_or_none) after structural and CRC checks."""
+def check_png(path, warnings=None):
+    """Return (width, height, dpi_xy_or_none) after structural/CRC and optional full decoding."""
     with open(path, "rb") as handle:
         content = handle.read()
     if not content.startswith(PNG_SIGNATURE):
@@ -89,10 +93,53 @@ def check_png(path):
         raise ValueError("PNG IHDR must be first")
     if b"IDAT" not in chunks or not saw_end:
         raise ValueError("PNG requires IDAT and IEND")
+    try:
+        image_module = importlib.import_module("PIL.Image")
+    except (ImportError, OSError) as exc:
+        warning = "Pillow unavailable (%s); PNG container checks passed, but verify/reopen/full-load decoding was not performed" % exc
+        if warnings is not None:
+            warnings.append(warning)
+        else:
+            print("WARNING: " + warning, file=sys.stderr)
+    else:
+        try:
+            with image_module.open(io.BytesIO(content)) as image:
+                image.verify()
+            with image_module.open(io.BytesIO(content)) as image:
+                image.load()
+                if tuple(image.size) != dimensions:
+                    raise ValueError("Pillow decoded dimensions %r differ from IHDR %r" % (image.size, dimensions))
+        except Exception as exc:
+            raise ValueError("PNG Pillow verify/reopen/load failed: %s" % exc) from exc
     return dimensions[0], dimensions[1], dpi
 
 
-def check_pdf(path):
+def _pdf_warning(warnings, message):
+    if warnings is not None:
+        warnings.append(message)
+    else:
+        print("WARNING: " + message, file=sys.stderr)
+
+
+class PDFPageContradiction(ValueError):
+    """A recognized PDF page count/size contradicts the one-page SVG contract."""
+
+
+def _check_pdf_page_details(page_count, page_size, expected_size):
+    if page_count is not None and page_count != 1:
+        raise PDFPageContradiction("PDF must contain exactly one page; recognized page count is %d" % page_count)
+    if page_size is None:
+        return
+    width, height = page_size
+    if not all(math.isfinite(value) and value > 0 for value in page_size):
+        raise PDFPageContradiction("PDF page dimensions must be positive and finite")
+    if expected_size is not None:
+        scale_x, scale_y = width / expected_size[0], height / expected_size[1]
+        if abs(scale_x - scale_y) > 0.002 or not any(abs(scale_x - allowed) <= 0.002 for allowed in (1.0, 0.75)):
+            raise PDFPageContradiction("PDF MediaBox/page size %r does not match SVG size %r at 1.0 or 0.75 scale" % (page_size, expected_size))
+
+
+def check_pdf(path, expected_size=None, warnings=None):
     with open(path, "rb") as handle:
         content = handle.read()
     if len(content) < 100 or not content.startswith(b"%PDF-"):
@@ -101,6 +148,59 @@ def check_pdf(path):
         raise ValueError("PDF EOF marker is missing near end of file")
     if b"/Root" not in content and b"/Pages" not in content:
         raise ValueError("PDF has no visible Root/Pages objects")
+    report = {"backend": None, "page_count": None, "page_width": None, "page_height": None, "status": "unavailable"}
+    try:
+        pypdf = importlib.import_module("pypdf")
+    except (ImportError, OSError) as exc:
+        _pdf_warning(warnings, "pypdf unavailable (%s); trying pdfinfo if already present" % exc)
+    else:
+        try:
+            reader = pypdf.PdfReader(str(path))
+            page_count = len(reader.pages)
+            page_size = None
+            if page_count:
+                box = reader.pages[0].mediabox
+                page_size = (float(box.width), float(box.height))
+            _check_pdf_page_details(page_count, page_size, expected_size)
+            report.update({"backend": "pypdf", "page_count": page_count, "status": "pass"})
+            if page_size:
+                report["page_width"], report["page_height"] = page_size
+            else:
+                report["status"] = "warning"
+                _pdf_warning(warnings, "pypdf did not expose a recognizable MediaBox/page size; manual rendered-page size review remains required")
+            return report
+        except PDFPageContradiction:
+            raise
+        except Exception as exc:
+            _pdf_warning(warnings, "pypdf could not recognize page count/MediaBox (%s); unknown metadata is not a page-count failure" % exc)
+    executable = shutil.which("pdfinfo")
+    if executable:
+        try:
+            completed = subprocess.run([executable, str(path)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=20, check=False)
+            if completed.returncode == 0:
+                page_match = re.search(r"^Pages:\s*(\d+)\s*$", completed.stdout, re.M)
+                size_match = re.search(r"^Page size:\s*([0-9.]+)\s+x\s+([0-9.]+)\s+pts", completed.stdout, re.M)
+                page_count = int(page_match.group(1)) if page_match else None
+                page_size = (float(size_match.group(1)), float(size_match.group(2))) if size_match else None
+                _check_pdf_page_details(page_count, page_size, expected_size)
+                report.update({"backend": "pdfinfo", "page_count": page_count, "status": "pass" if page_count is not None else "warning"})
+                if page_size:
+                    report["page_width"], report["page_height"] = page_size
+                if page_count is None:
+                    _pdf_warning(warnings, "pdfinfo did not report a recognizable page count; this is not by itself a validation failure")
+                if page_size is None:
+                    report["status"] = "warning"
+                    _pdf_warning(warnings, "pdfinfo did not report a recognizable page size; manual rendered-page size review remains required")
+                return report
+            _pdf_warning(warnings, "pdfinfo exited %d: %s" % (completed.returncode, completed.stderr.strip() or completed.stdout.strip()))
+        except PDFPageContradiction:
+            raise
+        except (OSError, subprocess.SubprocessError, ValueError) as exc:
+            _pdf_warning(warnings, "pdfinfo could not recognize page metadata: %s" % exc)
+    else:
+        _pdf_warning(warnings, "pdfinfo executable unavailable")
+    _pdf_warning(warnings, "PDF single-page/MediaBox verification is unavailable or inconclusive; rendered-page review remains required")
+    return report
 
 
 def parse_size(value):
@@ -244,6 +344,7 @@ def main(argv=None):
                         help="Allow embedded images only for disclosed source-preserving edits")
     args = parser.parse_args(argv)
     errors = []
+    warnings = []
     try:
         root, ids, groups, duplicates = parse_svg(args.svg)
     except (OSError, ET.ParseError) as exc:
@@ -355,7 +456,7 @@ def main(argv=None):
             errors.append("--png-size/--expect-dpi require --png")
         else:
             try:
-                width, height, dpi = check_png(args.png)
+                width, height, dpi = check_png(args.png, warnings)
                 if args.png_size and (width, height) != args.png_size:
                     errors.append("PNG dimensions must be %dx%d, found %dx%d" %
                                   (args.png_size[0], args.png_size[1], width, height))
@@ -369,12 +470,20 @@ def main(argv=None):
                 errors.append("invalid PNG %s: %s" % (args.png, exc))
     if args.pdf:
         try:
-            check_pdf(args.pdf)
+            width_literal, height_literal = root.attrib.get("width", ""), root.attrib.get("height", "")
+            if re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", width_literal) and re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", height_literal):
+                expected_pdf_size = (float(width_literal), float(height_literal))
+            else:
+                expected_pdf_size = None
+                warnings.append("SVG physical/non-numeric dimensions require manual PDF MediaBox unit review; only single-page checking is automatic")
+            check_pdf(args.pdf, expected_pdf_size, warnings)
         except (OSError, ValueError) as exc:
             errors.append("invalid PDF %s: %s" % (args.pdf, exc))
     if args.original_svg or args.change_log:
         validate_edit(args.original_svg, args.change_log, args.svg, root, ids, errors)
 
+    for warning in warnings:
+        print("WARNING: " + warning, file=sys.stderr)
     for error in errors:
         print("ERROR: " + error, file=sys.stderr)
     if errors:

@@ -8,14 +8,6 @@ description: >-
 
 Treat the supplied PPTX as a package of masters, layouts, placeholders, themes, media, and relationships—not as a collection of page screenshots. Apply the actual template to **every** slide while preserving scientific content and source traceability. A visually similar cover is not template inheritance, and a technical pass does not certify scientific quality.
 
-## Quick start
-
-1. Read `/input/task.md`, `/input/case.json`, sources, the actual template, and every required starting deck.
-2. Run `scripts/audit_deck.py init-result` and inspect template/starting-deck inheritance.
-3. Write `deck_plan.json`, adapt through actual layouts, and fit content with contain-fit rules.
-4. Export the final PPTX with `scripts/render_deck.py` and inspect all pages.
-5. Run `scripts/audit_deck.py audit` and finalize honestly.
-
 ## Non-negotiables
 
 - Read `/input/task.md`, `/input/case.json`, all actual papers/materials, the actual template, the actual starting deck whenever edit/adapt is required, and `environment/resources.yaml`. Do not infer source content or template appearance from names.
@@ -23,7 +15,6 @@ Treat the supplied PPTX as a package of masters, layouts, placeholders, themes, 
 - Copy the exact `case_id` and instantiate every original `output_contract` field with the original nesting/types. Save honest partial `/app/output/result.json` immediately and update it after inventory, inspection, draft, export, and validation.
 - Audience, goal, time, and slide count remain fixed even though this Skill focuses on adaptation. Record them in `deck_plan.json`; do not fix density by silently adding slides or reducing the talk.
 - Preserve page-level source locators, speaker notes, uncertainty, and change history while moving content. Do not fabricate missing scientific material, fonts, layout relationships, renderings, or successful exports.
-- Budget is **900 seconds and 64 model calls**. Save an honest partial result and a usable adapted deck early; target a validated PPTX with real exports by ~600 seconds, then finish page review and the audit. When time is short, prioritize required artifacts and disclosed limitations over extra polish.
 
 Read [references/pptx_inheritance.md](references/pptx_inheritance.md) for package mechanics and [references/quality_gates.md](references/quality_gates.md) for fitting/export rules and schemas.
 
@@ -108,13 +99,6 @@ Omit `--starting-deck` when none is required; replace all other values with actu
 Append each draft/export/fix to `versions/change_log.jsonl` with version, reason, changed files, affected slides, validation outcome, and remaining issues. Preserve failed diagnostics in `/app/work/versions`; do not rewrite history. Update evidence maps and notes after any content movement.
 
 Update `result.json` incrementally with final relative paths, source/template/deck hashes and locators, uncertainties, environment/render status, validation, and version records in the original fields. Complete status requires all mandatory artifacts and disclosed limitations. If export or a required inheritance condition fails, deliver the honest editable partial and diagnostics without claiming full success.
-
-## Pre-flight
-
-- Fixed audience, language, time and slide count were read from the task, not assumed.
-- Every requested artifact exists under `/app/output`; `result.json` references only real files and keeps the original contract.
-- Every page was rendered and visually reviewed; notes are additive and source-bound.
-- Unresolved issues are disclosed in `result.json`; a technical audit is not scientific approval.
 
 ## Rubric gate and case router
 

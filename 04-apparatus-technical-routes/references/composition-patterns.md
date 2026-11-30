@@ -18,9 +18,10 @@ Use horizontal phases or vertical work packages with a consistent time axis only
 Use a dominant overall schematic and bounded insets for a port detail, section, or operating state. Label every inset with its source and scale/zoom relation. Do not duplicate unit labels inconsistently.
 
 ## Visual grammar
-- Ports sit on the owning unit's boundary; flow arrows begin/end at ports.
+- Ports sit on the owning unit's boundary and have a visible, uniquely identified anchor (`data-port-id` or stable `port-*` ID); flow arrows begin/end at those declared ports.
 - Material, energy, and information use distinguishable line patterns and visible labels.
-- Numbered steps use a single numbering convention; generated numbers are marked generated.
+- A directed flow has a marker only at its `to` end; do not add an unexplained start arrow. Counterflow is a separate evidenced flow.
+- Numbered steps use a single numbering convention; generated numbers are marked generated. Badge numbers match exactly through `data-step-number` or standalone text.
 - Keep connections, flows, steps, labels, and legend on separate layers.
 
 ## Final check

@@ -173,8 +173,8 @@ Container checks cannot replace this inspection. If export or inspection fails, 
 ## 6. Validator CLI and limits
 
 ```bash
-python $SKILL_DIR/scripts/validate_ir.py IR.json --strict
-python $SKILL_DIR/scripts/validate_svg.py FIGURE.svg --ir IR.json \
+python /skills/weekly-skill/scripts/validate_ir.py IR.json --strict
+python /skills/weekly-skill/scripts/validate_svg.py FIGURE.svg --ir IR.json \
   [--png FIGURE.png] [--pdf FIGURE.pdf] \
   [--expect-width LITERAL] [--expect-height LITERAL] \
   [--png-size WIDTHxHEIGHT] [--require-group ID]

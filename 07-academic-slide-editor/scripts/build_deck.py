@@ -278,7 +278,15 @@ def choose_layout(prs, slide):
             value += 3 * ("table" in name)
         return value
 
-    return sorted(layouts, key=lambda item: (-score(item), layout_part(item)))[0]
+    if not layouts:
+        raise BuildError("slide %s cannot select from an empty template layout inventory" %
+                         slide.get("slide_number"))
+    selected = sorted(layouts, key=lambda item: (-score(item), layout_part(item)))[0]
+    same_name = [item for item in layouts if item.name.casefold() == selected.name.casefold()]
+    if len(same_name) != 1:
+        raise BuildError("slide %s automatic layout selection is ambiguous because layout name %r is repeated across template layouts/masters; use exact layout_part" %
+                         (slide.get("slide_number"), selected.name))
+    return selected
 
 
 def find_placeholder(slide, purpose, declared_idx=None):

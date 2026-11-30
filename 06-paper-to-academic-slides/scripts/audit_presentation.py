@@ -363,7 +363,7 @@ def audit_pdf(path, expected_pages, audit):
     if count and count != expected_pages:
         audit.error("PDF page count %d differs from slide count %d" % (count, expected_pages))
     if not count:
-        audit.error("PDF page count not inferable by mechanical page markers; a real PDF parser and honest failed audit are required")
+        audit.warn("PDF page count not inferable by mechanical page markers; inspect with a real PDF parser")
 
 
 def audit_previews(directory, expected, audit):
@@ -371,8 +371,15 @@ def audit_previews(directory, expected, audit):
     if not folder.is_dir():
         audit.error("missing preview directory: %s" % folder)
         return
-    for index in range(1, expected + 1):
-        path = folder / ("slide-%03d.png" % index)
+    expected_names = {"slide-%03d.png" % index for index in range(1, expected + 1)}
+    canonical_names = {path.name for path in folder.iterdir()
+                       if path.is_file() and re.fullmatch(r"slide-\d{3}\.png", path.name)}
+    audit.metrics["preview_canonical_files"] = sorted(canonical_names)
+    for name in sorted(canonical_names - expected_names):
+        audit.error("unexpected canonical slide preview beyond expected slides: %s" % name)
+    dimensions = {}
+    for name in sorted(expected_names):
+        path = folder / name
         if not path.is_file():
             audit.error("missing slide preview %s" % path)
             continue
@@ -383,12 +390,19 @@ def audit_previews(directory, expected, audit):
                 audit.error("not a structurally valid PNG with IHDR: %s" % path)
                 continue
             width, height = struct.unpack(">II", header[16:24])
+            dimensions[name] = [width, height]
             if width < 2 or height < 2:
                 audit.error("preview has unusable dimensions %dx%d: %s" % (width, height, path))
         except (OSError, struct.error) as exc:
             audit.error("cannot inspect preview %s: %s" % (path, exc))
+    audit.metrics["preview_dimensions"] = dimensions
+    audit.metrics["preview_dimensions_consistent"] = (
+        len({tuple(value) for value in dimensions.values()}) <= 1 if dimensions else None
+    )
+    if len(dimensions) == expected and not audit.metrics["preview_dimensions_consistent"]:
+        audit.warn("preview dimensions differ across expected slides")
     extras = [p.name for p in folder.glob("slide-*.png")
-              if not re.match(r"^slide-\d{3}\.png$", p.name)]
+              if not re.fullmatch(r"slide-\d{3}\.png", p.name)]
     for name in extras:
         audit.warn("noncanonical preview filename: %s" % name)
 

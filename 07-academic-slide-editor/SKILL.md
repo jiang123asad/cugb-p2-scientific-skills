@@ -7,14 +7,6 @@ description: Generate evidence-bound academic PPTX decks and perform source-pres
 
 Support two modes without confusing them: **generate** a fixed-length deck from actual scientific sources and template, or **edit/adapt** the actual starting deck through scoped versions. Both modes preserve claim–evidence–source mappings; edit mode additionally proves what changed and what stayed intact.
 
-## Quick start
-
-1. Read `/input/task.md`, `/input/case.json`, sources, the actual template, and any required starting deck.
-2. Run `scripts/result_bootstrap.py`; freeze the baseline for edit mode.
-3. Generate with `scripts/build_deck.py` or edit with `scripts/scoped_edit.py` plus `scripts/pptx_diff.py`.
-4. Export with `scripts/render_deck.py`, inspect all pages, run `scripts/quality_gate.py`, then `scripts/audit_presentation.py`.
-5. Finalize with honest status; a technical pass is not scientific approval.
-
 ## Trigger and boundary
 
 **Trigger when** asked to generate an academic presentation from supplied research, revise academic slides for audience/language/length, insert a sourced figure/table, change speaker notes, or perform local PPTX edits with version history and per-slide diffs.
@@ -30,7 +22,6 @@ Support two modes without confusing them: **generate** a fixed-length deck from 
 5. Preserve numeric values, decimal precision, units, intervals, signs, conditions, attribution, evidence strength, and original figure/table/equation numbers. Never invent missing scientific content. A user request to “improve” a result does not authorize changing its scientific meaning.
 6. Generate genuine editable PPTX content using actual masters/layouts/placeholders. In local edit mode, preserve all untouched slides, masters, layouts, themes, media, embedded objects, and unknown package parts. Do not rebuild the deck from scratch merely to change one text run.
 7. Export a real PDF and one real PNG per slide from the actual final deck; inspect all pages. If dependencies or export fail, deliver honest partial artifacts and errors, never fake previews or success records.
-8. Budget is **900 seconds and 64 model calls**. Save an honest partial result and a usable PPTX early; target a validated deck with real exports by ~600 seconds, then finish page-level review and the audit. When time is short, prioritize required artifacts and disclosed limitations over extra polish.
 
 ## Bootstrap for both modes
 
@@ -143,13 +134,6 @@ python "$ACADEMIC_EDITOR_SKILL_DIR/scripts/test_synthetic.py" \
 ```
 
 Use a new empty test work directory for each independent run. The synthetic suite exercises real template generation, deterministic rebuilds, notes/native exhibits, renderer failure/rasterization, scoped text/notes/move/image edits, unknown-part preservation, immutable baselines, scientific-token and ambiguity rejection, out-of-scope diffs, and the unchanged `pptx_diff.py` CLI. Missing `python-pptx` skips dependency fixtures; missing Office/LibreOffice skips full export while still testing the honest failure record. Skips are not passes and no score is produced.
-
-## Pre-flight
-
-- Fixed audience, language, time and slide count were read from the task, not assumed.
-- Every requested artifact exists under `/app/output`; `result.json` references only real files and keeps the original contract.
-- Every page was rendered and visually reviewed; notes are additive and source-bound.
-- Unresolved issues are disclosed in `result.json`; a technical audit is not scientific approval.
 
 ## Rubric gate and case router
 

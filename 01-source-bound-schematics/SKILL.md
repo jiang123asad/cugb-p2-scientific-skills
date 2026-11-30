@@ -13,13 +13,6 @@ Concrete triggers include: “turn these results into an editable mechanism diag
 
 Do **not** trigger for numerical/statistical chart computation, chart-method selection, literature reviews, manuscript writing, poster/cover layout, artistic illustration, image beautification, or a bitmap-only request with no scientific relationship extraction. Do not infer a pathway merely because a source has a biological label.
 
-## Quick start
-
-1. Read `/input/task.md`, `/input/case.json`, every supplied source, and `environment/resources.yaml`.
-2. Run `init-result` before extraction; build `/app/work/ir.json` with source locators.
-3. Run `validate-ir`, then `render` (or a targeted edit) and both audits.
-4. Run `audit-result` and finalize status, uncertainty and version records honestly.
-
 ## Runtime contract (official execution)
 
 1. At start, read `/input/task.md`, `/input/case.json`, **every actual supplied source file**, and `/app/environment/resources.yaml` (if that path does not exist, read `environment/resources.yaml` at the documented runtime location). Enumerate files rather than trusting filenames or domain labels. Facts come only from those files. Read PDFs themselves with an available tool listed in resources; never treat a pre-extracted answer layer as authoritative.

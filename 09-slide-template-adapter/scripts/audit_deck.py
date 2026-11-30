@@ -67,7 +67,8 @@ def sha256_bytes(data: bytes) -> str:
 def initial_value(spec: Any) -> Any:
     if not isinstance(spec, dict):
         return None
-    # A schema default is not evidence that a result or artifact was observed.
+    if "default" in spec:
+        return spec["default"]
     if isinstance(spec.get("properties"), dict):
         return {key: initial_value(value) for key, value in spec["properties"].items()}
     if isinstance(spec.get("fields"), dict):
@@ -123,8 +124,7 @@ def command_init(args: argparse.Namespace) -> int:
     if "output_contract" not in case:
         raise InputError("case.json lacks output_contract")
     required = contract_skeleton(case["output_contract"])
-    is_new = not args.output.exists()
-    if not is_new:
+    if args.output.exists():
         result = read_json(args.output)
         if not isinstance(result, dict):
             raise InputError("existing result.json must be an object")
@@ -134,11 +134,7 @@ def command_init(args: argparse.Namespace) -> int:
         result = {"case_id": case["case_id"]}
     merge_missing(result, required)
     result["case_id"] = case["case_id"]
-    if is_new:
-        for field in ("status", "state"):
-            if field in required:
-                result[field] = "partial"
-    elif "status" in required and not result.get("status"):
+    if "status" in required and not result.get("status"):
         result["status"] = "partial"
     write_json(args.output, result)
     print(f"wrote {args.output} with {len(required)} contract fields")
@@ -253,8 +249,8 @@ def placeholder_info(shape: ET.Element, kind: str) -> dict[str, Any] | None:
 def placeholder_types_compatible(slide_type: str, layout_type: str) -> bool:
     if slide_type == layout_type:
         return True
-    # ECMA placeholder inheritance permits the two explicit title semantics to
-    # interoperate; equal idx alone never makes body/title/etc. interchangeable.
+    # Only the two explicit title semantics may interoperate; equal idx alone
+    # never makes body/title/other placeholders interchangeable.
     return {slide_type, layout_type} == {"title", "ctrTitle"}
 
 

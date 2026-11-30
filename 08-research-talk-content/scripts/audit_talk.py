@@ -479,6 +479,110 @@ def check_editorial_quality(
     return errors, checks
 
 
+def check_talk_guidance(
+    plan: dict[str, Any], ledger: dict[str, dict[str, Any]], qa: dict[str, Any]
+) -> tuple[list[str], dict[str, str]]:
+    """Advisory Assertion–Evidence/UNH checks; never semantic or delivery proof.
+
+    These diagnostics intentionally do not become errors: legacy plans without
+    an internal brief or explicit result role remain valid audit inputs.
+    """
+    warnings: list[str] = []
+    checks = {
+        "key_message_count": "pass",
+        "conclusion_sentence_titles": "not_applicable",
+        "result_visual_evidence": "not_applicable",
+        "qa_priority_scope": "pass",
+        "qa_evidence_pointers": "pass",
+    }
+    brief = plan.get("talk_brief", plan.get("brief", {}))
+    if not isinstance(brief, dict):
+        brief = {}
+    messages = brief.get("key_messages", plan.get("key_messages"))
+    valid_messages = (isinstance(messages, list) and 1 <= len(messages) <= 3
+                      and all(isinstance(item, str) and item.strip() for item in messages))
+    if not valid_messages:
+        checks["key_message_count"] = "warn"
+        warnings.append("talk brief must contain 1–3 nonempty key_messages (talk_brief.key_messages or top-level key_messages)")
+
+    result_roles = {"result", "results", "finding", "findings", "data"}
+    discussion_roles = {"discussion", "interpretation", "implication", "implications", "conclusion"}
+    generic = {
+        "result", "results", "discussion", "conclusion", "conclusions", "summary",
+        "key result", "key findings", "model performance", "性能", "结果", "讨论", "结论",
+    }
+    targeted_titles = 0
+    result_slides = 0
+    slides = plan.get("slides", []) if isinstance(plan.get("slides"), list) else []
+    for index, slide in enumerate(slides):
+        if not isinstance(slide, dict) or slide.get("kind") == "administrative":
+            continue
+        evidence_kinds = {
+            str(ledger[eid].get("kind", "")).lower()
+            for eid in slide.get("evidence_ids", [])
+            if isinstance(eid, str) and eid in ledger
+        } if isinstance(slide.get("evidence_ids"), list) else set()
+        declared_roles = {
+            str(slide.get(field, "")).strip().lower()
+            for field in ("role", "page_role", "section", "kind")
+        }
+        is_result = bool(declared_roles & result_roles or evidence_kinds & result_roles)
+        is_discussion = bool(declared_roles & discussion_roles or evidence_kinds & discussion_roles)
+        if not (is_result or is_discussion):
+            continue
+        targeted_titles += 1
+        title = str(slide.get("action_title", slide.get("claim", slide.get("title", ""))) or "").strip()
+        normalized = re.sub(r"\s+", " ", title).lower().strip(" :.-")
+        words = re.findall(r"[A-Za-z0-9]+(?:[-'][A-Za-z0-9]+)*", title)
+        cjk = re.findall(r"[\u3400-\u9fff]", title)
+        short_topic = (not title or normalized in generic
+                       or (not cjk and len(words) <= 3)
+                       or (cjk and len(cjk) < 8 and len(words) <= 1))
+        if short_topic:
+            checks["conclusion_sentence_titles"] = "warn"
+            warnings.append(f"slide {index + 1} result/discussion title may be a topic-style short title; use a complete conclusion sentence")
+        if is_result:
+            result_slides += 1
+            visual = slide.get("visual")
+            direct_visual = False
+            if isinstance(visual, dict):
+                locator = str(visual.get("locator", "")).strip()
+                path = str(visual.get("path", "")).strip()
+                source_id = str(visual.get("source_id", "")).strip()
+                evidence_id = str(visual.get("evidence_id", "")).strip()
+                direct_visual = bool(
+                    (source_id and locator) or (evidence_id and locator)
+                    or (path and (locator or slide.get("evidence_ids")))
+                )
+            if not direct_visual:
+                checks["result_visual_evidence"] = "warn"
+                warnings.append(f"slide {index + 1} result page lacks direct visual evidence with a source locator")
+    if targeted_titles and checks["conclusion_sentence_titles"] == "not_applicable":
+        checks["conclusion_sentence_titles"] = "pass"
+    if result_slides and checks["result_visual_evidence"] == "not_applicable":
+        checks["result_visual_evidence"] = "pass"
+
+    questions = qa.get("questions", []) if isinstance(qa.get("questions"), list) else []
+    if len(questions) > 10:
+        checks["qa_priority_scope"] = "warn"
+        warnings.append("Q&A contains more than 10 questions; retain only the highest-probability challenges in the main preparation set")
+    for index, question in enumerate(questions):
+        if not isinstance(question, dict):
+            continue
+        sources = question.get("sources", []) if isinstance(question.get("sources"), list) else []
+        exact_locator = any(isinstance(binding, dict) and str(binding.get("source_id", "")).strip()
+                            and str(binding.get("locator", "")).strip() for binding in sources)
+        evidence_ids = question.get("evidence_ids", [])
+        evidence_pointer = isinstance(evidence_ids, list) and any(
+            isinstance(eid, str) and eid in ledger for eid in evidence_ids
+        )
+        backup_pointer = isinstance(question.get("backup_slide"), str) and question["backup_slide"].strip()
+        if not (exact_locator or evidence_pointer) or not backup_pointer:
+            checks["qa_evidence_pointers"] = "warn"
+            warnings.append(f"Q&A {index + 1} lacks an exact evidence locator or linked backup-slide pointer")
+    return sorted(set(warnings)), checks
+
+
 def command_audit(args: argparse.Namespace) -> int:
     errors: list[str] = []
     warnings: list[str] = []
@@ -694,6 +798,8 @@ def command_audit(args: argparse.Namespace) -> int:
 
     editorial_errors, editorial_checks = check_editorial_quality(plan, ledger, qa)
     errors.extend(editorial_errors)
+    guidance_warnings, guidance_checks = check_talk_guidance(plan, ledger, qa)
+    warnings.extend(guidance_warnings)
 
     try:
         lines = (args.output / "versions/change_log.jsonl").read_text(encoding="utf-8").splitlines()
@@ -720,7 +826,8 @@ def command_audit(args: argparse.Namespace) -> int:
         "errors": sorted(set(errors)),
         "warnings": sorted(set(warnings)),
         "editorial_checks": editorial_checks,
-        "scope": "Structural and technical checks only; no scientific or aesthetic certification.",
+        "talk_guidance_checks": guidance_checks,
+        "scope": "Structural and technical checks plus advisory talk guidance; no scientific, aesthetic, or deliverability certification.",
     }
     write_json(args.report, report)
     if errors:
