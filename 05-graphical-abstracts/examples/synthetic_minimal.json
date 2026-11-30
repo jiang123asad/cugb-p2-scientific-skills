@@ -1,0 +1,108 @@
+{
+  "example_status": "SYNTHETIC MINIMAL EXAMPLE - NOT AN OFFICIAL CASE OR RESULT",
+  "schema_version": "1.0",
+  "case_id": "SYNTH-GRAPHICAL-ABSTRACT-001",
+  "canvas": {"width": 1200, "height": 675, "unit": "px", "page_count": 1},
+  "sources": [
+    {
+      "source_id": "SYNTH_SOURCE",
+      "path": "synthetic://graphical-abstract-minimal",
+      "kind": "text",
+      "note": "Entirely synthetic interface example; do not use as case evidence."
+    }
+  ],
+  "panels": [
+    {
+      "id": "P_QUESTION", "role": "question", "order": 1, "title": "Synthetic question",
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic question sentence"}]
+    },
+    {
+      "id": "P_METHOD", "role": "method", "order": 2, "title": "Synthetic method",
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic method sentence"}]
+    },
+    {
+      "id": "P_RESULT", "role": "result", "order": 3, "title": "Synthetic core result",
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic result sentence"}]
+    },
+    {
+      "id": "P_CONCLUSION", "role": "conclusion", "order": 4, "title": "Synthetic conclusion",
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic conclusion sentence"}]
+    }
+  ],
+  "reading_order": ["P_QUESTION", "P_METHOD", "P_RESULT", "P_CONCLUSION"],
+  "claims": [
+    {
+      "id": "CL_QUESTION", "panel_id": "P_QUESTION", "kind": "question",
+      "text": "Can a synthetic input change a synthetic signal?",
+      "evidence_ids": ["EV_QUESTION"],
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic question sentence"}]
+    },
+    {
+      "id": "CL_METHOD", "panel_id": "P_METHOD", "kind": "method",
+      "text": "Apply the synthetic input and record the synthetic signal.",
+      "evidence_ids": ["EV_METHOD"],
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic method sentence"}]
+    },
+    {
+      "id": "CL_RESULT", "panel_id": "P_RESULT", "kind": "result",
+      "text": "The synthetic signal is 2 synthetic-unit in this invented example.",
+      "evidence_ids": ["EV_RESULT"],
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic result sentence"}]
+    },
+    {
+      "id": "CL_CONCLUSION", "panel_id": "P_CONCLUSION", "kind": "conclusion",
+      "text": "Only this synthetic example demonstrates its invented signal value.",
+      "evidence_ids": ["EV_CONCLUSION"],
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic conclusion sentence"}]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "EV_QUESTION", "kind": "text", "text": "Synthetic research question",
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic question sentence"}]
+    },
+    {
+      "id": "EV_METHOD", "kind": "text", "text": "Synthetic recording procedure",
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic method sentence"}]
+    },
+    {
+      "id": "EV_RESULT", "kind": "numeric", "value": 2, "unit": "synthetic-unit",
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic result sentence"}]
+    },
+    {
+      "id": "EV_CONCLUSION", "kind": "text", "text": "Synthetic scope-limited conclusion",
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic conclusion sentence"}]
+    }
+  ],
+  "visual_elements": [
+    {
+      "id": "V_QUESTION", "panel_id": "P_QUESTION", "claim_ids": ["CL_QUESTION"],
+      "encoding": "schematic", "visual_channel": "arrow",
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic question sentence"}]
+    },
+    {
+      "id": "V_METHOD", "panel_id": "P_METHOD", "claim_ids": ["CL_METHOD"],
+      "encoding": "schematic", "visual_channel": "position",
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic method sentence"}]
+    },
+    {
+      "id": "V_RESULT", "panel_id": "P_RESULT", "claim_ids": ["CL_RESULT"],
+      "encoding": "quantitative", "visual_channel": "length", "legend_id": "LG_SYNTHETIC",
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic result sentence"}]
+    },
+    {
+      "id": "V_CONCLUSION", "panel_id": "P_CONCLUSION", "claim_ids": ["CL_CONCLUSION"],
+      "encoding": "schematic", "visual_channel": "label",
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic conclusion sentence"}]
+    }
+  ],
+  "data_mappings": [
+    {
+      "element_id": "V_RESULT", "evidence_id": "EV_RESULT", "channel": "length",
+      "scale": "linear", "domain": [0, 2], "range": [0, 120],
+      "unit": "synthetic-unit", "legend_label": "Synthetic signal",
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic result sentence"}]
+    }
+  ],
+  "uncertainties": []
+}

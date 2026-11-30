@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "example_status": "SYNTHETIC STYLE - NOT A JOURNAL COMPLIANCE CLAIM",
+  "width": 640,
+  "height": 420,
+  "background": "#FFFFFF",
+  "font_family": "Arial, Helvetica, DejaVu Sans, sans-serif",
+  "font_size": 12,
+  "axis_color": "#263238",
+  "axis_stroke_width": 1.2,
+  "grid": true,
+  "grid_color": "#CFD8DC",
+  "grid_stroke_width": 0.7,
+  "tick_count": 5,
+  "bar_width_fraction": 0.64,
+  "bar_baseline": 0,
+  "error_stroke_width": 1.2,
+  "error_cap_width": 8,
+  "point_radius": 5,
+  "line_stroke_width": 1.8,
+  "legend_visible": true,
+  "title": null
+}

@@ -1,0 +1,162 @@
+{
+  "example_status": "SYNTHETIC MINIMAL EXAMPLE - NOT AN OFFICIAL CASE OR RESULT",
+  "schema_version": "1.0",
+  "case_id": "SYNTH-SOURCE-VALUE-001",
+  "sources": [
+    {
+      "source_id": "SYNTH_SOURCE",
+      "path": "synthetic://source-value-minimal",
+      "kind": "synthetic_table",
+      "note": "Entirely invented interface example; never use as case evidence."
+    }
+  ],
+  "tables": [
+    {
+      "table_id": "T_SYNTH",
+      "source_id": "SYNTH_SOURCE",
+      "locator": "synthetic table, rows 1-2",
+      "columns": [
+        {"name": "condition", "label": "Synthetic condition", "unit": "unitless", "source_column": "A"},
+        {"name": "response", "label": "Synthetic response", "unit": "nM", "source_column": "B"},
+        {"name": "response_sem", "label": "Synthetic SEM", "unit": "nM", "source_column": "C"}
+      ],
+      "rows": [
+        {
+          "row_id": "R_A",
+          "source_row": "1",
+          "cells": {
+            "condition": {"raw": "A", "value": "A", "unit": "unitless", "status": "present"},
+            "response": {"raw": "1.50", "value": 1.5, "unit": "nM", "status": "present"},
+            "response_sem": {"raw": "0.20", "value": 0.2, "unit": "nM", "status": "present"}
+          }
+        },
+        {
+          "row_id": "R_B",
+          "source_row": "2",
+          "cells": {
+            "condition": {"raw": "B", "value": "B", "unit": "unitless", "status": "present"},
+            "response": {"raw": "2.00", "value": 2.0, "unit": "nM", "status": "present"},
+            "response_sem": {"raw": "0.30", "value": 0.3, "unit": "nM", "status": "present"}
+          }
+        }
+      ]
+    }
+  ],
+  "series": [
+    {
+      "series_id": "SER_SYNTH",
+      "label": "Synthetic series",
+      "table_id": "T_SYNTH",
+      "row_ids": ["R_A", "R_B"],
+      "x_field": "condition",
+      "y_field": "response",
+      "error": {"field": "response_sem", "kind": "SEM", "representation": "symmetric"},
+      "style": {"color": "#2166AC", "symbol": "circle", "line_dash": "solid"},
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic series heading"}]
+    }
+  ],
+  "scales": [
+    {
+      "scale_id": "X_SYNTH",
+      "axis": "x",
+      "type": "band",
+      "domain": ["A", "B"],
+      "range": [80, 560],
+      "unit": "unitless",
+      "label": "Synthetic condition",
+      "label_svg_id": "axis-x",
+      "tick_svg_ids": {"A": "category-A", "B": "category-B"},
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic category order"}]
+    },
+    {
+      "scale_id": "Y_SYNTH",
+      "axis": "y",
+      "type": "linear",
+      "domain": [0, 2.5],
+      "range": [360, 40],
+      "unit": "nM",
+      "label": "Synthetic response (nM)",
+      "label_svg_id": "axis-y",
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic axis specification"}]
+    }
+  ],
+  "marks": [
+    {
+      "mark_id": "M_A",
+      "svg_id": "mark-M_A",
+      "mark_type": "bar",
+      "series_id": "SER_SYNTH",
+      "row_id": "R_A",
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic row 1"}]
+    },
+    {
+      "mark_id": "M_B",
+      "svg_id": "mark-M_B",
+      "mark_type": "bar",
+      "series_id": "SER_SYNTH",
+      "row_id": "R_B",
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic row 2"}]
+    }
+  ],
+  "mappings": [
+    {
+      "mapping_id": "MAP_X_A", "table_id": "T_SYNTH", "row_id": "R_A", "field": "condition",
+      "raw": "A", "value": "A", "unit": "unitless", "series_id": "SER_SYNTH", "mark_id": "M_A",
+      "channel": "x", "scale_id": "X_SYNTH",
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic A1"}]
+    },
+    {
+      "mapping_id": "MAP_Y_A", "table_id": "T_SYNTH", "row_id": "R_A", "field": "response",
+      "raw": "1.50", "value": 1.5, "unit": "nM", "series_id": "SER_SYNTH", "mark_id": "M_A",
+      "channel": "y", "scale_id": "Y_SYNTH", "expected_coordinate": 168.0,
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic B1"}]
+    },
+    {
+      "mapping_id": "MAP_E_A", "table_id": "T_SYNTH", "row_id": "R_A", "field": "response_sem",
+      "raw": "0.20", "value": 0.2, "unit": "nM", "series_id": "SER_SYNTH", "mark_id": "M_A",
+      "channel": "error", "scale_id": "Y_SYNTH", "expected_length": 25.6,
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic C1; defined as SEM"}]
+    },
+    {
+      "mapping_id": "MAP_X_B", "table_id": "T_SYNTH", "row_id": "R_B", "field": "condition",
+      "raw": "B", "value": "B", "unit": "unitless", "series_id": "SER_SYNTH", "mark_id": "M_B",
+      "channel": "x", "scale_id": "X_SYNTH",
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic A2"}]
+    },
+    {
+      "mapping_id": "MAP_Y_B", "table_id": "T_SYNTH", "row_id": "R_B", "field": "response",
+      "raw": "2.00", "value": 2.0, "unit": "nM", "series_id": "SER_SYNTH", "mark_id": "M_B",
+      "channel": "y", "scale_id": "Y_SYNTH", "expected_coordinate": 104.0,
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic B2"}]
+    },
+    {
+      "mapping_id": "MAP_E_B", "table_id": "T_SYNTH", "row_id": "R_B", "field": "response_sem",
+      "raw": "0.30", "value": 0.3, "unit": "nM", "series_id": "SER_SYNTH", "mark_id": "M_B",
+      "channel": "error", "scale_id": "Y_SYNTH", "expected_length": 38.4,
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic C2; defined as SEM"}]
+    }
+  ],
+  "legend_entries": [
+    {
+      "legend_id": "LEG_SYNTH",
+      "series_id": "SER_SYNTH",
+      "label": "Synthetic series",
+      "svg_id": "legend-SER_SYNTH",
+      "style": {"color": "#2166AC", "symbol": "circle", "line_dash": "solid"},
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic legend entry"}]
+    }
+  ],
+  "cell_to_marks": {
+    "T_SYNTH|R_A|condition": ["MAP_X_A"],
+    "T_SYNTH|R_A|response": ["MAP_Y_A"],
+    "T_SYNTH|R_A|response_sem": ["MAP_E_A"],
+    "T_SYNTH|R_B|condition": ["MAP_X_B"],
+    "T_SYNTH|R_B|response": ["MAP_Y_B"],
+    "T_SYNTH|R_B|response_sem": ["MAP_E_B"]
+  },
+  "mark_to_cells": {
+    "M_A": ["MAP_E_A", "MAP_X_A", "MAP_Y_A"],
+    "M_B": ["MAP_E_B", "MAP_X_B", "MAP_Y_B"]
+  },
+  "uncertainties": []
+}

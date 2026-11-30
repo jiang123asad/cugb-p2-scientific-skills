@@ -1,0 +1,42 @@
+# CUGB P2 — 九个科研绘图与学术汇报 Agent Skills
+
+本仓库包含九个可独立安装、独立运行的 Skill。每个目录均直接包含 `SKILL.md`、必要脚本、方法说明、可复用模式库与明确标注的合成测试；不包含正式测试答案或预制案例输出。
+
+## 作品导航
+
+| 目录 | 用途 |
+|---|---|
+| [01-source-bound-schematics](01-source-bound-schematics/) | 来源约束的科研关系示意图与局部编辑 |
+| [02-source-value-charts](02-source-value-charts/) | 源数值驱动的数据图表、映射与确定性重绘 |
+| [03-biological-pathway-diagrams](03-biological-pathway-diagrams/) | 生物机制、通路、区室、分支与反馈图 |
+| [04-apparatus-technical-routes](04-apparatus-technical-routes/) | 实验装置、端口连接、流程与技术路线图 |
+| [05-graphical-abstracts](05-graphical-abstracts/) | 问题—方法—核心结果—结论单页图形摘要 |
+| [06-paper-to-academic-slides](06-paper-to-academic-slides/) | 论文到固定页数、模板绑定的学术 PPT |
+| [07-academic-slide-editor](07-academic-slide-editor/) | 学术 PPT 生成与范围受控的局部编辑 |
+| [08-research-talk-content](08-research-talk-content/) | 听众与时长驱动的汇报内容、备注和问答 |
+| [09-slide-template-adapter](09-slide-template-adapter/) | 真实 PPT 模板继承、格式适配与批量一致性 |
+
+## 使用
+
+将所需目录复制到 Agent 的 Skill 安装位置，并按该目录的 `SKILL.md` 调用。Harbor 案例中，输入位于 `/input`，工作文件位于 `/app/work`，最终产物位于 `/app/output`。各 Skill 会先创建保持原始 `output_contract` 的诚实 `result.json`，再生成可编辑源文件、真实导出件和核验记录。
+
+## 评分细则对应
+
+公开评分维度为实际效果 40、使用增益 25、创新增益 15、可靠体验 10、生态贡献 10，GitHub 公开作品链接另加 5 分。九个 Skill 均含“三案例路由”（新建、编辑、修复）和“五维完成门”，并把模式库、测试、依赖和失败处理纳入交付。
+
+## 验证
+
+```bash
+python tools/audit_skills.py
+python tools/run_synthetic_tests.py
+```
+
+测试仅使用临时目录和合成材料，验证软件机制、确定性重建和失败处理；不构成正式科学结论、官方案例结果或平台分数。
+
+## 方法参考
+
+实现参考了公开项目的可编辑主源、确定性重建、语义配色、真实模板继承与逐页 QA 思路，包括 [Scientific Figure Design](https://github.com/qhy991/Scientific-Figure-Design)、[FigureCraft](https://github.com/zlsjtj/FigureCraft)、[LibSBGN](https://github.com/sbgn/libsbgn)、[VlConvert](https://github.com/vega/vl-convert)、[scholar-ppt-cn](https://github.com/deathcats4/scholar-ppt-cn) 和 [academic-pptx-skill](https://github.com/Gabberflast/academic-pptx-skill)。代码为本任务实现，未复制不明许可源码。
+
+## 边界
+
+缺少来源、证据冲突、字体缺失、渲染器不可用或导出失败时，各 Skill 保留诚实部分结果与诊断，不编造科学数据、软件状态、人工确认或运行指标。

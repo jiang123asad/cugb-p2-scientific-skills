@@ -1,0 +1,281 @@
+{
+  "schema_version": "1.0",
+  "case_id": "synthetic-minimal",
+  "ir_version": "1",
+  "canvas": {
+    "width": 960,
+    "height": 540,
+    "background": "#ffffff"
+  },
+  "sources": [
+    {
+      "id": "S1",
+      "path": "source.txt",
+      "sha256": "bfa814af4c41d11af14db68407211bb5c4160ffacf9d35845411e016174f63a2",
+      "media_type": "text/plain",
+      "source_version": null
+    }
+  ],
+  "entities": [
+    {
+      "id": "E_C",
+      "label": "Complex C",
+      "kind": "unspecified",
+      "layout": null,
+      "source_refs": [
+        {
+          "source_id": "S1",
+          "locator": {
+            "kind": "text_bytes",
+            "start": 52,
+            "end": 79,
+            "quote": "Complex C contains A and B.",
+            "line_start": 2,
+            "line_end": 2
+          }
+        }
+      ],
+      "version": "1",
+      "change_record": [
+        {
+          "version": "1",
+          "change": "created",
+          "evidence": "synthetic extraction"
+        }
+      ]
+    },
+    {
+      "id": "E_A",
+      "label": "A",
+      "kind": "unspecified",
+      "layout": null,
+      "source_refs": [
+        {
+          "source_id": "S1",
+          "locator": {
+            "kind": "text_bytes",
+            "start": 162,
+            "end": 181,
+            "quote": "A has state active.",
+            "line_start": 2,
+            "line_end": 2
+          }
+        }
+      ],
+      "version": "1",
+      "change_record": [
+        {
+          "version": "1",
+          "change": "created",
+          "evidence": "synthetic extraction"
+        }
+      ]
+    },
+    {
+      "id": "E_B",
+      "label": "B",
+      "kind": "unspecified",
+      "layout": null,
+      "source_refs": [
+        {
+          "source_id": "S1",
+          "locator": {
+            "kind": "text_bytes",
+            "start": 133,
+            "end": 147,
+            "quote": "A activates B.",
+            "line_start": 2,
+            "line_end": 2
+          }
+        }
+      ],
+      "version": "1",
+      "change_record": [
+        {
+          "version": "1",
+          "change": "created",
+          "evidence": "synthetic extraction"
+        }
+      ]
+    }
+  ],
+  "attributes": [
+    {
+      "id": "AT_A_STATE",
+      "entity_id": "E_A",
+      "key": "state",
+      "value": "active",
+      "unit": null,
+      "source_refs": [
+        {
+          "source_id": "S1",
+          "locator": {
+            "kind": "text_bytes",
+            "start": 162,
+            "end": 181,
+            "quote": "A has state active.",
+            "line_start": 2,
+            "line_end": 2
+          }
+        }
+      ],
+      "version": "1",
+      "change_record": [
+        {
+          "version": "1",
+          "change": "created",
+          "evidence": "synthetic extraction"
+        }
+      ]
+    }
+  ],
+  "relations": [
+    {
+      "id": "R_CONTAIN",
+      "type": "containment",
+      "parent": "E_C",
+      "children": [
+        "E_A",
+        "E_B"
+      ],
+      "label": null,
+      "source_refs": [
+        {
+          "source_id": "S1",
+          "locator": {
+            "kind": "text_bytes",
+            "start": 52,
+            "end": 79,
+            "quote": "Complex C contains A and B.",
+            "line_start": 2,
+            "line_end": 2
+          }
+        }
+      ],
+      "version": "1",
+      "change_record": [
+        {
+          "version": "1",
+          "change": "created",
+          "evidence": "synthetic extraction"
+        }
+      ]
+    },
+    {
+      "id": "R_PARALLEL",
+      "type": "parallel",
+      "members": [
+        "E_A",
+        "E_B"
+      ],
+      "label": null,
+      "source_refs": [
+        {
+          "source_id": "S1",
+          "locator": {
+            "kind": "text_bytes",
+            "start": 80,
+            "end": 112,
+            "quote": "A and B are parallel components.",
+            "line_start": 2,
+            "line_end": 2
+          }
+        }
+      ],
+      "version": "1",
+      "change_record": [
+        {
+          "version": "1",
+          "change": "created",
+          "evidence": "synthetic extraction"
+        }
+      ]
+    },
+    {
+      "id": "R_UPSTREAM",
+      "type": "upstream",
+      "from": "E_A",
+      "to": "E_B",
+      "label": null,
+      "source_refs": [
+        {
+          "source_id": "S1",
+          "locator": {
+            "kind": "text_bytes",
+            "start": 113,
+            "end": 132,
+            "quote": "A is upstream of B.",
+            "line_start": 2,
+            "line_end": 2
+          }
+        }
+      ],
+      "version": "1",
+      "change_record": [
+        {
+          "version": "1",
+          "change": "created",
+          "evidence": "synthetic extraction"
+        }
+      ]
+    },
+    {
+      "id": "R_CAUSE",
+      "type": "causal",
+      "from": "E_A",
+      "to": "E_B",
+      "polarity": "positive",
+      "label": null,
+      "source_refs": [
+        {
+          "source_id": "S1",
+          "locator": {
+            "kind": "text_bytes",
+            "start": 133,
+            "end": 147,
+            "quote": "A activates B.",
+            "line_start": 2,
+            "line_end": 2
+          }
+        }
+      ],
+      "version": "1",
+      "change_record": [
+        {
+          "version": "1",
+          "change": "created",
+          "evidence": "synthetic extraction"
+        }
+      ]
+    },
+    {
+      "id": "R_TIME",
+      "type": "temporal",
+      "from": "E_A",
+      "to": "E_B",
+      "label": null,
+      "source_refs": [
+        {
+          "source_id": "S1",
+          "locator": {
+            "kind": "text_bytes",
+            "start": 148,
+            "end": 161,
+            "quote": "A precedes B.",
+            "line_start": 2,
+            "line_end": 2
+          }
+        }
+      ],
+      "version": "1",
+      "change_record": [
+        {
+          "version": "1",
+          "change": "created",
+          "evidence": "synthetic extraction"
+        }
+      ]
+    }
+  ],
+  "uncertainties": []
+}

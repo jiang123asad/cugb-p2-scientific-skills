@@ -1,0 +1,2 @@
+SYNTHETIC TRAINING MATERIAL - NOT AN OFFICIAL CASE.
+Complex C contains A and B. A and B are parallel components. A is upstream of B. A activates B. A precedes B. A has state active.

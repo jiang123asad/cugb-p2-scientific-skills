@@ -1,0 +1,123 @@
+---
+name: 03-biological-pathway-diagrams
+description: >-
+  Create or source-preservingly edit evidence-bound biological mechanism and pathway diagrams with disambiguated genes, proteins, families, complexes and species; explicit compartments, membranes and receptors; directed activation, inhibition, binding, modification and transport; branches and feedback; legend-data mappings; and layered editable SVG with real PNG/PDF exports. Trigger for biological_mechanism_pathway workorders, mechanism/pathway figure generation, or revisions of such figures. Do not trigger for statistical analysis or numerical fitting, experimental design or causal validation, manuscript writing/journal formatting, graphical abstracts whose main structure is question-method-result-conclusion, apparatus wiring, or decorative biological art without source-bound mechanism claims.
+---
+
+# Biological mechanism and pathway diagrams
+
+Treat the figure as a set of reviewable biological statements, not as a collection of attractive icons. The evidence-bound intermediate representation (IR) is the scientific source of truth; SVG is an editable view of it. Read [references/method.md](references/method.md) before extraction or drawing. Use only actual case materials as evidence. The synthetic example is an interface illustration, never biological evidence or an official case result.
+
+## Runtime contract and invocation
+
+1. Create `/app/work` and `/app/output`. Inventory all of `/input`; read `/input/task.md`, `/input/case.json`, and `environment/resources.yaml` first. Do not trust filenames, domain labels, memory, or a pre-extracted answer layer.
+2. Copy `case_id` exactly from `case.json`. Snapshot the complete, unmodified `output_contract` at `/app/work/output_contract.snapshot.json`.
+3. **Before detailed scientific extraction, layout, or rendering, save `/app/output/result.json`.** Copy the exact `case_id`; instantiate every original `output_contract` field in its original shape, including required fields and schema types; use an honest `partial` status (or a valid contract equivalent); and record current limitations and uncertainty in designated fields. Do not rename, drop, retype, or wrap contract fields. If it is JSON Schema, preserve unknown/future properties, instantiate all required properties with valid container/scalar types, and add audit properties only where `additionalProperties` permits; otherwise use contract-designated fields and sidecar files. Write a sibling temporary file and atomically replace `result.json` whenever status, artifacts, checks, or limitations change.
+4. Read every supplied primary biological source, PDF, table/data file, image, and editable figure. Inspect actual PDF text, figures, captions and tables; actual table cells and units; visible image content; and source SVG structure. Record unreadable/unsupported inputs. Put extracted text, page renders, drafts, logs, and temporary manifests in `/app/work`. Put final IR, editable SVG, actual exports, mappings, provenance, version/change records, export checks, and `result.json` in `/app/output`. Never use dummy preview bytes, nonexistent paths, invented software state, or prepared answers.
+
+No package installation is needed or permitted for this Skill. Its validators use Python 3 standard library only. Use PDF/image/table readers and SVG-to-PNG/PDF renderers only when actually available in `environment/resources.yaml`; record the real command and version. If no renderer is available, retain the editable source and report the missing export honestly.
+
+## Method
+
+Resolve the actual installed Skill directory once; do not assume a challenge-specific mount point. Run the following from the installed Skill root, or set `SKILL_DIR` to that root first:
+
+```bash
+export SKILL_DIR="$(python -c 'import os; print(os.path.realpath(os.environ.get("SKILL_DIR", os.getcwd())))')"
+test -f "$SKILL_DIR/SKILL.md" || { echo "SKILL_DIR is not the installed Skill root" >&2; exit 2; }
+```
+
+### 1. Establish source and identity ledgers
+
+Assign stable source IDs to actual input paths and versions. Each entity, localization, edge, transport endpoint, modification, data value, and visual mapping needs a revisit-able locator: PDF page plus figure/table/section/paragraph, text heading/lines, table sheet/row/column, or image region/coordinates. Keep direct statements separate from interpretation and unresolved alternatives.
+
+For every biological entity, preserve display label, kind, preferred name, aliases/old names, identifiers when evidenced, and species with evidence. Distinguish **gene, transcript, protein, protein family, protein complex, receptor, other molecule, cell type, compartment, and membrane**. Do not infer identity from capitalization, italics, a similar label, or general knowledge. Do not turn a family into one member, a complex into one subunit, a gene into its protein, or a species-specific result into a universal claim. If an external nomenclature authority is explicitly allowed by the task, record the actual consulted record; otherwise leave ambiguity open rather than filling it from memory.
+
+Extract requested canvas, dimensions, DPI, formats, fonts, colors, filenames, and edit constraints verbatim. Preserve conflicts as uncertainty; never silently select a convenient requirement.
+
+### 2. Build and validate the biological IR
+
+Create `/app/work/ir.json` using [references/method.md](references/method.md):
+
+- `entities`, `locations`, and `edges` carry per-element evidence locators. Locations distinguish containment, membrane association, and integral membrane placement. A receptor must have an evidenced location; draw a transmembrane receptor only when `integral_membrane` is supported.
+- Edge `kind` distinguishes `activation`, `inhibition`, `binding`, `modification`, `transport`, `conversion`, `recruitment`, and `complex_formation`. `source`, `target`, `directed`, and `direction` define topology. Modification names its evidenced type and optional known site. Transport records evidenced `from_location` and `to_location`; the source-to-target route must agree with them.
+- `topology.branches` and `topology.feedback_loops` retain parallel paths and closed directed cycles. Never delete a feedback edge merely to make layout acyclic. Declare feedback sign only when supported; otherwise use `undetermined` and uncertainty as appropriate.
+- `visual_mappings` joins targets, actual data values and units, scale/domain/range, and legend items. Color, marker, dash, width, shape, and size are semantics, not decoration. Include non-color cues for activation/inhibition and other critical distinctions. Do not invent concentrations, expression values, significance, confidence, times, units, scales, or evidence strength.
+
+Run:
+
+```bash
+python "$SKILL_DIR/scripts/validate_ir.py" /app/work/ir.json --strict
+```
+
+Any nonzero exit blocks final asserted export. Resolve errors from actual evidence or preserve an honest partial IR/result. Do not bypass an error by deleting an unsupported scientific statement while leaving it in the drawing.
+
+### 3. Lay out or edit a layered editable SVG
+
+Compose the SVG directly from the validated IR; manual layout is the default because publication-quality figures need case-specific composition and human-readable judgment. The optional deterministic helper `python "$SKILL_DIR/scripts/render_ir.py" /app/work/ir.json --output-dir /app/output --basename pathway` may be used for a simple, strictly validated IR where reproducible geometry is the explicit priority; it is a fallback, not a replacement for visual composition. If its automatic layout is rigid, crowded, or semantically misleading, do not ship it — compose the editable SVG directly.
+
+Honor the requested canvas and reading direction. Place compartments as labeled containers and membranes as explicit boundaries; position receptor and membrane domains only as evidenced. Route source-to-target activation with an arrow, inhibition with a bar terminal, binding without an invented direction, modification with a type label, and transport across the declared locations. Keep branches visibly separate and feedback paths visibly closed. Avoid crossings that reverse apparent direction or suggest unsupported interactions.
+
+Use a declared `viewBox`, real `<text>`/`<tspan>` labels, stable IDs, and named groups `layer-compartments`, `layer-membranes`, `layer-entities`, `layer-edges`, `layer-labels`, and `layer-legend`. Each IR entity has `entity-<id>` with `data-kind`, `data-label`, `data-source-ids`, and editable text; each edge has `edge-<id>` with `data-kind` and `data-source-ids`; each legend item has `legend-item-<id>` and `data-mapping-id`. Use `data-encoding-ids` on mapped targets and resolve all SVG marker references. Do not deliver a raster screenshot in an SVG wrapper as the editable source.
+
+For an edit task, copy the supplied editable source into `/app/work` and edit that copy. Preserve original IDs, groups, styles, embedded assets, viewBox, unaffected text and geometry. Modify only evidenced targets, put additions in named groups, and log before/after values and parent/child hashes. Do not flatten, screenshot-replace, or redraw unaffected content. A raster-only original cannot recover full editability: disclose this and vectorize only evidence-backed additions if requested.
+
+### 4. Render and inspect real PNG/PDF exports
+
+Use an actually available renderer from `environment/resources.yaml`; do not install one. Produce real PNG and PDF from the **final** SVG when requested, matching filenames, aspect ratio, exact physical/pixel dimensions, DPI, color settings, and font requirements. Open and visually inspect the PNG and rendered PDF pages for clipping, overlap, legibility, font substitution/tofu, membrane placement, marker direction/type, branches, feedback closure, legend agreement, units, and edit fidelity. File signatures alone are not visual inspection.
+
+Record renderer command/version, exit status, actual dimensions/DPI where available, fonts/fallbacks, color observations, artifact SHA-256 hashes, inspection outcome, and residual defects in `export_checks.json`. On failure, preserve SVG and logs, omit nonexistent previews, and set `partial`/`failed` accurately.
+
+### 5. Validate, version, and deliver
+
+```bash
+python "$SKILL_DIR/scripts/validate_svg.py" \
+  /app/output/pathway.svg --ir /app/work/ir.json \
+  --png /app/output/pathway.png --pdf /app/output/pathway.pdf \
+  --expect-width "$REQUESTED_WIDTH" --expect-height "$REQUESTED_HEIGHT"
+```
+
+Use the exact literals parsed from `task.md` for `REQUESTED_WIDTH` and `REQUESTED_HEIGHT` (for example `1200` or `180mm`), never defaults. Add `--png-size WIDTHxHEIGHT` when specified. Omit unavailable or unrequested preview arguments and explain why. Add `--require-group ID` for additional required layers. Nonzero exits identify invalid IR/XML, missing provenance/layers/editable labels, unresolved markers, inconsistent edge direction, invalid canvas expectations, external dependencies, legend mismatches, or malformed PNG/PDF containers. These checks do **not** prove scientific correctness or visual quality.
+
+Deliver applicable original-contract outputs plus final `pathway.svg`, real `pathway.png`/`pathway.pdf` when requested, `ir.json`, `source_map.json`, `data_visual_map.json` (or the IR equivalent), `versions.json`, `change_log.json`, `export_checks.json`, and updated `result.json`. Versions include case/source/model-or-tool versions actually known, parent/source hashes, and artifact hashes. Change records identify each added/removed/modified entity, edge, localization, legend item, and data mapping with before/after content and evidence. Record open uncertainty and human-confirmation needs. `result.json` must retain every original contract field and point only to existing final artifacts.
+
+## Rubric gate and case router
+
+Read [references/composition-patterns.md](references/composition-patterns.md) before laying out the pathway.
+
+Route the case: **create** → evidence/IR → manual composition (optional deterministic fallback for simple IRs) → exports; **edit** → edit a copy of the supplied SVG, preserve IDs/groups/unaffected geometry, and log targeted changes; **repair** → inspect the existing figure and fix the smallest evidence-supported defects first.
+
+Before finalizing, check the public dimensions:
+
+- **Actual effect (40):** requested pathway/files exist; gene/protein/complex/species, edge type, direction, compartment, branch, feedback and legend agree with the source; coverage includes all required entities, interactions, branches/loops, and formats; entity/edge/legend/source records are reviewable.
+- **Use gain (25):** source-bound IR, composition recipes, validators and targeted edits reduce redraws; record actual commands/hashes; do not claim an unmeasured baseline gain.
+- **Innovation (15):** semantic edge grammar, location-aware rendering, branch/feedback preservation, and evidence-locator auditing are the differentiators.
+- **Reliability (10):** missing/ambiguous identity, direction, location, and renderer failure are distinguished and handled without inventing biology.
+- **Ecosystem (10):** reusable pathway patterns, validator CLI, synthetic example, dependencies, and limits are present.
+
+A technically valid SVG with a wrong biological claim is not complete.
+
+## Dependencies, limits, and failure handling
+
+- **Dependencies:** Python 3 standard library for validation; actual supplied readers/renderers listed in resources. No network, install, personal files, hidden answer, or manual desktop step is assumed.
+- **Missing source:** state exactly what is absent; omit unsupported entities/edges/values from asserted graphics and preserve a partial result.
+- **Ambiguous identity/species/kind:** retain candidates and locators in `uncertainties`; do not merge or choose by plausibility. Request human confirmation when it changes the figure.
+- **Unknown direction/location/modification/conflict:** do not invent an arrow, membrane crossing, site, branch, or feedback sign. Use an explicit unresolved note only if the task permits, and keep it out of asserted mechanism geometry.
+- **IR/SVG validation failure:** stop final export, retain logs and the last honest partial result, fix the cause from evidence, then rerun both validators.
+- **Missing/illegible font or crowded canvas:** use only available declared fonts, revise layout within the requested dimensions, and disclose substitutions. Never silently crop, shrink to illegibility, or drop a required branch.
+- **Renderer/export failure:** keep editable source and exact error logs; never create blank placeholders or claim a successful preview.
+- **Scope:** the Skill expresses supplied evidence; it does not perform statistical reanalysis, prove causality, validate experimental logic, or judge study quality.
+
+## Clearly labeled synthetic minimal example
+
+[examples/synthetic_minimal.json](examples/synthetic_minimal.json) and [examples/synthetic_minimal.svg](examples/synthetic_minimal.svg) are a **SYNTHETIC MINIMAL INPUT AND ILLUSTRATIVE OUTPUT — NOT AN OFFICIAL CASE, REAL BIOLOGICAL CLAIM, OR RESULT**. They demonstrate one fictional membrane receptor, one fictional cytosolic protein, an evidenced synthetic activation edge, species/name fields, and a categorical legend mapping. Copy only the interface after reading real inputs; never reuse its names, source, or assertions.
+
+```bash
+python "$SKILL_DIR/scripts/validate_ir.py" \
+  "$SKILL_DIR/examples/synthetic_minimal.json" --strict
+python "$SKILL_DIR/scripts/validate_svg.py" \
+  "$SKILL_DIR/examples/synthetic_minimal.svg" \
+  --ir "$SKILL_DIR/examples/synthetic_minimal.json" \
+  --expect-width 800 --expect-height 500
+```
+
+Both commands return 0 for the bundled synthetic pair. No synthetic PNG/PDF or `result.json` is supplied as a substitute for actual runtime exports and case-specific results.

@@ -1,0 +1,110 @@
+{
+  "example_status": "SYNTHETIC MINIMAL EXAMPLE - NOT AN OFFICIAL CASE OR RESULT",
+  "schema_version": "1.0",
+  "case_id": "SYNTH-APPARATUS-001",
+  "sources": [
+    {
+      "source_id": "SYNTH_SOURCE",
+      "path": "synthetic://apparatus-minimal",
+      "kind": "text",
+      "note": "Entirely synthetic interface example; do not use as case evidence."
+    }
+  ],
+  "entities": [
+    {
+      "id": "E_PUMP",
+      "label": "Synthetic pump",
+      "kind": "pump",
+      "source_locators": [
+        {"source_id": "SYNTH_SOURCE", "locator": "synthetic sentence 1"}
+      ],
+      "ports": [
+        {
+          "id": "P_PUMP_OUT",
+          "label": "synthetic outlet",
+          "direction": "out",
+          "cardinality": "one",
+          "required": true,
+          "source_locators": [
+            {"source_id": "SYNTH_SOURCE", "locator": "synthetic sentence 1"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E_VESSEL",
+      "label": "Synthetic vessel",
+      "kind": "vessel",
+      "source_locators": [
+        {"source_id": "SYNTH_SOURCE", "locator": "synthetic sentence 1"}
+      ],
+      "ports": [
+        {
+          "id": "P_VESSEL_IN",
+          "label": "synthetic inlet",
+          "direction": "in",
+          "cardinality": "one",
+          "required": true,
+          "source_locators": [
+            {"source_id": "SYNTH_SOURCE", "locator": "synthetic sentence 1"}
+          ]
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "C_FEED",
+      "kind": "pipe",
+      "flow_required": true,
+      "endpoints": [
+        {"entity_id": "E_PUMP", "port_id": "P_PUMP_OUT"},
+        {"entity_id": "E_VESSEL", "port_id": "P_VESSEL_IN"}
+      ],
+      "source_locators": [
+        {"source_id": "SYNTH_SOURCE", "locator": "synthetic sentence 1"}
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "F_FEED",
+      "connection_id": "C_FEED",
+      "medium": "material",
+      "role": "main",
+      "from": {"entity_id": "E_PUMP", "port_id": "P_PUMP_OUT"},
+      "to": {"entity_id": "E_VESSEL", "port_id": "P_VESSEL_IN"},
+      "source_locators": [
+        {"source_id": "SYNTH_SOURCE", "locator": "synthetic sentence 1, arrow from pump to vessel"}
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "id": "ST_TRANSFER",
+      "number": 1,
+      "label": "Transfer synthetic feed",
+      "numbering": "generated",
+      "entity_ids": ["E_PUMP", "E_VESSEL"],
+      "flow_ids": ["F_FEED"],
+      "depends_on": [],
+      "source_locators": [
+        {"source_id": "SYNTH_SOURCE", "locator": "synthetic sentence 1"}
+      ]
+    }
+  ],
+  "visual_mappings": [
+    {
+      "element_id": "F_FEED",
+      "channel": "arrow_direction",
+      "value": "E_PUMP.P_PUMP_OUT to E_VESSEL.P_VESSEL_IN",
+      "scale": "categorical",
+      "unit": "not_applicable",
+      "legend_label": "Synthetic material flow",
+      "source_locators": [
+        {"source_id": "SYNTH_SOURCE", "locator": "synthetic sentence 1"}
+      ]
+    }
+  ],
+  "uncertainties": []
+}

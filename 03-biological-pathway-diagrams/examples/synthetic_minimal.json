@@ -1,0 +1,228 @@
+{
+  "schema_version": "1.0",
+  "case_id": "SYNTHETIC-MINIMAL-NOT-A-CASE",
+  "synthetic": true,
+  "example_notice": "SYNTHETIC MINIMAL EXAMPLE — NOT AN OFFICIAL CASE, REAL BIOLOGICAL CLAIM, OR RESULT. All names, source locators, and assertions are fictional interface data.",
+  "canvas": {
+    "width": "800",
+    "height": "500",
+    "viewBox": "0 0 800 500"
+  },
+  "sources": [
+    {
+      "id": "src-synthetic",
+      "path": "examples/synthetic_minimal.json#synthetic-statements",
+      "kind": "synthetic_text",
+      "version": "synthetic-v1"
+    }
+  ],
+  "entities": [
+    {
+      "id": "outside",
+      "label": "SYNTHETIC extracellular region",
+      "kind": "compartment",
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "Synthetic statement S1: fictional receptor spans the fictional membrane."
+        }
+      ]
+    },
+    {
+      "id": "membrane",
+      "label": "SYNTHETIC membrane",
+      "kind": "membrane",
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "Synthetic statement S1: fictional receptor spans the fictional membrane."
+        }
+      ]
+    },
+    {
+      "id": "cytosol",
+      "label": "SYNTHETIC cytosol",
+      "kind": "compartment",
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "Synthetic statement S2: fictional protein B is in the fictional cytosol."
+        }
+      ]
+    },
+    {
+      "id": "receptor-a",
+      "label": "SYNTH_RECEPTOR_A",
+      "kind": "receptor",
+      "names": [
+        {
+          "value": "SYNTH_RECEPTOR_A",
+          "name_type": "preferred",
+          "evidence": [
+            {
+              "source_id": "src-synthetic",
+              "locator": "Synthetic statement S1: fictional receptor name SYNTH_RECEPTOR_A."
+            }
+          ]
+        }
+      ],
+      "species": [
+        {
+          "name": "Synthetic species — not a real taxon",
+          "taxon_id": null,
+          "evidence": [
+            {
+              "source_id": "src-synthetic",
+              "locator": "Synthetic statement S1: all entities belong to a non-biological fictional species."
+            }
+          ]
+        }
+      ],
+      "identifiers": [],
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "Synthetic statement S1: fictional receptor spans the fictional membrane."
+        }
+      ]
+    },
+    {
+      "id": "protein-b",
+      "label": "SYNTH_PROTEIN_B",
+      "kind": "protein",
+      "names": [
+        {
+          "value": "SYNTH_PROTEIN_B",
+          "name_type": "preferred",
+          "evidence": [
+            {
+              "source_id": "src-synthetic",
+              "locator": "Synthetic statement S2: fictional protein name SYNTH_PROTEIN_B."
+            }
+          ]
+        }
+      ],
+      "species": [
+        {
+          "name": "Synthetic species — not a real taxon",
+          "taxon_id": null,
+          "evidence": [
+            {
+              "source_id": "src-synthetic",
+              "locator": "Synthetic statement S2: all entities belong to a non-biological fictional species."
+            }
+          ]
+        }
+      ],
+      "identifiers": [],
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "Synthetic statement S2: fictional receptor activates fictional protein B."
+        }
+      ]
+    }
+  ],
+  "locations": [
+    {
+      "id": "location-receptor-a",
+      "entity_id": "receptor-a",
+      "location_id": "membrane",
+      "relation": "integral_membrane",
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "Synthetic statement S1: fictional receptor spans the fictional membrane."
+        }
+      ]
+    },
+    {
+      "id": "location-protein-b",
+      "entity_id": "protein-b",
+      "location_id": "cytosol",
+      "relation": "within",
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "Synthetic statement S2: fictional protein B is in the fictional cytosol."
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "activation-a-b",
+      "kind": "activation",
+      "source": "receptor-a",
+      "target": "protein-b",
+      "directed": true,
+      "direction": "source_to_target",
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "Synthetic statement S3: fictional receptor A activates fictional protein B; direction A to B."
+        }
+      ]
+    }
+  ],
+  "topology": {
+    "main_path": [
+      "activation-a-b"
+    ],
+    "branches": [],
+    "feedback_loops": []
+  },
+  "visual_mappings": [
+    {
+      "id": "map-mechanism",
+      "target_type": "edge",
+      "target_ids": [
+        "activation-a-b"
+      ],
+      "channel": "marker",
+      "legend_title": "Synthetic mechanism semantics",
+      "legend_items": [
+        {
+          "id": "legend-activation",
+          "value": "activation",
+          "label": "Synthetic activation (A to B)",
+          "visual": {
+            "marker_end": "arrow",
+            "stroke": "#1f2937",
+            "data-marker-shape": "arrow"
+          }
+        }
+      ],
+      "data": [
+        {
+          "target_id": "activation-a-b",
+          "value": "activation",
+          "unit": null,
+          "evidence": [
+            {
+              "source_id": "src-synthetic",
+              "locator": "Synthetic statement S3: categorical value activation; no numeric quantity or unit."
+            }
+          ]
+        }
+      ],
+      "scale": {
+        "type": "categorical",
+        "domain": [
+          "activation"
+        ],
+        "range": [
+          "arrow"
+        ],
+        "unit": null
+      },
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "Synthetic statement S3: activation is shown with a source-to-target arrow."
+        }
+      ]
+    }
+  ],
+  "uncertainties": []
+}

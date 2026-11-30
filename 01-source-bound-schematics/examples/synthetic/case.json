@@ -1,0 +1,14 @@
+{
+  "case_id": "synthetic-minimal",
+  "output_contract": {
+    "editable_source": "path to layered SVG",
+    "png_export": "path to PNG",
+    "pdf_export": "path to PDF",
+    "source_change_export_records": {
+      "type": "object",
+      "properties": {
+        "audit_path": "path to export audit"
+      }
+    }
+  }
+}

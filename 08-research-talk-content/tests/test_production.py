@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Synthetic production tests; no official case data or scientific claims."""
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path, PurePosixPath
+from xml.etree import ElementTree as ET
+
+from pptx import Presentation
+
+ROOT = Path(__file__).resolve().parents[1]
+BUILD = ROOT / "scripts" / "build_talk.py"
+RENDER = ROOT / "scripts" / "render_talk.py"
+AUDIT = ROOT / "scripts" / "audit_talk.py"
+
+
+def write_json(path: Path, value: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def run(command: list[object]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run([str(x) for x in command], capture_output=True, text=True, check=False)
+
+
+def fixture(root: Path) -> tuple[Path, Path, Path, Path]:
+    template = root / "synthetic_template.pptx"
+    prs = Presentation()
+    prs.save(template)
+    ledger = root / "evidence_ledger.json"
+    write_json(ledger, {"evidence": [
+        {"evidence_id": "E1", "source_id": "synthetic-note", "locator": "page 1, paragraph 2", "excerpt": "Group A received treatment X; group B received no treatment.", "proposition": "The invented note defines two comparison groups.", "kind": "method", "uncertainty": "No other design details are supplied."},
+        {"evidence_id": "E2", "source_id": "synthetic-note", "locator": "page 2, paragraph 1", "excerpt": "Assignment was not randomized.", "proposition": "The invented note does not establish causal attribution.", "kind": "limitation", "uncertainty": "Other confounding controls are not supplied."},
+    ]})
+    common = {"audience_reason": "Methods collaborators need this evidence to assess the causal decision.", "uncertainty": "Only the invented note is available."}
+    plan = root / "talk_plan.json"
+    write_json(plan, {
+        "case_id": "synthetic-production-test", "constraints": {"audience": "methods collaborators", "goal": "decide whether the comparison supports causal attribution", "slide_count": 2, "total_seconds": 120},
+        "slides": [
+            {"slide": 1, "layout": "Title Slide", "kind": "evidence", "action_title": "The note defines treatment and comparison groups", "claim": "The invented note defines treatment and comparison groups.", "evidence_strength": "direct", "evidence_ids": ["E1"], "planned_seconds": 60, "transition": "Next, the assignment limitation bounds interpretation.", **common},
+            {"slide": 2, "layout": "Title and Content", "kind": "evidence", "action_title": "Non-random assignment bounds causal attribution", "claim": "The invented note does not establish causal attribution.", "evidence_strength": "direct", "evidence_ids": ["E2"], "planned_seconds": 60, "transition": "Close by stating what additional design evidence would be needed.", **common},
+        ],
+        "decisions": [
+            {"candidate": "Comparison definition and assignment limitation", "decision": "included", "rationale": "Both are decisive for the methods audience's causal goal.", "evidence_ids": ["E1", "E2"], "disposition": "slides 1 and 2"},
+            {"candidate": "Unsupplied historical background", "decision": "excluded", "rationale": "It is absent from the source and would consume time without supporting the goal.", "evidence_ids": [], "disposition": "omitted; no content invented"},
+        ],
+    })
+    qa = root / "qa.json"
+    binding = {"evidence_id": "E2", "source_id": "synthetic-note", "locator": "page 2, paragraph 1"}
+    write_json(qa, {
+        "questions": [{"id": "Q1", "question": "Does the comparison prove causality?", "challenge_type": "limitations", "answer_points": ["No causal attribution is established because assignment was not randomized."], "sources": [binding], "uncertainty": "Other design details are not supplied.", "answerability": "answerable", "backup_slide": "B1"}],
+        "backup_slides": [{"id": "B1", "claim": "Non-random assignment is the stated causal boundary.", "sources": [binding], "speaker_notes": "Answer that no causal attribution is established because assignment was not randomized.", "uncertainty": "Other design details are not supplied."}],
+    })
+    return template, plan, ledger, qa
+
+
+class TalkProductionTests(unittest.TestCase):
+    def test_build_editorial_success_determinism_and_real_inheritance(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            template, plan, ledger, qa = fixture(root)
+            hashes = []
+            for name in ("out-a", "out-b"):
+                output = root / name
+                result = run([sys.executable, BUILD, "build", "--plan", plan, "--ledger", ledger, "--qa", qa, "--template", template, "--output-dir", output])
+                self.assertEqual(result.returncode, 0, result.stderr)
+                deck = output / "presentation.pptx"
+                hashes.append(hashlib.sha256(deck.read_bytes()).hexdigest())
+                self.assertTrue((output / "evidence_map.json").is_file())
+                self.assertIn("Non-random assignment", (output / "qa.md").read_text(encoding="utf-8") + (output / "backup_slides.md").read_text(encoding="utf-8"))
+            self.assertEqual(hashes[0], hashes[1], "fresh deterministic builds must be byte-identical")
+            final = Presentation(str(root / "out-a" / "presentation.pptx"))
+            self.assertEqual(len(final.slides), 2)
+            for slide in final.slides:
+                notes = slide.notes_slide.notes_text_frame.text
+                self.assertIn("Timing:", notes)
+                self.assertIn("Transition:", notes)
+                self.assertIn("Audience purpose:", notes)
+                self.assertTrue(any(shape.has_text_frame and shape.text.strip() for shape in slide.shapes))
+            with zipfile.ZipFile(root / "out-a" / "presentation.pptx") as package:
+                rel_ns = "http://schemas.openxmlformats.org/package/2006/relationships"
+                for number in (1, 2):
+                    rels = ET.fromstring(package.read(f"ppt/slides/_rels/slide{number}.xml.rels"))
+                    layout = next(node for node in rels.findall(f"{{{rel_ns}}}Relationship") if node.get("Type", "").endswith("/slideLayout"))
+                    layout_part = f"ppt/{PurePosixPath('slides') / layout.get('Target', '')}"
+                    layout_part = str(PurePosixPath(layout_part))
+                    # Normalize ../ in the relationship target.
+                    parts: list[str] = []
+                    for part in PurePosixPath("ppt/slides", layout.get("Target", "")).parts:
+                        if part == "..": parts.pop()
+                        elif part not in ("", "."): parts.append(part)
+                    layout_part = "/".join(parts)
+                    layout_rels = ET.fromstring(package.read(str(PurePosixPath(layout_part).parent / "_rels" / (PurePosixPath(layout_part).name + ".rels"))))
+                    master = next(node for node in layout_rels.findall(f"{{{rel_ns}}}Relationship") if node.get("Type", "").endswith("/slideMaster"))
+                    master_parts: list[str] = []
+                    for part in PurePosixPath(layout_part).parent.joinpath(master.get("Target", "")).parts:
+                        if part == "..": master_parts.pop()
+                        elif part not in ("", "."): master_parts.append(part)
+                    master_part = "/".join(master_parts)
+                    master_rels = ET.fromstring(package.read(str(PurePosixPath(master_part).parent / "_rels" / (PurePosixPath(master_part).name + ".rels"))))
+                    self.assertTrue(any(node.get("Type", "").endswith("/theme") for node in master_rels.findall(f"{{{rel_ns}}}Relationship")))
+            check = run([sys.executable, BUILD, "editorial-check", "--plan", plan, "--ledger", ledger, "--qa", qa, "--report", root / "editorial.json"])
+            self.assertEqual(check.returncode, 0, check.stderr)
+
+    def test_invalid_time_action_title_and_qa_fail_without_deck(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            template, plan_path, ledger, qa_path = fixture(root)
+            plan = json.loads(plan_path.read_text(encoding="utf-8"))
+            plan["slides"][0]["action_title"] = "Introduction"
+            plan["slides"][0]["planned_seconds"] = 30
+            write_json(plan_path, plan)
+            qa = json.loads(qa_path.read_text(encoding="utf-8"))
+            qa["questions"][0]["backup_slide"] = "missing"
+            write_json(qa_path, qa)
+            output = root / "failed"
+            result = run([sys.executable, BUILD, "build", "--plan", plan_path, "--ledger", ledger, "--qa", qa_path, "--template", template, "--output-dir", output])
+            self.assertEqual(result.returncode, 1)
+            self.assertFalse((output / "presentation.pptx").exists())
+            report = json.loads((output / "build_report.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["status"], "fail")
+            self.assertTrue(any("action" in error for error in report["errors"]))
+            self.assertTrue(any("backup" in error for error in report["errors"]))
+
+    def test_missing_python_pptx_is_honest_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            template, plan, ledger, qa = fixture(root)
+            output = root / "no-pptx-library"
+            result = run([sys.executable, "-S", BUILD, "build", "--plan", plan, "--ledger", ledger, "--qa", qa, "--template", template, "--output-dir", output])
+            self.assertEqual(result.returncode, 2)
+            self.assertFalse((output / "presentation.pptx").exists())
+            self.assertIn("python-pptx", result.stderr)
+            self.assertEqual(json.loads((output / "build_report.json").read_text(encoding="utf-8"))["status"], "fail")
+
+    def test_complete_original_audit_contract(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            template, plan, ledger, qa = fixture(root)
+            output = root / "complete"
+            result = run([sys.executable, BUILD, "build", "--plan", plan, "--ledger", ledger, "--qa", qa, "--template", template, "--output-dir", output])
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for source in (plan, ledger, qa):
+                shutil.copyfile(source, output / source.name)
+            note = root / "synthetic_note.txt"
+            note.write_text("Synthetic note fixture only.\n", encoding="utf-8")
+            write_json(output / "source_inventory.json", {"sources": [{"source_id": "synthetic-note", "path": str(note), "sha256": hashlib.sha256(note.read_bytes()).hexdigest(), "role": "invented test source"}]})
+            checks = ("claims_sources", "notes", "layout_text", "images_fonts", "export_consistency")
+            review = root / "review.json"
+            write_json(review, {"slides": [{"slide": n, "status": "pass", "observations": "Synthetic test fixture: every exported page and its source/notes mapping reviewed for audit-contract execution.", "checks": {key: "pass" for key in checks}} for n in (1, 2)]})
+            result = run([sys.executable, RENDER, "--pptx", output / "presentation.pptx", "--output-dir", output, "--expected-slides", 2, "--exporter", "python", "--review", review, "--dpi", 90])
+            self.assertEqual(result.returncode, 0, result.stderr)
+            case = root / "case.json"
+            write_json(case, {"case_id": "synthetic-production-test", "output_contract": {"presentation": {"type": "string"}, "evidence": {"type": "array"}, "status": {"type": "string"}, "uncertainty": {"type": "array"}}})
+            write_json(output / "result.json", {"case_id": "synthetic-production-test", "presentation": "presentation.pptx", "evidence": ["evidence_map.json"], "status": "complete", "uncertainty": ["Synthetic test only; limited Python renderer is disclosed."]})
+            audited = run([sys.executable, AUDIT, "audit", "--case", case, "--output", output, "--expected-slides", 2, "--expected-seconds", 120, "--report", output / "audit_report.json"])
+            self.assertEqual(audited.returncode, 0, audited.stderr)
+            self.assertEqual(json.loads((output / "audit_report.json").read_text(encoding="utf-8"))["status"], "pass")
+
+    def test_real_python_export_and_honest_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            template, plan, ledger, qa = fixture(root)
+            built = root / "built"
+            result = run([sys.executable, BUILD, "build", "--plan", plan, "--ledger", ledger, "--qa", qa, "--template", template, "--output-dir", built])
+            self.assertEqual(result.returncode, 0, result.stderr)
+            exported = root / "exported"
+            result = run([sys.executable, RENDER, "--pptx", built / "presentation.pptx", "--output-dir", exported, "--expected-slides", 2, "--exporter", "python", "--dpi", 90])
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((exported / "presentation.pdf").read_bytes().startswith(b"%PDF-"))
+            for number in (1, 2):
+                self.assertTrue((exported / "previews" / f"slide-{number:03d}.png").read_bytes().startswith(b"\x89PNG"))
+            report = json.loads((exported / "render_report.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["status"], "review_required")
+            self.assertEqual(report["pptx_sha256"], hashlib.sha256((built / "presentation.pptx").read_bytes()).hexdigest())
+            self.assertTrue(all(slide["status"] == "unknown" for slide in report["slides"]))
+            bad = root / "bad.pptx"
+            bad.write_bytes(b"not a presentation")
+            failed = root / "failed-render"
+            result = run([sys.executable, RENDER, "--pptx", bad, "--output-dir", failed, "--expected-slides", 1, "--exporter", "python"])
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse((failed / "presentation.pdf").exists())
+            self.assertEqual(json.loads((failed / "render_report.json").read_text(encoding="utf-8"))["status"], "fail")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

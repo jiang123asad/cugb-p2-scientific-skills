@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0",
+  "description": "Generic visual presets only; task requirements and available fonts override them. No preset asserts journal compliance.",
+  "presets": {
+    "vector_color": {
+      "font_family_fallbacks": ["Arial", "Helvetica", "DejaVu Sans", "sans-serif"],
+      "font_size_pt": 8,
+      "axis_stroke_pt": 0.75,
+      "error_stroke_pt": 0.75,
+      "error_cap_pt": 4,
+      "series_colors": ["#2166AC", "#B2182B", "#1B7837", "#762A83"],
+      "legend": {"visible": true, "frame": false},
+      "background": "#FFFFFF",
+      "noncolor_cues": true
+    },
+    "vector_mono": {
+      "font_family_fallbacks": ["Arial", "Helvetica", "DejaVu Sans", "sans-serif"],
+      "font_size_pt": 8,
+      "axis_stroke_pt": 0.75,
+      "error_stroke_pt": 0.75,
+      "error_cap_pt": 4,
+      "series_colors": ["#000000", "#666666", "#999999", "#CCCCCC"],
+      "series_symbols": ["circle", "square", "triangle", "diamond"],
+      "series_line_dashes": ["solid", "6 2", "2 2", "8 2 2 2"],
+      "legend": {"visible": true, "frame": false},
+      "background": "#FFFFFF",
+      "noncolor_cues": true
+    },
+    "presentation_color": {
+      "font_family_fallbacks": ["Arial", "Helvetica", "Noto Sans", "sans-serif"],
+      "font_size_pt": 18,
+      "axis_stroke_pt": 1.5,
+      "error_stroke_pt": 1.5,
+      "error_cap_pt": 8,
+      "series_colors": ["#0072B2", "#D55E00", "#009E73", "#CC79A7"],
+      "legend": {"visible": true, "frame": false},
+      "background": "#FFFFFF",
+      "noncolor_cues": true
+    }
+  }
+}

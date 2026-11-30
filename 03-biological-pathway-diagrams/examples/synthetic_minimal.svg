@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SYNTHETIC MINIMAL EXAMPLE — NOT AN OFFICIAL CASE, REAL BIOLOGICAL CLAIM, OR RESULT. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">
+  <metadata>SYNTHETIC MINIMAL EXAMPLE ONLY; fictional interface data, not scientific evidence.</metadata>
+  <defs>
+    <marker id="marker-activation" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto" data-marker-shape="arrow">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#1f2937"/>
+    </marker>
+  </defs>
+  <g id="layer-compartments"/>
+  <g id="layer-membranes"/>
+  <g id="layer-entities">
+    <g id="entity-outside" data-kind="compartment" data-label="SYNTHETIC extracellular region" data-source-ids="src-synthetic">
+      <rect x="20" y="20" width="760" height="100" fill="#eff6ff"/>
+      <text x="35" y="45">SYNTHETIC extracellular region</text>
+    </g>
+    <g id="entity-membrane" data-kind="membrane" data-label="SYNTHETIC membrane" data-source-ids="src-synthetic">
+      <rect x="20" y="120" width="760" height="20" fill="#94a3b8"/>
+      <text x="35" y="115">SYNTHETIC membrane</text>
+    </g>
+    <g id="entity-cytosol" data-kind="compartment" data-label="SYNTHETIC cytosol" data-source-ids="src-synthetic">
+      <rect x="20" y="140" width="760" height="300" fill="#f8fafc"/>
+      <text x="35" y="165">SYNTHETIC cytosol</text>
+    </g>
+    <g id="entity-receptor-a" data-kind="receptor" data-label="SYNTH_RECEPTOR_A" data-source-ids="src-synthetic">
+      <rect x="170" y="85" width="45" height="100" rx="10" fill="#fca5a5"/>
+      <text x="120" y="205">SYNTH_RECEPTOR_A</text>
+    </g>
+    <g id="entity-protein-b" data-kind="protein" data-label="SYNTH_PROTEIN_B" data-source-ids="src-synthetic">
+      <circle cx="590" cy="285" r="45" fill="#93c5fd"/>
+      <text x="520" y="350">SYNTH_PROTEIN_B</text>
+    </g>
+  </g>
+  <g id="layer-edges">
+    <g id="edge-activation-a-b" data-kind="activation" data-source-ids="src-synthetic" data-encoding-ids="map-mechanism">
+      <path d="M 215 185 L 545 285" stroke="#1f2937" stroke-width="3" fill="none" marker-end="url(#marker-activation)"/>
+    </g>
+  </g>
+  <g id="layer-labels"/>
+  <g id="layer-legend">
+    <g id="legend-item-legend-activation" data-mapping-id="map-mechanism" data-source-ids="src-synthetic">
+      <path d="M 55 465 L 105 465" stroke="#1f2937" marker-end="url(#marker-activation)"/>
+      <text x="120" y="470">Synthetic activation (A to B)</text>
+    </g>
+  </g>
+</svg>
