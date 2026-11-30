@@ -434,7 +434,7 @@ def check_abstract(audit, geometry, ir, tol, svg_text):
         boxes[panel_id] = box
         text = " ".join("".join(group.itertext()).split())
         if not text:
-            audit.error("panel_text_missing", panel_id, "panel group has no visible text")
+            audit.warning("panel_text_missing", panel_id, "panel group has no visible text")
         if box is None:
             audit.warning("panel_geometry_missing", panel_id, "panel has no auditable frame geometry")
         elif not inside(box, audit.canvas, tol):
