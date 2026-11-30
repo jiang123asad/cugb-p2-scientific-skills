@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import shutil
 import subprocess
@@ -11,6 +12,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path, PurePosixPath
+from types import SimpleNamespace
 from xml.etree import ElementTree as ET
 
 from pptx import Presentation
@@ -19,6 +21,10 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "scripts" / "build_talk.py"
 RENDER = ROOT / "scripts" / "render_talk.py"
 AUDIT = ROOT / "scripts" / "audit_talk.py"
+_build_spec = importlib.util.spec_from_file_location("talk_build_for_production_tests", ROOT / "scripts" / "build_talk.py")
+assert _build_spec is not None and _build_spec.loader is not None
+build_talk = importlib.util.module_from_spec(_build_spec)
+_build_spec.loader.exec_module(build_talk)
 
 
 def write_json(path: Path, value: object) -> None:
@@ -62,6 +68,41 @@ def fixture(root: Path) -> tuple[Path, Path, Path, Path]:
 
 
 class TalkProductionTests(unittest.TestCase):
+    def test_init_result_ignores_completion_and_nonexistent_artifact_defaults(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            case = root / "case.json"
+            write_json(case, {"case_id": "init-defaults", "output_contract": {"type": "object", "properties": {
+                "status": {"type": "string", "default": "complete"},
+                "state": {"type": "string", "default": "complete"},
+                "presentation": {"type": "string", "default": "not-created.pptx"},
+                "artifacts": {"type": "object", "properties": {"pdf": {"type": "string", "default": "not-created.pdf"}}},
+            }}})
+            result_path = root / "result.json"
+            initialized = run([sys.executable, AUDIT, "init-result", "--case", case, "--output", result_path])
+            self.assertEqual(initialized.returncode, 0, initialized.stderr)
+            result = json.loads(result_path.read_text(encoding="utf-8"))
+            self.assertEqual(result["status"], "partial")
+            self.assertEqual(result["state"], "partial")
+            self.assertEqual(result["presentation"], "")
+            self.assertEqual(result["artifacts"]["pdf"], "")
+            self.assertFalse((root / "not-created.pptx").exists())
+            self.assertFalse((root / "not-created.pdf").exists())
+
+    def test_layout_selection_covers_all_masters_and_disambiguates_names(self) -> None:
+        def layout(name: str, part: str) -> SimpleNamespace:
+            return SimpleNamespace(name=name, part=SimpleNamespace(partname=part), placeholders=[])
+        first = layout("Shared", "/ppt/slideLayouts/slideLayout1.xml")
+        second = layout("Second master", "/ppt/slideLayouts/slideLayout20.xml")
+        duplicate = layout("Shared", "/ppt/slideLayouts/slideLayout21.xml")
+        prs = SimpleNamespace(slide_masters=[SimpleNamespace(slide_layouts=[first]),
+                                             SimpleNamespace(slide_layouts=[second, duplicate])],
+                              slide_layouts=[first])
+        self.assertIs(build_talk.select_layout(prs, {"layout": "ppt/slideLayouts/slideLayout20.xml"}, 1), second)
+        with self.assertRaises(build_talk.BuildError) as caught:
+            build_talk.select_layout(prs, {"layout": "Shared"}, 1)
+        self.assertIn("ambiguous across slide masters", str(caught.exception))
+
     def test_build_editorial_success_determinism_and_real_inheritance(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

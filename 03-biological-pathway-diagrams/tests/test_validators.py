@@ -85,6 +85,40 @@ class BiologicalPathwayValidatorTests(unittest.TestCase):
         svg = self.mutated_svg('data-kind="activation"', 'data-kind="inhibition"')
         result = run([VALIDATE_SVG, svg, "--ir", EXAMPLE_IR])
         self.assertNotEqual(result.returncode, 0)
+    def entity_use_svg(self, reference, symbol_body=None):
+        svg = EXAMPLE_SVG.read_text(encoding="utf-8")
+        old = '<rect x="170" y="85" width="45" height="100" rx="10" fill="#fca5a5"/>'
+        self.assertIn(old, svg)
+        svg = svg.replace(old, f'<use href="{reference}"/>', 1)
+        if symbol_body is not None:
+            svg = svg.replace(
+                "</defs>",
+                f'<symbol id="sym-synthetic-entity" viewBox="0 0 45 100">{symbol_body}</symbol></defs>',
+                1,
+            )
+        handle = tempfile.NamedTemporaryFile("w", suffix=".svg", delete=False, encoding="utf-8")
+        with handle:
+            handle.write(svg)
+        self.addCleanup(Path(handle.name).unlink, missing_ok=True)
+        return Path(handle.name)
+
+    def test_entity_use_of_local_vector_symbol_passes(self):
+        svg = self.entity_use_svg("#sym-synthetic-entity", '<rect x="0" y="0" width="45" height="100"/>')
+        result = run([VALIDATE_SVG, svg, "--ir", EXAMPLE_IR])
+        self.assertEqual(0, result.returncode, result.stderr or result.stdout)
+
+    def test_entity_use_missing_or_external_reference_fails(self):
+        missing = self.entity_use_svg("#sym-missing")
+        external = self.entity_use_svg("https://example.com/symbols.svg#sym-synthetic-entity")
+        for svg in (missing, external):
+            result = run([VALIDATE_SVG, svg, "--ir", EXAMPLE_IR])
+            self.assertNotEqual(0, result.returncode)
+
+    def test_entity_use_symbol_without_vector_primitive_fails(self):
+        svg = self.entity_use_svg("#sym-synthetic-entity", '<text x="0" y="10">not a shape</text>')
+        result = run([VALIDATE_SVG, svg, "--ir", EXAMPLE_IR])
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("no vector graphical primitive", result.stderr)
 
 
 if __name__ == "__main__":

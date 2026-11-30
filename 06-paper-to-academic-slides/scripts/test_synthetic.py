@@ -14,12 +14,14 @@ import json
 import os
 import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import time
 import unittest
 import zlib
 from pathlib import Path
+from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
@@ -27,6 +29,7 @@ if str(HERE) not in sys.path:
 import build_deck
 import quality_gate
 import render_deck
+import audit_presentation
 
 HAS_PPTX = importlib.util.find_spec("pptx") is not None and importlib.util.find_spec("PIL") is not None
 WORK_ROOT = None
@@ -196,6 +199,43 @@ class StandardLibraryTests(SyntheticBase):
             with self.assertRaises(build_deck.DependencyError) as caught:
                 build_deck.require_pptx()
             self.assertIn("python-pptx", str(caught.exception))
+
+    def test_result_merge_rejects_other_case_without_rewrite(self):
+        case = self.folder / "case.json"
+        result_path = self.folder / "result.json"
+        write_json(case, {"case_id": "new-case", "output_contract": {"status": {"type": "string"}}})
+        original = b'{"case_id":"other-case","status":"complete","observation":"keep"}\n'
+        result_path.write_bytes(original)
+        completed = subprocess.run([sys.executable, str(HERE / "result_bootstrap.py"),
+                                    "--case", str(case), "--output", str(result_path), "--merge"],
+                                   capture_output=True, text=True, check=False)
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertIn("case_id differs", completed.stderr)
+        self.assertEqual(result_path.read_bytes(), original)
+
+    def test_layout_selection_covers_all_masters_and_rejects_ambiguous_names(self):
+        def layout(name, part):
+            return SimpleNamespace(name=name, part=SimpleNamespace(partname=part), placeholders=[])
+        first = layout("Shared", "/ppt/slideLayouts/slideLayout1.xml")
+        second = layout("Second master", "/ppt/slideLayouts/slideLayout20.xml")
+        duplicate = layout("Shared", "/ppt/slideLayouts/slideLayout21.xml")
+        prs = SimpleNamespace(slide_masters=[SimpleNamespace(slide_layouts=[first]),
+                                             SimpleNamespace(slide_layouts=[second, duplicate])],
+                              slide_layouts=[first], slide_width=1, slide_height=1, slides=[])
+        selected = build_deck.choose_layout(prs, {"slide_number": 1,
+                                                  "layout_part": "ppt/slideLayouts/slideLayout20.xml"})
+        self.assertIs(selected, second)
+        self.assertEqual(len(build_deck.inventory_template(prs)["layouts"]), 3)
+        with self.assertRaises(build_deck.BuildError):
+            build_deck.choose_layout(prs, {"slide_number": 1, "layout_name": "Shared"})
+
+    def test_shell_pdf_without_pages_is_an_error(self):
+        shell = self.folder / "shell.pdf"
+        shell.write_bytes(b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n")
+        audit = audit_presentation.Audit()
+        audit_presentation.audit_pdf(shell, 1, audit)
+        self.assertTrue(any("page count not inferable" in error for error in audit.errors))
+        self.assertEqual(audit.warnings, [])
 
     def test_real_pdf_raster_component_and_count(self):
         source = self.folder / "raster-input.pdf"

@@ -48,6 +48,7 @@ class SymbolInlinerTests(unittest.TestCase):
         again = run([INLINER, "--svg", self.output, "--library", LIBRARY, "--output", self.output])
         self.assertEqual(0, again.returncode, again.stderr)
         self.assertEqual(["sym-panel"], symbol_ids(self.output))
+        self.assertEqual([], list(self.root.glob("out.svg.*.tmp")))
 
     def test_missing_symbol_fails(self):
         self.target.write_text(
@@ -98,6 +99,25 @@ class LayoutAuditTests(unittest.TestCase):
             completed = self.run_audit(path, EXAMPLE_IR)
         self.assertEqual(0, completed.returncode)
         self.assertIn("unit_not_visible", completed.stderr)
+    def test_metadata_unit_does_not_count_as_visible(self):
+        svg = EXAMPLE_SVG.read_text(encoding="utf-8").replace("synthetic-unit", "unit")
+        svg = svg.replace("<defs>", "<metadata>synthetic-unit</metadata><defs>", 1)
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "metadata-unit.svg"
+            path.write_text(svg, encoding="utf-8")
+            completed = self.run_audit(path, EXAMPLE_IR)
+        self.assertEqual(0, completed.returncode)
+        self.assertIn("unit_not_visible", completed.stderr)
+
+    def test_unit_split_across_tspans_is_visible(self):
+        svg = EXAMPLE_SVG.read_text(encoding="utf-8").replace("synthetic-unit", "")
+        svg = svg.replace(">2 </text>", ">2 <tspan>synthetic-</tspan><tspan>unit</tspan></text>", 1)
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "tspan-unit.svg"
+            path.write_text(svg, encoding="utf-8")
+            completed = self.run_audit(path, EXAMPLE_IR)
+        self.assertEqual(0, completed.returncode, completed.stderr)
+        self.assertNotIn("unit_not_visible", completed.stderr)
 
 
 if __name__ == "__main__":

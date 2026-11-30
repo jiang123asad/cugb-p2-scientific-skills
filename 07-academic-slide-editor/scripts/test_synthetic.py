@@ -14,12 +14,14 @@ import json
 import os
 import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import time
 import unittest
 import zlib
 from pathlib import Path
+from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
@@ -29,6 +31,7 @@ import quality_gate
 import render_deck
 import scoped_edit
 import pptx_diff
+import audit_presentation
 
 HAS_PPTX = importlib.util.find_spec("pptx") is not None and importlib.util.find_spec("PIL") is not None
 WORK_ROOT = None
@@ -74,6 +77,28 @@ def write_source_pdf(path, sentences):
     data.extend(("xref\n0 %d\n" % (len(objects) + 1)).encode("ascii"))
     data.extend(b"0000000000 65535 f \n")
     for offset in offsets[1:]:
+        data.extend(("%010d 00000 n \n" % offset).encode("ascii"))
+    data.extend(("trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" %
+                 (len(objects) + 1, xref)).encode("ascii"))
+    Path(path).write_bytes(bytes(data))
+
+
+def write_page_count_pdf(path, page_count):
+    """Create a valid minimal N-page PDF for audit integration fixtures."""
+    kids = " ".join("%d 0 R" % number for number in range(3, 3 + page_count))
+    objects = [b"<< /Type /Catalog /Pages 2 0 R >>",
+               ("<< /Type /Pages /Kids [%s] /Count %d >>" % (kids, page_count)).encode("ascii")]
+    objects.extend(b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>"
+                   for _ in range(page_count))
+    data = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for number, value in enumerate(objects, 1):
+        offsets.append(len(data))
+        data.extend(("%d 0 obj\n" % number).encode("ascii") + value + b"\nendobj\n")
+    xref = len(data)
+    data.extend(("xref\n0 %d\n" % (len(objects) + 1)).encode("ascii"))
+    data.extend(b"0000000000 65535 f \n")
+    for offset in offsets:
         data.extend(("%010d 00000 n \n" % offset).encode("ascii"))
     data.extend(("trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" %
                  (len(objects) + 1, xref)).encode("ascii"))
@@ -198,6 +223,43 @@ class StandardLibraryTests(SyntheticBase):
             with self.assertRaises(build_deck.DependencyError) as caught:
                 build_deck.require_pptx()
             self.assertIn("python-pptx", str(caught.exception))
+
+    def test_result_merge_rejects_other_case_without_rewrite(self):
+        case = self.folder / "case.json"
+        result_path = self.folder / "result.json"
+        write_json(case, {"case_id": "new-case", "output_contract": {"status": {"type": "string"}}})
+        original = b'{"case_id":"other-case","status":"complete","observation":"keep"}\n'
+        result_path.write_bytes(original)
+        completed = subprocess.run([sys.executable, str(HERE / "result_bootstrap.py"),
+                                    "--case", str(case), "--output", str(result_path), "--merge"],
+                                   capture_output=True, text=True, check=False)
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertIn("case_id differs", completed.stderr)
+        self.assertEqual(result_path.read_bytes(), original)
+
+    def test_layout_selection_covers_all_masters_and_rejects_ambiguous_names(self):
+        def layout(name, part):
+            return SimpleNamespace(name=name, part=SimpleNamespace(partname=part), placeholders=[])
+        first = layout("Shared", "/ppt/slideLayouts/slideLayout1.xml")
+        second = layout("Second master", "/ppt/slideLayouts/slideLayout20.xml")
+        duplicate = layout("Shared", "/ppt/slideLayouts/slideLayout21.xml")
+        prs = SimpleNamespace(slide_masters=[SimpleNamespace(slide_layouts=[first]),
+                                             SimpleNamespace(slide_layouts=[second, duplicate])],
+                              slide_layouts=[first], slide_width=1, slide_height=1, slides=[])
+        selected = build_deck.choose_layout(prs, {"slide_number": 1,
+                                                  "layout_part": "ppt/slideLayouts/slideLayout20.xml"})
+        self.assertIs(selected, second)
+        self.assertEqual(len(build_deck.inventory_template(prs)["layouts"]), 3)
+        with self.assertRaises(build_deck.BuildError):
+            build_deck.choose_layout(prs, {"slide_number": 1, "layout_name": "Shared"})
+
+    def test_shell_pdf_without_pages_is_an_error(self):
+        shell = self.folder / "shell.pdf"
+        shell.write_bytes(b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n")
+        audit = audit_presentation.Audit()
+        audit_presentation.audit_pdf(shell, 1, audit)
+        self.assertTrue(any("page count not inferable" in error for error in audit.errors))
+        self.assertEqual(audit.warnings, [])
 
     def test_real_pdf_raster_component_and_count(self):
         source = self.folder / "raster-input.pdf"
@@ -416,6 +478,92 @@ class ScopedEditTests(SyntheticBase):
         return {"case_id": "synthetic-production-test", "version_id": version,
                 "instruction": "Apply only the declared synthetic local edit", "reason": "Exercise scoped production editing",
                 "author": "synthetic test", "operations": operations}
+
+    def test_unrelated_parent_hash_is_rejected_before_version_creation(self):
+        unrelated = self.folder / "unrelated-parent.pptx"
+        unrelated.write_bytes(self.baseline.read_bytes() + b"unrelated-parent-bytes")
+        title = self.shape_target(1, lambda item: item.get("placeholder") and
+                                  item["placeholder"]["type"] in ("TITLE", "CENTER_TITLE"))
+        with self.assertRaises(scoped_edit.SetupError) as caught:
+            self.apply(self.spec("v001", [{"operation": "replace_text", "target": title,
+                                           "old": "Toy B reports", "new": "Synthetic B reports"}]),
+                       parent=unrelated)
+        self.assertIn("current case version index", str(caught.exception))
+        self.assertFalse((self.folder / "work/versions/v001").exists())
+        self.assertFalse((self.folder / "output/versions/index.json").exists())
+
+    def test_index_baseline_mismatch_is_rejected_before_version_creation(self):
+        unrelated = self.folder / "other-chain-parent.pptx"
+        unrelated.write_bytes(self.baseline.read_bytes() + b"other-chain")
+        index_path = self.folder / "output/versions/index.json"
+        index_path.parent.mkdir(parents=True)
+        write_json(index_path, {"case_id": "synthetic-production-test",
+                                "baseline": {"sha256": "0" * 64},
+                                "versions": [{"candidate_sha256": digest(unrelated)}]})
+        title = self.shape_target(1, lambda item: item.get("placeholder") and
+                                  item["placeholder"]["type"] in ("TITLE", "CENTER_TITLE"))
+        with self.assertRaises(scoped_edit.SetupError) as caught:
+            self.apply(self.spec("v001", [{"operation": "replace_text", "target": title,
+                                           "old": "Toy B reports", "new": "Synthetic B reports"}]),
+                       parent=unrelated)
+        self.assertIn("baseline hash differs", str(caught.exception))
+        self.assertFalse((self.folder / "work/versions/v001").exists())
+
+    def test_generated_version_passes_end_to_end_audit_and_empty_verification_fails(self):
+        title = self.shape_target(1, lambda item: item.get("placeholder") and
+                                  item["placeholder"]["type"] in ("TITLE", "CENTER_TITLE"))
+        record = self.apply(self.spec("v001", [{"operation": "replace_text", "target": title,
+                                                "old": "Toy B reports", "new": "Synthetic B reports"}]))
+        self.assertEqual(record["status"], "candidate")
+        index_path = self.folder / "output/versions/index.json"
+        index = json.loads(index_path.read_text(encoding="utf-8"))
+        index["final_version"] = "v001"
+        index["versions"][0]["status"] = "final"
+        write_json(index_path, index)
+
+        plan = json.loads((self.folder / "resolved.json").read_text(encoding="utf-8"))
+        plan["mode"] = "edit"
+        edit_plan = self.folder / "edit-plan.json"
+        write_json(edit_plan, plan)
+        case = self.folder / "audit-case.json"
+        write_json(case, {"case_id": "synthetic-production-test",
+                          "output_contract": {"case_id": {"type": "string"}, "status": {"type": "string"},
+                                              "sources": {"type": "array"}, "uncertainties": {"type": "array"},
+                                              "errors": {"type": "array"}, "change_records": {"type": "array"}}})
+        result_path = self.folder / "audit-result.json"
+        write_json(result_path, {"case_id": "synthetic-production-test", "status": "complete",
+                                 "sources": [], "uncertainties": [], "errors": [], "change_records": []})
+        pdf = self.folder / "two-pages.pdf"
+        write_page_count_pdf(pdf, 2)
+        previews = self.folder / "audit-previews"
+        previews.mkdir()
+        for number in (1, 2):
+            shutil.copyfile(self.folder / "synthetic-schematic.png", previews / ("slide-%03d.png" % number))
+        font_record = self.folder / "font-record.json"
+        export_record = self.folder / "export-record.json"
+        write_json(font_record, {"status": "recorded"})
+        write_json(export_record, {"status": "recorded"})
+        audit_report = self.folder / "version-audit.json"
+
+        def run_audit(report):
+            return audit_presentation.main([
+                "--case", str(case), "--mode", "edit", "--result", str(result_path),
+                "--pptx", record["candidate_path"], "--template", str(self.template),
+                "--baseline", str(self.baseline), "--version-index", str(index_path),
+                "--plan", str(edit_plan), "--pdf", str(pdf), "--preview-dir", str(previews),
+                "--font-record", str(font_record), "--export-record", str(export_record),
+                "--change-record", str(self.folder / "output/change_record.json"),
+                "--expected-slides", "2", "--report", str(report),
+            ])
+
+        self.assertEqual(run_audit(audit_report), 0)
+        self.assertEqual(json.loads(audit_report.read_text(encoding="utf-8"))["errors"], [])
+        index["versions"][0]["verification"] = {}
+        write_json(index_path, index)
+        failed_report = self.folder / "version-audit-failed.json"
+        self.assertEqual(run_audit(failed_report), 1)
+        errors = json.loads(failed_report.read_text(encoding="utf-8"))["errors"]
+        self.assertTrue(any("verification must be a nonempty object" in error for error in errors))
 
     def test_text_notes_move_versions_and_existing_diff_cli(self):
         title = self.shape_target(1, lambda item: item.get("placeholder") and

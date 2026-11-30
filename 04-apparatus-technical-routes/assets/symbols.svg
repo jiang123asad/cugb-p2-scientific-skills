@@ -2,7 +2,7 @@
   <title>Synthetic structural symbol library for apparatus diagrams</title>
   <desc>Neutral, editable structural glyphs. Inline only the symbols a figure uses; never reference this file from a delivered SVG. Styling and scientific meaning come from the case.</desc>
   <defs>
-    <symbol id="sym-unit" viewBox="0 0 160 120">
+    <symbol id="sym-unit" viewBox="-16 0 192 120">
       <rect x="1" y="1" width="158" height="118" rx="10" fill="#eef2f7" stroke="currentColor" stroke-width="2"/>
       <line x1="-12" y1="35" x2="1" y2="35" stroke="currentColor" stroke-width="6"/>
       <line x1="159" y1="85" x2="172" y2="85" stroke="currentColor" stroke-width="6"/>

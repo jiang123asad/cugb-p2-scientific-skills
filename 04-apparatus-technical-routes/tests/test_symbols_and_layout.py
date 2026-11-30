@@ -48,6 +48,7 @@ class SymbolInlinerTests(unittest.TestCase):
         again = run([INLINER, "--svg", self.output, "--library", LIBRARY, "--output", self.output])
         self.assertEqual(0, again.returncode, again.stderr)
         self.assertEqual(["sym-pump"], symbol_ids(self.output))
+        self.assertEqual([], list(self.root.glob("out.svg.*.tmp")))
 
     def test_missing_symbol_fails(self):
         self.target.write_text(
@@ -98,6 +99,16 @@ class LayoutAuditTests(unittest.TestCase):
             path.write_text(svg, encoding="utf-8")
             completed = self.run_audit(path, EXAMPLE_IR)
         self.assertNotEqual(0, completed.returncode)
+    def test_unit_symbol_ports_and_strokes_fit_view_box(self):
+        root = ET.parse(LIBRARY).getroot()
+        symbol = next(element for element in root.iter() if element.get("id") == "sym-unit")
+        view_box = [float(value) for value in symbol.get("viewBox").split()]
+        for line in (element for element in symbol if element.tag.endswith("line")):
+            half_stroke = float(line.get("stroke-width", "1")) / 2
+            self.assertGreaterEqual(min(float(line.get("x1")), float(line.get("x2"))) - half_stroke, view_box[0])
+            self.assertLessEqual(max(float(line.get("x1")), float(line.get("x2"))) + half_stroke, view_box[0] + view_box[2])
+            self.assertGreaterEqual(min(float(line.get("y1")), float(line.get("y2"))) - half_stroke, view_box[1])
+            self.assertLessEqual(max(float(line.get("y1")), float(line.get("y2"))) + half_stroke, view_box[1] + view_box[3])
 
 
 if __name__ == "__main__":

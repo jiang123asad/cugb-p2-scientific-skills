@@ -669,15 +669,31 @@ def apply_version(spec_path, baseline_source, work_root, output_root, parent=Non
     version_path = output_root / "versions" / version_id / "version.json"
     if version_work.exists() or diff_path.exists() or version_path.exists():
         raise SetupError("version workspace/output already exists; refusing to overwrite version history")
-    version_work.mkdir(parents=True)
     baseline, baseline_hash = freeze_baseline(baseline_source, work_root)
     parent_path = Path(parent).resolve() if parent else baseline.resolve()
     if not parent_path.is_file():
         raise SetupError("parent candidate does not exist: %s" % parent_path)
+    parent_hash = sha256_file(parent_path)
+    allowed_parent_hashes = {baseline_hash}
+    index_path = output_root / "versions" / "index.json"
+    if index_path.exists():
+        index = load_json(index_path)
+        if index.get("case_id") != case_id:
+            raise SetupError("existing version index case_id differs from operation spec")
+        if index.get("baseline", {}).get("sha256") != baseline_hash:
+            raise SetupError("existing version index baseline hash differs; refusing to rewrite history")
+        existing_versions = index.get("versions", [])
+        if not isinstance(existing_versions, list):
+            raise SetupError("existing version index versions must be a list")
+        for item in existing_versions:
+            if isinstance(item, dict) and re.fullmatch(r"[0-9a-f]{64}", str(item.get("candidate_sha256", ""))):
+                allowed_parent_hashes.add(item["candidate_sha256"])
+    if parent_hash not in allowed_parent_hashes:
+        raise SetupError("parent SHA-256 is neither the frozen baseline nor a candidate recorded in the current case version index")
+    version_work.mkdir(parents=True)
     candidate = version_work / "candidate.pptx"
     shutil.copy2(str(parent_path), str(candidate))
     shutil.copy2(str(Path(spec_path).resolve()), str(version_work / "operations.json"))
-    parent_hash = sha256_file(parent_path)
     expected = expected_slides_from_spec(spec)
     if not expected:
         raise SetupError("no positive target slide numbers found")

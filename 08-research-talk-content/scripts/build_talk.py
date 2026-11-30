@@ -283,13 +283,26 @@ def remove_all_slides(prs: Any) -> None:
         prs.slides._sldIdLst.remove(slide_id)
 
 
+def all_slide_layouts(prs: Any) -> list[Any]:
+    return [layout for master in prs.slide_masters for layout in master.slide_layouts]
+
+
 def select_layout(prs: Any, slide: dict[str, Any], index: int) -> Any:
     requested = slide.get("layout")
-    layouts = list(prs.slide_layouts)
+    layouts = all_slide_layouts(prs)
     if requested:
-        for layout in layouts:
-            if requested in {layout.name, str(layout.part.partname), str(layout.part.partname).lstrip("/")}:
-                return layout
+        part = str(requested).lstrip("/")
+        part_matches = [layout for layout in layouts if str(layout.part.partname).lstrip("/") == part]
+        if len(part_matches) == 1:
+            return part_matches[0]
+        if len(part_matches) > 1:
+            raise BuildError(f"slide {index} layout partname is not unique: {requested!r}")
+        name_matches = [layout for layout in layouts if layout.name == requested]
+        if len(name_matches) == 1:
+            return name_matches[0]
+        if len(name_matches) > 1:
+            choices = ", ".join(str(layout.part.partname).lstrip("/") for layout in name_matches)
+            raise BuildError(f"slide {index} layout name {requested!r} is ambiguous across slide masters; use an exact partname: {choices}")
         raise BuildError(f"slide {index} requests absent template layout {requested!r}")
     if index == 1:
         for layout in layouts:

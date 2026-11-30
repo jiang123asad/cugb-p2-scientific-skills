@@ -165,6 +165,67 @@ class SchematicToolTests(unittest.TestCase):
         with self.assertRaises(tool.ToolError):
             tool.audit_edit(before_ir, bad_after_ir, before / "schematic.svg", bad_after / "schematic.svg", self.root / "bad_edit_audit.json")
 
+    def write_complete_result(self, output, name="result.json", status="complete"):
+        result = {
+            "case_id": "synthetic-minimal",
+            "status": status,
+            "editable_source": "schematic.svg",
+            "png_export": "schematic.png",
+            "pdf_export": "schematic.pdf",
+            "source_change_export_records": {"audit_path": "export_audit.json"},
+            "uncertainties": [],
+            "failures": [],
+        }
+        result_path = self.root / name
+        result_path.write_text(json.dumps(result), encoding="utf-8")
+        return result_path
+
+    def test_relative_and_empty_artifact_paths_fail(self):
+        _, output = self.render()
+        result_path = self.write_complete_result(output)
+        result = json.loads(result_path.read_text(encoding="utf-8"))
+        result["editable_source"] = "not-present.svg"
+        result_path.write_text(json.dumps(result), encoding="utf-8")
+        with self.assertRaises(tool.ToolError):
+            tool.audit_result(SKILL_DIR / "examples" / "synthetic" / "case.json", result_path, output)
+        result["editable_source"] = "schematic.svg"
+        result_path.write_text(json.dumps(result), encoding="utf-8")
+        (output / "schematic.png").write_bytes(b"")
+        with self.assertRaises(tool.ToolError):
+            tool.audit_result(SKILL_DIR / "examples" / "synthetic" / "case.json", result_path, output)
+
+    def test_relative_export_audit_paths_resolve_from_artifact_dir(self):
+        _, output = self.render()
+        audit_path = output / "export_audit.json"
+        audit = json.loads(audit_path.read_text(encoding="utf-8"))
+        for record in audit["artifacts"].values():
+            record["path"] = Path(record["path"]).name
+        audit["design_audit"]["path"] = "design_audit.json"
+        audit_path.write_text(json.dumps(audit), encoding="utf-8")
+        result_path = self.write_complete_result(output)
+        tool.audit_result(SKILL_DIR / "examples" / "synthetic" / "case.json", result_path, output)
+
+    def test_fallback_character_replacement_requires_partial(self):
+        changed = copy.deepcopy(self.ir)
+        changed["entities"][0]["label"] = "合成标签"
+        ir_path, output = self.render("unicode", changed)
+        case_path = SKILL_DIR / "examples" / "synthetic" / "case.json"
+        complete = self.write_complete_result(output, "unicode-complete.json")
+        with self.assertRaises(tool.ToolError):
+            tool.audit_result(case_path, complete, output)
+        partial = self.write_complete_result(output, "unicode-partial.json", "partial")
+        tool.audit_result(case_path, partial, output)
+
+    def test_explicit_incomplete_fallback_content_requires_partial(self):
+        _, output = self.render()
+        audit_path = output / "export_audit.json"
+        audit = json.loads(audit_path.read_text(encoding="utf-8"))
+        audit["artifacts"]["png"]["content_complete"] = False
+        audit_path.write_text(json.dumps(audit), encoding="utf-8")
+        result_path = self.write_complete_result(output)
+        with self.assertRaises(tool.ToolError):
+            tool.audit_result(SKILL_DIR / "examples" / "synthetic" / "case.json", result_path, output)
+
     def test_cli_and_unavailable_renderer_are_honest(self):
         ir_path = self.write_ir()
         completed = subprocess.run([sys.executable, str(TOOL_PATH), "validate-ir", "--ir", str(ir_path)], capture_output=True, text=True, check=False)

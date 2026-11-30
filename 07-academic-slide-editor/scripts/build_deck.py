@@ -219,9 +219,14 @@ def validate_plan(plan, verify_sources=True):
         raise BuildError("evidence plan validation failed:\n - " + "\n - ".join(errors))
 
 
+def all_slide_layouts(prs):
+    """Enumerate every master's layouts; Presentation.slide_layouts is master zero only."""
+    return [layout for master in prs.slide_masters for layout in master.slide_layouts]
+
+
 def inventory_template(prs):
     layouts = []
-    for layout in prs.slide_layouts:
+    for layout in all_slide_layouts(prs):
         placeholders = []
         for shape in layout.placeholders:
             placeholders.append(dict(placeholder_record(shape), name=shape.name))
@@ -234,7 +239,7 @@ def inventory_template(prs):
 def choose_layout(prs, slide):
     requested_part = slide.get("layout_part")
     requested_name = slide.get("layout_name")
-    layouts = list(prs.slide_layouts)
+    layouts = all_slide_layouts(prs)
     if requested_part:
         matches = [item for item in layouts if layout_part(item) == requested_part]
         if len(matches) != 1:
@@ -640,7 +645,7 @@ def build_deck(plan_path, template_path, output_path, resolved_plan_path, report
     try:
         prs = pptx.Presentation(str(output))
         inventory = inventory_template(prs)
-        if not prs.slide_layouts:
+        if not all_slide_layouts(prs):
             raise BuildError("template exposes no real slide layouts")
         removed = remove_template_slides(prs)
         resolved = copy.deepcopy(plan)

@@ -363,7 +363,7 @@ def audit_pdf(path, expected_pages, audit):
     if count and count != expected_pages:
         audit.error("PDF page count %d differs from slide count %d" % (count, expected_pages))
     if not count:
-        audit.warn("PDF page count not inferable by mechanical page markers; inspect with a real PDF parser")
+        audit.error("PDF page count not inferable by mechanical page markers; a real PDF parser and honest failed audit are required")
 
 
 def audit_previews(directory, expected, audit):

@@ -67,8 +67,7 @@ def sha256_bytes(data: bytes) -> str:
 def initial_value(spec: Any) -> Any:
     if not isinstance(spec, dict):
         return None
-    if "default" in spec:
-        return spec["default"]
+    # A schema default is not evidence that a result or artifact was observed.
     if isinstance(spec.get("properties"), dict):
         return {key: initial_value(value) for key, value in spec["properties"].items()}
     if isinstance(spec.get("fields"), dict):
@@ -124,7 +123,8 @@ def command_init(args: argparse.Namespace) -> int:
     if "output_contract" not in case:
         raise InputError("case.json lacks output_contract")
     required = contract_skeleton(case["output_contract"])
-    if args.output.exists():
+    is_new = not args.output.exists()
+    if not is_new:
         result = read_json(args.output)
         if not isinstance(result, dict):
             raise InputError("existing result.json must be an object")
@@ -134,7 +134,11 @@ def command_init(args: argparse.Namespace) -> int:
         result = {"case_id": case["case_id"]}
     merge_missing(result, required)
     result["case_id"] = case["case_id"]
-    if "status" in required and not result.get("status"):
+    if is_new:
+        for field in ("status", "state"):
+            if field in required:
+                result[field] = "partial"
+    elif "status" in required and not result.get("status"):
         result["status"] = "partial"
     write_json(args.output, result)
     print(f"wrote {args.output} with {len(required)} contract fields")
@@ -244,6 +248,14 @@ def placeholder_info(shape: ET.Element, kind: str) -> dict[str, Any] | None:
     except ValueError:
         idx = -1
     return {"type": placeholder.get("type", "body"), "idx": idx}
+
+
+def placeholder_types_compatible(slide_type: str, layout_type: str) -> bool:
+    if slide_type == layout_type:
+        return True
+    # ECMA placeholder inheritance permits the two explicit title semantics to
+    # interoperate; equal idx alone never makes body/title/etc. interchangeable.
+    return {slide_type, layout_type} == {"title", "ctrTitle"}
 
 
 def shape_name(shape: ET.Element, kind: str) -> str:
@@ -499,9 +511,10 @@ def inspect_pptx(path: Path) -> dict[str, Any]:
                     matches = [
                         item for item in layout["shapes"] if item["placeholder"]
                         and item["placeholder"]["idx"] == placeholder["idx"]
+                        and placeholder_types_compatible(placeholder["type"], item["placeholder"]["type"])
                     ]
                     if not matches:
-                        errors.append(f"slide {number} placeholder {placeholder} has no layout match")
+                        errors.append(f"slide {number} placeholder {placeholder} has no layout match with compatible idx and semantic type")
                 geometry = shape["geometry_emu"]
                 if geometry:
                     if geometry["cx"] < 0 or geometry["cy"] < 0:

@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import argparse
 import copy
+import os
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -115,10 +117,22 @@ def main(argv=None):
                 root.insert(insert_at, defs)
             for symbol_id in needed:
                 defs.append(copy.deepcopy(symbols[symbol_id]))
-        args.output.write_text(
-            ET.tostring(root, encoding="unicode") + "\n", encoding="utf-8"
+        serialized = ET.tostring(root, encoding="unicode") + "\n"
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        fd, temporary = tempfile.mkstemp(
+            prefix=args.output.name + ".", suffix=".tmp", dir=args.output.parent
         )
-        ET.parse(args.output)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(serialized)
+                handle.flush()
+                os.fsync(handle.fileno())
+            # Validate the complete replacement before touching the destination.
+            ET.parse(temporary)
+            os.replace(temporary, args.output)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
         print(f"inlined {len(needed)} symbol(s) into {args.output}; {len(uses)} use(s) checked")
         return 0
     except (ValueError, OSError) as exc:

@@ -106,6 +106,99 @@ class ResultContractTests(unittest.TestCase):
         self.write_result({"case_id": "SYNTH-LIST-002", "status": "partial", "alpha": "a", "beta": []})
         completed = self.run_checker()
         self.assertEqual(0, completed.returncode, completed.stderr or completed.stdout)
+    def write_schema(self, schema):
+        self.case_path.write_text(
+            json.dumps({"case_id": "SYNTH-CONTRACT-001", "output_contract": schema}),
+            encoding="utf-8",
+        )
+
+    def test_optional_properties_may_be_omitted_at_every_level(self):
+        self.write_schema({
+            "type": "object",
+            "properties": {
+                "needed": {"type": "string"},
+                "optional": {"type": "string", "enum": ["x", "y"]},
+                "nested": {
+                    "type": "object",
+                    "properties": {
+                        "count": {"type": "number", "minimum": 0},
+                        "note": {"type": "string"},
+                    },
+                    "required": ["count"],
+                },
+            },
+            "required": ["needed", "nested"],
+        })
+        self.write_result({
+            "case_id": "SYNTH-CONTRACT-001", "status": "partial",
+            "needed": "yes", "nested": {"count": 1},
+        })
+        completed = self.run_checker()
+        self.assertEqual(0, completed.returncode, completed.stderr or completed.stdout)
+
+    def test_enum_violation_fails(self):
+        self.write_schema({
+            "type": "object", "properties": {"mode": {"enum": ["x", "y"]}},
+            "required": ["mode"],
+        })
+        self.write_result({"case_id": "SYNTH-CONTRACT-001", "status": "partial", "mode": "z"})
+        completed = self.run_checker()
+        self.assertNotEqual(0, completed.returncode)
+        self.assertIn("enum", completed.stderr)
+
+    def test_minimum_violation_fails(self):
+        self.write_schema({
+            "type": "object", "properties": {"score": {"type": "number", "minimum": 2}},
+            "required": ["score"],
+        })
+        self.write_result({"case_id": "SYNTH-CONTRACT-001", "status": "partial", "score": 1})
+        completed = self.run_checker()
+        self.assertNotEqual(0, completed.returncode)
+        self.assertIn("minimum", completed.stderr)
+
+    def test_const_items_bounds_and_additional_properties_pass(self):
+        self.write_schema({
+            "type": "object",
+            "properties": {
+                "fixed": {"const": "v1"},
+                "values": {
+                    "type": "array", "minItems": 1, "maxItems": 2,
+                    "items": {
+                        "type": "object", "properties": {"v": {"type": "number", "maximum": 2}},
+                        "required": ["v"], "additionalProperties": False,
+                    },
+                },
+            },
+            "required": ["fixed", "values"],
+        })
+        self.write_result({
+            "case_id": "SYNTH-CONTRACT-001", "status": "partial",
+            "fixed": "v1", "values": [{"v": 2}],
+        })
+        completed = self.run_checker()
+        self.assertEqual(0, completed.returncode, completed.stderr or completed.stdout)
+        self.write_result({
+            "case_id": "SYNTH-CONTRACT-001", "status": "partial",
+            "fixed": "v1", "values": [{"v": 2, "extra": True}],
+        })
+        self.assertNotEqual(0, self.run_checker().returncode)
+
+    def test_unknown_type_and_unsupported_keyword_are_input_errors(self):
+        for descriptor, phrase in (({"type": "mystery"}, "unknown schema type"),
+                                   ({"type": "string", "oneOf": []}, "unsupported schema")):
+            self.write_schema({
+                "type": "object", "properties": {"optional": descriptor}, "required": [],
+            })
+            self.write_result({"case_id": "SYNTH-CONTRACT-001", "status": "partial"})
+            completed = self.run_checker()
+            self.assertEqual(2, completed.returncode, completed.stderr)
+            self.assertIn(phrase, completed.stderr)
+
+    def test_absolute_and_parent_artifact_paths_fail(self):
+        for requested in (str(self.root / "figure.svg"), "../figure.svg", "sub/../figure.svg"):
+            completed = self.run_checker("--require", requested)
+            self.assertNotEqual(0, completed.returncode)
+            self.assertIn("invalid required artifact path", completed.stderr)
 
 
 if __name__ == "__main__":

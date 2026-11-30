@@ -156,16 +156,106 @@ def shape_points(element):
     return []
 
 
-def path_endpoints(element):
+PATH_TOKEN_RE = re.compile(r"[A-Za-z]|" + NUMBER_RE.pattern)
+
+
+def path_endpoints(element, warnings=None):
+    """Read only simple move/line paths; never infer endpoints for curves/arcs."""
     data = element.get("d", "")
-    values = numbers(data)
-    if len(values) < 4:
+
+    def warn(message):
+        if warnings is not None and message not in warnings:
+            warnings.append(message)
+
+    tokens = list(PATH_TOKEN_RE.finditer(data))
+    if not tokens:
+        warn(f"path on {element.get('id')!r} has no supported endpoint syntax; endpoint assertions skipped")
         return None
-    start = (values[0], values[1])
-    last = (values[-2], values[-1])
-    if data.strip().upper().endswith("Z"):
-        last = start
-    return start, last
+    end = 0
+    for token in tokens:
+        if data[end:token.start()].strip(" \t\r\n,"):
+            warn(f"path on {element.get('id')!r} has malformed syntax; endpoint assertions skipped")
+            return None
+        end = token.end()
+    if data[end:].strip(" \t\r\n,"):
+        warn(f"path on {element.get('id')!r} has malformed syntax; endpoint assertions skipped")
+        return None
+    unsupported = sorted({token.group(0) for token in tokens
+                          if token.group(0).isalpha() and token.group(0) not in "MmLlHhVvZz"})
+    if unsupported:
+        warn(f"unsupported path command(s) {', '.join(unsupported)} on {element.get('id')!r}; endpoint assertions skipped")
+        return None
+
+    index = 0
+    command = None
+    start = None
+    current = None
+
+    def take(count):
+        nonlocal index
+        if index + count > len(tokens):
+            return None
+        raw = tokens[index:index + count]
+        if any(item.group(0).isalpha() for item in raw):
+            return None
+        index += count
+        return [float(item.group(0)) for item in raw]
+
+    while index < len(tokens):
+        token = tokens[index].group(0)
+        if token.isalpha():
+            command = token
+            index += 1
+        elif command is None:
+            warn(f"path on {element.get('id')!r} lacks an initial command; endpoint assertions skipped")
+            return None
+        if command in "Zz":
+            if current is None:
+                warn(f"path on {element.get('id')!r} closes before moveto; endpoint assertions skipped")
+                return None
+            current = start
+            command = None
+            continue
+        if command in "Mm":
+            values = take(2)
+            if values is None:
+                warn(f"path on {element.get('id')!r} has an incomplete moveto; endpoint assertions skipped")
+                return None
+            if start is not None:
+                warn(f"multiple path subpaths on {element.get('id')!r} are unsupported; endpoint assertions skipped")
+                return None
+            x, y = values
+            if command == "m" and current is not None:
+                x, y = current[0] + x, current[1] + y
+            current = (x, y)
+            start = current
+            command = "L" if command == "M" else "l"
+            continue
+        if command in "Ll":
+            values = take(2)
+            if values is None or current is None:
+                warn(f"path on {element.get('id')!r} has an incomplete lineto; endpoint assertions skipped")
+                return None
+            x, y = values
+            current = (current[0] + x, current[1] + y) if command == "l" else (x, y)
+            continue
+        if command in "HhVv":
+            values = take(1)
+            if values is None or current is None:
+                warn(f"path on {element.get('id')!r} has an incomplete horizontal/vertical lineto; endpoint assertions skipped")
+                return None
+            value = values[0]
+            if command in "Hh":
+                current = (current[0] + value if command == "h" else value, current[1])
+            else:
+                current = (current[0], current[1] + value if command == "v" else value)
+            continue
+        warn(f"path on {element.get('id')!r} has unsupported endpoint syntax; endpoint assertions skipped")
+        return None
+    if start is None or current is None:
+        warn(f"path on {element.get('id')!r} has no endpoints; endpoint assertions skipped")
+        return None
+    return start, current
 
 
 class SvgGeometry:
@@ -186,12 +276,14 @@ class SvgGeometry:
             self._walk(child, matrix)
 
     def bbox(self, element):
+        declared_box = None
         declared = element.get("data-bbox")
         if declared:
             values = numbers(declared)
             if len(values) == 4:
-                return (values[0], values[1], values[0] + values[2], values[1] + values[3])
-            self.warnings.append(f"invalid data-bbox on {element.get('id')!r}")
+                declared_box = (values[0], values[1], values[0] + values[2], values[1] + values[3])
+            else:
+                self.warnings.append(f"invalid data-bbox on {element.get('id')!r}")
         box = None
         for child in element.iter():
             tag = local(child.tag)
@@ -200,19 +292,26 @@ class SvgGeometry:
             points = [apply(self.matrices[child], x, y) for x, y in shape_points(child)]
             if points:
                 box = union(box, bbox_of(points))
-        return box
+        # Metadata cannot mask a bad visible shape: conservatively include both.
+        # A declared box uses the group's local coordinates, so transform it too.
+        if declared_box is not None:
+            x0, y0, x1, y1 = declared_box
+            declared_box = bbox_of([
+                apply(self.matrices[element], x, y)
+                for x, y in ((x0, y0), (x1, y0), (x0, y1), (x1, y1))
+            ])
+        return union(declared_box, box)
 
     def connector(self, group):
         for child in group.iter():
             tag = local(child.tag)
             if tag == "line":
-                values = numbers(child.get("points", "")) if child.get("points") else None
                 start = (float(child.get("x1", 0) or 0), float(child.get("y1", 0) or 0))
                 end = (float(child.get("x2", 0) or 0), float(child.get("y2", 0) or 0))
                 matrix = self.matrices[child]
                 return apply(matrix, *start), apply(matrix, *end)
             if tag == "path":
-                ends = path_endpoints(child)
+                ends = path_endpoints(child, self.warnings)
                 if ends:
                     matrix = self.matrices[child]
                     return apply(matrix, *ends[0]), apply(matrix, *ends[1])
@@ -334,6 +433,8 @@ def check_pathway(audit, geometry, ir, tol):
         directed = edge.get("directed", True)
         if near_source and near_target:
             continue
+        if not directed and reverse:
+            continue
         if directed and reverse:
             audit.error("edge_direction_reversed", edge_id, "edge runs from the target to the source")
         else:
@@ -422,7 +523,11 @@ def check_apparatus(audit, geometry, ir, tol):
             audit.warning("entity_outside_canvas", entity_id, "entity geometry extends outside the canvas")
 
 
-def check_abstract(audit, geometry, ir, tol, svg_text):
+def check_abstract(audit, geometry, ir, tol, root):
+    visible_text = "\n".join(
+        "".join(element.itertext()) for element in root.iter()
+        if local(element.tag) in {"text", "tspan"}
+    )
     panels = {item.get("id"): item for item in ir.get("panels", []) if isinstance(item, dict)}
     boxes = {}
     for panel_id, panel in panels.items():
@@ -465,7 +570,7 @@ def check_abstract(audit, geometry, ir, tol, svg_text):
             continue
         unit = mapping.get("unit")
         if isinstance(unit, str) and unit.strip().lower() not in ("", "unitless", "not_applicable", "n/a", "none"):
-            if unit not in svg_text:
+            if unit not in visible_text:
                 audit.warning("unit_not_visible", str(mapping.get("element_id")),
                               f"declared unit {unit!r} is not visible in the SVG text")
 
@@ -488,14 +593,14 @@ def main(argv=None):
         tol = max(4.0, 0.02 * math.hypot(canvas[2] - canvas[0], canvas[3] - canvas[1]))
         geometry = SvgGeometry(root)
         audit = Audit(kind, canvas)
-        for warning in dict.fromkeys(geometry.warnings):
-            audit.warning("geometry_unverifiable", "svg", warning)
         if kind == "pathway":
             check_pathway(audit, geometry, ir, tol)
         elif kind == "apparatus":
             check_apparatus(audit, geometry, ir, tol)
         else:
-            check_abstract(audit, geometry, ir, tol, svg_text)
+            check_abstract(audit, geometry, ir, tol, root)
+        for warning in dict.fromkeys(geometry.warnings):
+            audit.warning("geometry_unverifiable", "svg", warning)
         errors, warnings, status = audit.summary()
         report = {
             "schema_version": "1.0",

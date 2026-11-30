@@ -92,6 +92,39 @@ def check_source_ids(
         errors.append(f"{path} data-source-ids must be nonempty")
 
 
+def href_value(element: ET.Element) -> Optional[str]:
+    for name, value in element.attrib.items():
+        if local_name(name) == "href":
+            return value.strip()
+    return None
+
+
+def check_entity_primitives(
+    group: ET.Element,
+    entity_id: str,
+    by_id: Dict[str, ET.Element],
+    errors: List[str],
+) -> None:
+    """Accept direct shapes or local <use> references to vector-containing symbols."""
+    path = f"entity {entity_id!r}"
+    has_vector = bool(descendants(group, GRAPHICAL_PRIMITIVES))
+    for use in descendants(group, {"use"}):
+        reference = href_value(use)
+        if reference is None or not reference.startswith("#") or len(reference) == 1:
+            errors.append(f"{path} <use> must reference a local symbol by #id")
+            continue
+        symbol_id = reference[1:]
+        symbol = by_id.get(symbol_id)
+        if symbol is None or local_name(symbol.tag) != "symbol":
+            errors.append(f"{path} <use> references missing/non-symbol {symbol_id!r}")
+            continue
+        if not descendants(symbol, GRAPHICAL_PRIMITIVES):
+            errors.append(f"{path} symbol {symbol_id!r} contains no vector graphical primitive")
+            continue
+        has_vector = True
+    if not has_vector:
+        errors.append(f"{path} requires a vector graphical primitive or a local vector symbol, not text/image alone")
+
 def check_marker_reference(
     edge_group: ET.Element,
     attribute: str,
@@ -187,8 +220,7 @@ def validate_svg_document(
         labels = [text_content(text) for text in descendants(group, {"text"}) if text_content(text)]
         if not any(entity.get("label") in label for label in labels):
             errors.append(f"{path} requires an editable text label matching the IR")
-        if not descendants(group, GRAPHICAL_PRIMITIVES):
-            errors.append(f"{path} requires a vector graphical primitive, not text/image alone")
+        check_entity_primitives(group, entity_id, by_id, errors)
 
     edges = ir.get("edges", [])
     for edge in edges:

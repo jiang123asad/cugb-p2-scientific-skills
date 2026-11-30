@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
+from types import SimpleNamespace
+from xml.etree import ElementTree as ET
 
 from PIL import Image
 from pptx import Presentation
@@ -20,6 +24,10 @@ ADAPT = ROOT / "scripts" / "apply_template.py"
 RENDER = ROOT / "scripts" / "render_deck.py"
 INSPECT = ROOT / "scripts" / "audit_deck.py"
 AUDIT = INSPECT
+_adapt_spec = importlib.util.spec_from_file_location("template_adapter_for_production_tests", ADAPT)
+assert _adapt_spec is not None and _adapt_spec.loader is not None
+apply_template = importlib.util.module_from_spec(_adapt_spec)
+_adapt_spec.loader.exec_module(apply_template)
 
 
 def write_json(path: Path, value: object) -> None:
@@ -52,9 +60,15 @@ def fixture(root: Path) -> tuple[Path, Path, Path, Path]:
     run_object = paragraph.add_run()
     run_object.text = "Retain this editable annotation."
     run_object.hyperlink.address = "https://example.invalid/synthetic"
+    # Keep the source itself unique while forcing copied IDs 2/3 to collide with
+    # the destination title/body placeholders created from the template.
+    second.shapes.title._element.nvSpPr.cNvPr.set("id", "10")
+    second.placeholders[1]._element.nvSpPr.cNvPr.set("id", "11")
+    annotation._element.nvSpPr.cNvPr.set("id", "2")
     image_path = root / "synthetic_figure.png"
     Image.new("RGB", (1600, 900), (35, 100, 150)).save(image_path)
-    second.shapes.add_picture(str(image_path), Inches(6.5), Inches(2), Inches(4), Inches(3))
+    picture = second.shapes.add_picture(str(image_path), Inches(6.5), Inches(2), Inches(4), Inches(3))
+    picture._element.nvPicPr.cNvPr.set("id", "3")
     source.save(starting)
     plan = root / "deck_plan.json"
     write_json(plan, {
@@ -69,6 +83,90 @@ def fixture(root: Path) -> tuple[Path, Path, Path, Path]:
 
 
 class AdapterProductionTests(unittest.TestCase):
+    def test_init_result_ignores_completion_and_nonexistent_artifact_defaults(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            case = root / "case.json"
+            write_json(case, {"case_id": "init-defaults", "output_contract": {"type": "object", "properties": {
+                "status": {"type": "string", "default": "complete"},
+                "state": {"type": "string", "default": "complete"},
+                "presentation": {"type": "string", "default": "not-created.pptx"},
+                "artifacts": {"type": "object", "properties": {"pdf": {"type": "string", "default": "not-created.pdf"}}},
+            }}})
+            result_path = root / "result.json"
+            initialized = run([sys.executable, AUDIT, "init-result", "--case", case, "--output", result_path])
+            self.assertEqual(initialized.returncode, 0, initialized.stderr)
+            result = json.loads(result_path.read_text(encoding="utf-8"))
+            self.assertEqual(result["status"], "partial")
+            self.assertEqual(result["state"], "partial")
+            self.assertEqual(result["presentation"], "")
+            self.assertEqual(result["artifacts"]["pdf"], "")
+            self.assertFalse((root / "not-created.pptx").exists())
+            self.assertFalse((root / "not-created.pdf").exists())
+
+    def test_layout_selection_covers_all_masters_and_disambiguates_names(self) -> None:
+        def layout(name: str, part: str) -> SimpleNamespace:
+            return SimpleNamespace(name=name, part=SimpleNamespace(partname=part))
+        first = layout("Shared", "/ppt/slideLayouts/slideLayout1.xml")
+        second = layout("Second master", "/ppt/slideLayouts/slideLayout20.xml")
+        duplicate = layout("Shared", "/ppt/slideLayouts/slideLayout21.xml")
+        prs = SimpleNamespace(slide_masters=[SimpleNamespace(slide_layouts=[first]),
+                                             SimpleNamespace(slide_layouts=[second, duplicate])],
+                              slide_layouts=[first])
+        self.assertIs(apply_template.select_layout(prs, "ppt/slideLayouts/slideLayout20.xml"), second)
+        with self.assertRaises(apply_template.AdaptError) as caught:
+            apply_template.select_layout(prs, "Shared")
+        self.assertIn("ambiguous across slide masters", str(caught.exception))
+
+    def test_end_to_end_copied_shape_ids_are_unique_and_content_survives(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            template, starting, plan, _ = fixture(root)
+            output = root / "unique-ids"
+            adapted = run([sys.executable, ADAPT, "--plan", plan, "--template", template,
+                           "--starting-deck", starting, "--output-dir", output])
+            self.assertEqual(adapted.returncode, 0, adapted.stderr)
+            p_ns = "http://schemas.openxmlformats.org/presentationml/2006/main"
+            with zipfile.ZipFile(output / "presentation.pptx") as package:
+                slide_parts = sorted(name for name in package.namelist()
+                                     if name.startswith("ppt/slides/slide") and name.endswith(".xml"))
+                self.assertEqual(len(slide_parts), 2)
+                for part in slide_parts:
+                    root_xml = ET.fromstring(package.read(part))
+                    ids = [int(node.get("id", "0")) for node in root_xml.iter(f"{{{p_ns}}}cNvPr")]
+                    self.assertEqual(len(ids), len(set(ids)), part)
+                    self.assertTrue(all(value > 0 for value in ids), part)
+            report = json.loads((output / "build_report.json").read_text(encoding="utf-8"))
+            self.assertTrue(any(slide["shape_id_reassignments"] for slide in report["slides"]))
+            self.assertTrue(any("animation/timing" in warning for warning in report["warnings"]))
+            final = Presentation(str(output / "presentation.pptx"))
+            text = "\n".join(shape.text for shape in final.slides[1].shapes if shape.has_text_frame)
+            self.assertIn("Retain this editable annotation", text)
+            self.assertEqual(sum(shape.shape_type == 13 for shape in final.slides[1].shapes), 1)
+
+    def test_placeholder_inheritance_requires_idx_and_semantic_type(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            incompatible = root / "wrong-type.pptx"
+            prs = Presentation()
+            slide = prs.slides.add_slide(prs.slide_layouts[1])
+            slide.placeholders[1]._element.nvSpPr.nvPr.ph.set("type", "title")
+            prs.save(incompatible)
+            report_path = root / "wrong-type.json"
+            inspected = run([sys.executable, INSPECT, "inspect-pptx", "--pptx", incompatible, "--report", report_path])
+            self.assertEqual(inspected.returncode, 1)
+            errors = json.loads(report_path.read_text(encoding="utf-8"))["errors"]
+            self.assertTrue(any("compatible idx and semantic type" in error for error in errors))
+
+            compatible = root / "title-compatible.pptx"
+            prs = Presentation()
+            slide = prs.slides.add_slide(prs.slide_layouts[1])
+            slide.placeholders[0]._element.nvSpPr.nvPr.ph.set("type", "ctrTitle")
+            prs.save(compatible)
+            compatible_report = root / "title-compatible.json"
+            inspected = run([sys.executable, INSPECT, "inspect-pptx", "--pptx", compatible, "--report", compatible_report])
+            self.assertEqual(inspected.returncode, 0, inspected.stderr)
+
     def test_real_inheritance_preservation_contain_fit_and_determinism(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

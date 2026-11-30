@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Synthetic-only tests for the symbol inliner and layout audit (pathway)."""
 
+import importlib.util
 import json
 import subprocess
 import sys
@@ -48,6 +49,7 @@ class SymbolInlinerTests(unittest.TestCase):
         again = run([INLINER, "--svg", self.output, "--library", LIBRARY, "--output", self.output])
         self.assertEqual(0, again.returncode, again.stderr)
         self.assertEqual(["sym-protein"], symbol_ids(self.output))
+        self.assertEqual([], list(self.root.glob("out.svg.*.tmp")))
 
     def test_missing_symbol_fails(self):
         self.target.write_text(
@@ -97,6 +99,56 @@ class LayoutAuditTests(unittest.TestCase):
             path.write_text(svg, encoding="utf-8")
             completed = self.run_audit(path, EXAMPLE_IR)
         self.assertNotEqual(0, completed.returncode)
+    def test_reversed_undirected_edge_passes(self):
+        svg = EXAMPLE_SVG.read_text(encoding="utf-8").replace(
+            "M 215 185 L 545 285", "M 545 285 L 215 185"
+        )
+        data = json.loads(EXAMPLE_IR.read_text(encoding="utf-8"))
+        data["edges"][0].update({"kind": "binding", "directed": False, "direction": "undirected"})
+        with tempfile.TemporaryDirectory() as td:
+            svg_path = Path(td) / "undirected.svg"
+            ir_path = Path(td) / "undirected.json"
+            svg_path.write_text(svg, encoding="utf-8")
+            ir_path.write_text(json.dumps(data), encoding="utf-8")
+            completed = self.run_audit(svg_path, ir_path)
+        self.assertEqual(0, completed.returncode, completed.stderr)
+
+    def test_fake_data_bbox_does_not_hide_visible_geometry_error(self):
+        svg = EXAMPLE_SVG.read_text(encoding="utf-8")
+        svg = svg.replace(
+            '<g id="entity-protein-b" data-kind="protein"',
+            '<g id="entity-protein-b" data-bbox="545 240 90 90" data-kind="protein"',
+        ).replace('cx="590" cy="285" r="45"', 'cx="590" cy="500" r="45"')
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "fake-bbox.svg"
+            path.write_text(svg, encoding="utf-8")
+            completed = self.run_audit(path, EXAMPLE_IR)
+        self.assertNotEqual(0, completed.returncode)
+        self.assertIn("entity_outside_location", completed.stderr)
+
+    def test_declared_bbox_uses_group_transform(self):
+        spec = importlib.util.spec_from_file_location("synthetic_layout_audit", AUDIT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        root = ET.fromstring(
+            '<svg xmlns="http://www.w3.org/2000/svg">'
+            '<g id="entity-transformed" transform="translate(100 50)" data-bbox="0 0 10 10">'
+            '<rect x="0" y="0" width="10" height="10"/></g></svg>'
+        )
+        geometry = module.SvgGeometry(root)
+        self.assertEqual((100.0, 50.0, 110.0, 60.0), geometry.bbox(geometry.groups["entity-transformed"]))
+
+    def test_unsupported_curve_warns_and_skips_endpoint_assertion(self):
+        svg = EXAMPLE_SVG.read_text(encoding="utf-8").replace(
+            "M 215 185 L 545 285", "M 215 185 C 300 200 450 250 545 285"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "curve.svg"
+            path.write_text(svg, encoding="utf-8")
+            completed = self.run_audit(path, EXAMPLE_IR)
+        self.assertEqual(0, completed.returncode, completed.stderr)
+        self.assertIn("unsupported path command", completed.stderr)
+        self.assertNotIn("ERROR: edge_", completed.stderr)
 
 
 if __name__ == "__main__":

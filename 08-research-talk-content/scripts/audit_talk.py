@@ -58,8 +58,8 @@ def write_json(path: Path, value: Any) -> None:
 def initial_value(spec: Any) -> Any:
     if not isinstance(spec, dict):
         return None
-    if "default" in spec:
-        return spec["default"]
+    # Schema defaults describe a valid value, not an observed delivery.  Build
+    # neutral placeholders instead of importing claims or nonexistent artifacts.
     if isinstance(spec.get("properties"), dict):
         return {key: initial_value(value) for key, value in spec["properties"].items()}
     if isinstance(spec.get("fields"), dict):
@@ -116,7 +116,8 @@ def command_init(args: argparse.Namespace) -> int:
     if "output_contract" not in case:
         raise InputError("case.json lacks output_contract")
     required = contract_skeleton(case["output_contract"])
-    if args.output.exists():
+    is_new = not args.output.exists()
+    if not is_new:
         result = read_json(args.output)
         if not isinstance(result, dict):
             raise InputError("existing result.json must be an object")
@@ -126,7 +127,11 @@ def command_init(args: argparse.Namespace) -> int:
         result = {"case_id": case["case_id"]}
     merge_missing(result, required)
     result["case_id"] = case["case_id"]
-    if "status" in required and not result.get("status"):
+    if is_new:
+        for field in ("status", "state"):
+            if field in required:
+                result[field] = "partial"
+    elif "status" in required and not result.get("status"):
         result["status"] = "partial"
     write_json(args.output, result)
     print(f"wrote {args.output} with {len(required)} contract fields")
