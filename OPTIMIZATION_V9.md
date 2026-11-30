@@ -2,7 +2,7 @@
 
 ## 状态与边界
 
-本候选从每题最新历史最高分版本出发，仅用于本地审查和合成验证；尚未上传 GitHub 或评分网站。公开固定案例与人工评审不可预知，因此不保证正式提分。开源项目功能与采用依据见 `OPENSOURCE_RESEARCH.md`。
+本版本从每题最新历史最高分版本出发，已完成本地审查、合成验证、GitHub 发布与评分网站提交。公开固定案例与人工评审不可预知，因此不保证正式提分。开源项目功能与采用依据见 `OPENSOURCE_RESEARCH.md`。
 
 ## 防退化取舍
 
@@ -34,6 +34,20 @@
 - 其中 108 项通过、2 项跳过；跳过项为 06/07 的真实 Office/LibreOffice 与 PDF renderer 联合导出，未声称通过。
 - 所有新增测试均为合成 fixtures；未运行官方固定案例，未生成正式成绩。
 
-## 后续提交前必须完成
+## 发布与评分网站提交
 
-若用户确认提交，需要先创建并推送对应公开 GitHub 版本，再为 03/05 等缺少链接的目录写入指向该版本的 `GITHUB_URL.txt`，匿名验证所有链接，最后重新构建提交包。不能将当前其他版本的 GitHub 链接冒充本候选版本。
+GitHub 公开仓库为 <https://github.com/jiang123asad/cugb-p2-scientific-skills>，Skill 内容提交为 `2ece004ae5734a66ecee4d21543e0d5fa9ff519b`。九个目录均包含 `GITHUB_URL.txt`，无认证访问目录页面和 raw `SKILL.md` 均返回 HTTP 200。
+
+| 题目 | v9 Attempt ID | 提交后状态 |
+|---|---:|---|
+| 科研示意图生成与编辑 | 129978 | evaluating |
+| 科研数据图表生成与编辑 | 129979 | evaluating |
+| 生物机制图与通路图 | 129980 | queued |
+| 实验装置与技术路线图 | 129981 | queued |
+| Graphical Abstract | 129982 | queued |
+| 论文转学术 PPT | 129983 | queued |
+| 学术 PPT 生成与编辑 | 129984 | queued |
+| 学术汇报内容组织 | 129985 | queued |
+| 学术 PPT 模板与格式适配 | 129986 | queued |
+
+全部 attempt 均可在线读取，Worker 已接收提交包。当前尚无 v9 最终分数，排队阶段的零值不是成绩。
