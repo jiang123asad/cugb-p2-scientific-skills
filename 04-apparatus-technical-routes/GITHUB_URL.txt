@@ -1,2 +1,2 @@
-https://github.com/jiang123asad/cugb-p2-scientific-skills/tree/main/04-apparatus-technical-routes
+https://github.com/jiang123asad/cugb-p2-scientific-skills/tree/f93115126c0b1a65789e42e68c1d3e0f3dd9a507/04-apparatus-technical-routes
 SKILL.md
