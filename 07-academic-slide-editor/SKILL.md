@@ -28,13 +28,13 @@ Support two modes without confusing them: **generate** a fixed-length deck from 
 Inventory inputs and SHA-256 hashes in `/app/work/source_registry.json`; inventory actual tools/versions from `environment/resources.yaml`. Create `/app/work/constraints.json` with source locators for every fixed constraint. Initialize result and pending records:
 
 ```bash
-: "${ACADEMIC_EDITOR_SKILL_DIR:?Set this to the actual installed directory containing this SKILL.md}"
-test -f "$ACADEMIC_EDITOR_SKILL_DIR/scripts/result_bootstrap.py"
-python "$ACADEMIC_EDITOR_SKILL_DIR/scripts/result_bootstrap.py" \
+: "${SKILL_DIR:?Set this to the actual installed directory containing this SKILL.md}"
+test -f "$SKILL_DIR/scripts/result_bootstrap.py"
+python "$SKILL_DIR/scripts/result_bootstrap.py" \
   --case /input/case.json --output /app/output/result.json
 ```
 
-Resolve `ACADEMIC_EDITOR_SKILL_DIR` from the runtime's installed-Skill manifest/location, never a guessed global path. The standard-library helper refuses accidental overwrite; `--merge` is only for a deliberate resume. Inspect ambiguous contracts manually and retain every field. Initialize `/app/output/change_record.json`, `/app/output/font_record.json`, `/app/output/export_record.json`, and `/app/output/versions/index.json` with pending/empty states, not successes. Details: [references/runtime-and-result.md](references/runtime-and-result.md).
+Resolve `SKILL_DIR` from the runtime's installed-Skill manifest/location, never a guessed global path. The standard-library helper refuses accidental overwrite; `--merge` is only for a deliberate resume. Inspect ambiguous contracts manually and retain every field. Initialize `/app/output/change_record.json`, `/app/output/font_record.json`, `/app/output/export_record.json`, and `/app/output/versions/index.json` with pending/empty states, not successes. Details: [references/runtime-and-result.md](references/runtime-and-result.md).
 
 ## Mode A — generate an evidence-bound academic deck
 
@@ -46,7 +46,7 @@ Resolve `ACADEMIC_EDITOR_SKILL_DIR` from the runtime's installed-Skill manifest/
 Use the executable generation chain after drafting the plan in `/app/work/evidence_map.draft.json`. `build_deck.py` requires actually importable `python-pptx`/Pillow, selects real layouts/placeholders semantically, adds native text/tables/callouts and undistorted sourced images, writes notes, verifies sources/count/time, and records actual bindings:
 
 ```bash
-python "$ACADEMIC_EDITOR_SKILL_DIR/scripts/build_deck.py" \
+python "$SKILL_DIR/scripts/build_deck.py" \
   --plan /app/work/evidence_map.draft.json --template /actual/path/template.pptx \
   --output /app/work/versions/v001/build.pptx \
   --resolved-plan /app/output/evidence_map.json \
@@ -66,10 +66,10 @@ Follow [references/local-editing-and-versions.md](references/local-editing-and-v
 5. **Create a version and diff.** Save each candidate under `/app/work/editor/versions/vNNN/`, then produce `/app/output/versions/vNNN/diff.json` using `pptx_diff.py`. Record intended targets, actual changed parts/text/notes, reasons, source references, author/tool, timestamps, parent hash, candidate hash, and verification. Changed masters/layouts/themes or out-of-scope slides fail a local edit unless the task expressly authorizes structural editing.
 6. **Render and review each candidate.** Export the candidate or final candidate with a real renderer; inspect targeted and unaffected slides for collateral layout/font changes. Rerender the full final deck even after a local edit. Reject or roll back a candidate with out-of-scope or scientific drift; retain its failure record rather than rewriting history.
 
-Use the package-scoped editor for supported local operations (`replace_text`, `edit_notes`, `move_shape`, and `replace_sourced_image`). It freezes the baseline, requires stable multi-component targets/fingerprints, protects scientific tokens, copies the parent package, preserves unknown parts, and writes candidate, operations, scope diff, version record, index, and change record. It leaves status `candidate`, not accepted/final, pending scientific/render review:
+Use the package-scoped editor for supported local operations (`replace_text`, `edit_notes`, `move_shape`, and `replace_sourced_image`). It freezes the baseline, requires stable multi-component targets/fingerprints, protects scientific tokens, copies the parent package, preserves unknown parts, and writes candidate, operations, scope diff, version record, index, and change record. Image replacement never inherits the old asset's crop: omit `crop` for the full new image or declare integer source-pixel `[left, top, right, bottom]`; collision-safe media naming prevents relationship retargeting to different bytes. The diff reports internal relationship, connector endpoint, and chart workbook integrity and rejects newly introduced damage. It leaves status `candidate`, not accepted/final, pending scientific/render review:
 
 ```bash
-python "$ACADEMIC_EDITOR_SKILL_DIR/scripts/scoped_edit.py" \
+python "$SKILL_DIR/scripts/scoped_edit.py" \
   --baseline /input/actual_start.pptx --parent /app/work/editor/versions/v002/candidate.pptx \
   --operations /app/work/editor/v003.operations.json \
   --work-root /app/work/editor --output-root /app/output
@@ -77,10 +77,10 @@ python "$ACADEMIC_EDITOR_SKILL_DIR/scripts/scoped_edit.py" \
 
 For the first version, omit `--parent`. A target/protected-token/scope error returns `1`, retains an unchanged candidate and rejected version record, and never overwrites the baseline. Missing existing notes parts are an honest unsupported case rather than permission for a destructive library round-trip. Operation schemas are in [references/local-editing-and-versions.md](references/local-editing-and-versions.md).
 
-Explicit independent diff CLI for a slide-3-only text/notes edit (the scoped editor invokes the same unchanged helper automatically):
+Explicit independent diff CLI for a slide-3-only text/notes edit (the scoped editor invokes the same sibling helper automatically):
 
 ```bash
-python "$ACADEMIC_EDITOR_SKILL_DIR/scripts/pptx_diff.py" \
+python "$SKILL_DIR/scripts/pptx_diff.py" \
   --before /app/work/editor/versions/v002/candidate.pptx \
   --after /app/work/editor/versions/v003/candidate.pptx \
   --output /app/work/editor/versions/v003/recheck-diff.json \
@@ -94,22 +94,22 @@ The command returns `0` for an in-scope diff, `1` for scope/package violations, 
 Use only available tools. Record actual commands/versions, attempts, failures, hashes, page/PNG counts, font requests/availability/substitution observations, and renderer limits. Export PPTX → PDF → per-page PNG where supported; name previews `slide-001.png` etc. Inspect clipping, overflow, tiny autofit text, missing glyphs, image crops/aspect, figure labels, notes, and template fidelity. Technical checks do not certify science.
 
 ```bash
-python "$ACADEMIC_EDITOR_SKILL_DIR/scripts/render_deck.py" \
+python "$SKILL_DIR/scripts/render_deck.py" \
   --pptx /app/output/academic_talk.pptx --resources environment/resources.yaml \
   --pdf /app/output/academic_talk.pdf --preview-dir /app/output/previews \
   --record /app/output/export_record.json --dpi 150
-python "$ACADEMIC_EDITOR_SKILL_DIR/scripts/quality_gate.py" \
+python "$SKILL_DIR/scripts/quality_gate.py" \
   --plan /app/output/evidence_map.json --pptx /app/output/academic_talk.pptx \
   --preview-dir /app/output/previews --review /app/work/page_review.json \
   --report /app/output/quality_report.json
 ```
 
-The renderer discovers actual resources/PATH tools and verifies versions/counts/hashes. The quality gate checks each action title/primary claim, evidence fit, audience relevance, readable exhibit, additive notes, and limitations, and emits a per-page visual checklist. It returns `review_required` without an explicit complete review and never assigns a quality score.
+The renderer discovers actual resources/PATH tools and verifies versions/counts/hashes. It stages the full PDF/PNG pipeline before publication and preserves pre-existing outputs for rollback on pre-publication failure; a failed record explicitly marks preserved files unverified for the new input. The audit binds the export record and every PDF/PNG hash to the exact final PPTX. The quality gate checks each action title/primary claim, evidence fit, audience relevance, readable exhibit, additive notes, and limitations, and emits a per-page visual checklist. It returns `review_required` without an explicit complete review and never assigns a quality score.
 
 Final audit example (edit mode):
 
 ```bash
-python "$ACADEMIC_EDITOR_SKILL_DIR/scripts/audit_presentation.py" \
+python "$SKILL_DIR/scripts/audit_presentation.py" \
   --mode edit --case /input/case.json --result /app/output/result.json \
   --pptx /app/output/academic_talk.pptx --template /actual/path/template.pptx \
   --baseline /app/work/editor/baseline/starting_deck.pptx \
@@ -129,11 +129,11 @@ Deliver `/app/output/academic_talk.pptx`, `academic_talk.pdf`, `previews/slide-*
 ## Synthetic production and editor self-test
 
 ```bash
-python "$ACADEMIC_EDITOR_SKILL_DIR/scripts/test_synthetic.py" \
+python "$SKILL_DIR/scripts/test_synthetic.py" \
   --work-dir /app/work/synthetic-test --report /app/work/synthetic-test-report.json
 ```
 
-Use a new empty test work directory for each independent run. The synthetic suite exercises real template generation, deterministic rebuilds, notes/native exhibits, renderer failure/rasterization, scoped text/notes/move/image edits, unknown-part preservation, immutable baselines, scientific-token and ambiguity rejection, out-of-scope diffs, and the unchanged `pptx_diff.py` CLI. Missing `python-pptx` skips dependency fixtures; missing Office/LibreOffice skips full export while still testing the honest failure record. Skips are not passes and no score is produced.
+Use a new empty test work directory for each independent run. The synthetic suite exercises real template generation, placeholder font-size inheritance, deterministic rebuilds, notes/native exhibits, renderer failure/staging/rollback and rasterization, scoped text/notes/move/image edits, explicit crop conversion, media-name collisions, chart workbook and connector-reference preservation, new package-integrity regressions, export-record hash binding, unknown-part preservation, immutable baselines, scientific-token and ambiguity rejection, out-of-scope diffs, and the unchanged `pptx_diff.py` CLI. Missing `python-pptx` skips dependency fixtures; missing Office/LibreOffice skips full export while still testing the honest failure record. Skips are not passes and no score is produced.
 
 ## Rubric gate and case router
 

@@ -10,23 +10,27 @@ from __future__ import annotations
 import argparse
 import binascii
 import copy
+import csv
+from decimal import Decimal, InvalidOperation
 import hashlib
 import importlib
 import io
 import json
 import math
 from pathlib import Path
+import posixpath
 import re
 import shutil
 import struct
 import subprocess
 import sys
 import tempfile
+import zipfile
 from xml.etree import ElementTree as ET
 from xml.sax.saxutils import escape, quoteattr
 import zlib
 
-TOOL_VERSION = "1.0.0"
+TOOL_VERSION = "1.2.0"
 ID_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]*$")
 COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 HEX_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -54,10 +58,24 @@ def reject_constant(value):
     raise ValueError(f"non-finite JSON number: {value}")
 
 
+def check_json_numbers(value, path="$"):
+    """Reject overflow numbers such as 1e999 as well as NaN/Infinity constants."""
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValueError(f"non-finite JSON number at {path}")
+    if isinstance(value, dict):
+        for key, child in value.items():
+            check_json_numbers(child, f"{path}.{key}")
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            check_json_numbers(child, f"{path}[{index}]")
+
+
 def load_json(path: Path):
     try:
         with path.open("r", encoding="utf-8") as handle:
-            return json.load(handle, object_pairs_hook=no_duplicates, parse_constant=reject_constant)
+            value = json.load(handle, object_pairs_hook=no_duplicates, parse_constant=reject_constant)
+        check_json_numbers(value)
+        return value
     except (OSError, UnicodeError, ValueError) as exc:
         raise ToolError(f"cannot read JSON {path}: {exc}") from exc
 
@@ -79,6 +97,248 @@ def sha256_file(path: Path):
         return digest.hexdigest()
     except OSError as exc:
         raise ToolError(f"cannot hash {path}: {exc}") from exc
+
+
+def source_column_index(reference):
+    """Convert an actual spreadsheet/CSV column letter (A=1) to zero-based."""
+    require(isinstance(reference, str) and re.fullmatch(r"[A-Za-z]+", reference), f"source_column must be an actual column letter, found {reference!r}")
+    result = 0
+    for char in reference.upper():
+        result = result * 26 + ord(char) - ord("A") + 1
+    return result - 1
+
+
+def xml_local(node):
+    return node.tag.rsplit("}", 1)[-1]
+
+
+def read_csv_source(path):
+    try:
+        text = path.read_bytes().decode("utf-8-sig")
+        records = list(csv.reader(io.StringIO(text, newline="")))
+    except (OSError, UnicodeError, csv.Error) as exc:
+        raise ToolError(f"cannot read CSV {path}: {exc}") from exc
+    require(records, f"CSV {path} is empty")
+    # CSV source_row is the one-based data-record number, excluding the header.
+    return {"header": records[0], "rows": {index: row for index, row in enumerate(records[1:], 1)}, "row_convention": "one-based data record excluding header"}
+
+
+def xlsx_shared_strings(archive):
+    try:
+        root = ET.fromstring(archive.read("xl/sharedStrings.xml"))
+    except KeyError:
+        return []
+    except ET.ParseError as exc:
+        raise ToolError(f"invalid XLSX shared strings: {exc}") from exc
+    return ["".join(node.itertext()) for node in root if xml_local(node) == "si"]
+
+
+def xlsx_sheet_name(table, workbook):
+    sheets = [node for node in workbook.iter() if xml_local(node) == "sheet"]
+    require(sheets, "XLSX workbook has no sheets")
+    requested = table.get("sheet")
+    if not requested:
+        match = re.search(r"\bsheet\s+'([^']+)'", table.get("locator", ""))
+        requested = match.group(1) if match else None
+    if requested:
+        matches = [node for node in sheets if node.get("name") == requested]
+        require(len(matches) == 1, f"XLSX sheet {requested!r} is absent or duplicated")
+        return matches[0]
+    require(len(sheets) == 1, "multi-sheet XLSX requires table.sheet or locator sheet 'Name'")
+    return sheets[0]
+
+
+def read_xlsx_source(path, table):
+    try:
+        with zipfile.ZipFile(path) as archive:
+            workbook = ET.fromstring(archive.read("xl/workbook.xml"))
+            relationships = ET.fromstring(archive.read("xl/_rels/workbook.xml.rels"))
+            rel_targets = {node.get("Id"): node.get("Target") for node in relationships if xml_local(node) == "Relationship"}
+            sheet = xlsx_sheet_name(table, workbook)
+            # ElementTree expanded attribute names end in }id; avoid hard-coding a namespace.
+            rel_id = next((value for key, value in sheet.attrib.items() if key.rsplit("}", 1)[-1] == "id"), None)
+            target = rel_targets.get(rel_id)
+            require(target, "XLSX sheet relationship is missing")
+            member = target.lstrip("/") if target.startswith("/") else posixpath.normpath(posixpath.join("xl", target))
+            worksheet = ET.fromstring(archive.read(member))
+            shared = xlsx_shared_strings(archive)
+    except (OSError, KeyError, zipfile.BadZipFile, ET.ParseError) as exc:
+        raise ToolError(f"cannot read XLSX {path}: {exc}") from exc
+    rows = {}
+    for row_node in worksheet.iter():
+        if xml_local(row_node) != "row":
+            continue
+        row_values = {}
+        for cell in row_node:
+            if xml_local(cell) != "c":
+                continue
+            reference = cell.get("r", "")
+            match = re.fullmatch(r"([A-Za-z]+)([1-9][0-9]*)", reference)
+            require(match, f"XLSX cell requires an A1 reference, found {reference!r}")
+            column, row_number = match.groups()
+            kind = cell.get("t", "n")
+            value_node = next((node for node in cell if xml_local(node) == "v"), None)
+            inline_node = next((node for node in cell if xml_local(node) == "is"), None)
+            if kind == "inlineStr":
+                raw = "" if inline_node is None else "".join(inline_node.itertext())
+            elif value_node is None or value_node.text is None:
+                raw = ""
+            elif kind == "s":
+                try:
+                    raw = shared[int(value_node.text)]
+                except (ValueError, IndexError) as exc:
+                    raise ToolError(f"XLSX shared-string index invalid at {reference}") from exc
+            else:
+                raw = value_node.text
+            row_values[source_column_index(column)] = raw
+        row_number = int(row_node.get("r", "0") or 0)
+        require(row_number > 0, "XLSX row requires a positive one-based r attribute")
+        require(row_number not in rows, f"duplicate XLSX row element {row_number}")
+        rows[row_number] = row_values
+    header_row = table.get("header_row", 1)
+    require(isinstance(header_row, int) and not isinstance(header_row, bool) and header_row > 0, "XLSX header_row must be a positive integer")
+    header_map = rows.get(header_row, {})
+    width = max(header_map, default=-1) + 1
+    header = [header_map.get(index, "") for index in range(width)]
+    return {"header": header, "rows": rows, "row_convention": "one-based physical worksheet row", "xlsx_sparse": True}
+
+
+def read_source_table(path, table):
+    suffix = path.suffix.lower()
+    if suffix == ".csv":
+        return read_csv_source(path)
+    if suffix == ".xlsx":
+        return read_xlsx_source(path, table)
+    raise ToolError(f"source reread supports actual .csv/.xlsx files, not {path.name!r}")
+
+
+def source_raw_at(table_data, table, row, column):
+    column_index = source_column_index(column["source_column"])
+    source_row = row["source_row"]
+    try:
+        row_number = int(source_row)
+    except (TypeError, ValueError) as exc:
+        raise ToolError(f"source_row must be a positive integer for CSV/XLSX reread: {source_row!r}") from exc
+    require(row_number > 0 and str(source_row).strip() == str(row_number), f"source_row must be a canonical positive integer: {source_row!r}")
+    values = table_data["rows"].get(row_number)
+    if values is None:
+        return ""
+    if table_data.get("xlsx_sparse"):
+        return values.get(column_index, "")
+    return values[column_index] if column_index < len(values) else ""
+
+
+def decimal_from_raw(raw):
+    try:
+        value = Decimal(raw.strip())
+    except (InvalidOperation, AttributeError) as exc:
+        raise ToolError(f"source literal {raw!r} is not numeric") from exc
+    require(value.is_finite(), f"source literal {raw!r} is non-finite")
+    return value
+
+
+def nonfinite_numeric_raw(raw):
+    try:
+        value = Decimal(raw.strip())
+    except (InvalidOperation, AttributeError):
+        return False
+    if not value.is_finite():
+        return True
+    try:
+        return not math.isfinite(float(value))
+    except (OverflowError, ValueError):
+        return True
+
+
+def raw_matches_typed_value(raw, value):
+    if isinstance(value, str):
+        return raw == value
+    if not is_num(value):
+        return False
+    try:
+        return decimal_from_raw(raw) == Decimal(str(value))
+    except ToolError:
+        return False
+
+
+def reread_source_cell(source_path, table, row, column):
+    table_data = read_source_table(source_path, table)
+    header = table_data["header"]
+    duplicates = sorted({name for name in header if name and header.count(name) > 1})
+    require(not duplicates, f"duplicate source header(s): {', '.join(duplicates)}")
+    raw = source_raw_at(table_data, table, row, column)
+    require(raw.strip() != "", f"actual source cell is missing/blank at row {row['source_row']}, column {column['source_column']}")
+    return raw
+
+
+def audit_source_mapping(mapping, verify_hashes=True):
+    """Reread every frozen CSV/XLSX cell and report exact source discrepancies."""
+    require(isinstance(mapping, dict), "mapping must be an object")
+    sources = {source.get("source_id"): source for source in mapping.get("sources", []) if isinstance(source, dict)}
+    issues, audits = [], []
+    def add(code, message):
+        issues.append({"severity": "error", "code": code, "message": message})
+    for table in mapping.get("tables", []):
+        issue_start = len(issues)
+        table_id = table.get("table_id", "<unknown>")
+        source = sources.get(table.get("source_id"))
+        if source is None:
+            add("unknown_source", f"{table_id}: source_id is unknown")
+            continue
+        path = Path(source.get("path", ""))
+        if str(source.get("path", "")).startswith("synthetic://"):
+            audits.append({"table_id": table_id, "status": "synthetic_not_case_evidence"})
+            continue
+        if verify_hashes and (not path.is_file() or sha256_file(path) != source.get("sha256")):
+            add("source_hash", f"{table_id}: actual source hash/path differs from frozen record")
+            continue
+        try:
+            actual = read_source_table(path, table)
+        except ToolError as exc:
+            add("source_read", f"{table_id}: {exc}")
+            continue
+        header = actual["header"]
+        duplicates = sorted({name for name in header if name and header.count(name) > 1})
+        for name in duplicates:
+            add("duplicate_source_header", f"{table_id}: duplicate header {name!r}")
+        source_rows = [row.get("source_row") for row in table.get("rows", [])]
+        source_columns = [str(column.get("source_column", "")).upper() for column in table.get("columns", [])]
+        for value in sorted({value for value in source_rows if source_rows.count(value) > 1}, key=str):
+            add("duplicate_source_row", f"{table_id}: multiple frozen rows reference source row {value!r}")
+        for value in sorted({value for value in source_columns if source_columns.count(value) > 1}):
+            add("duplicate_source_column", f"{table_id}: multiple frozen columns reference {value}")
+        counts = {"cells": 0, "missing": 0, "zero": 0, "nonfinite": 0}
+        for row in table.get("rows", []):
+            for column in table.get("columns", []):
+                field = column.get("name")
+                cell = row.get("cells", {}).get(field, {})
+                where = f"{table_id}|{row.get('row_id')}|{field} (source row {row.get('source_row')}, column {column.get('source_column')})"
+                counts["cells"] += 1
+                try:
+                    raw = source_raw_at(actual, table, row, column)
+                except ToolError as exc:
+                    add("source_locator", where + ": " + str(exc))
+                    continue
+                status = cell.get("status")
+                if cell.get("raw") != raw:
+                    add("raw_literal", f"{where}: frozen raw {cell.get('raw')!r} != actual {raw!r}")
+                if nonfinite_numeric_raw(raw):
+                    counts["nonfinite"] += 1
+                    add("nonfinite_source", f"{where}: non-finite source literal {raw!r} must not be plotted")
+                if status == "present":
+                    if raw.strip() == "":
+                        counts["missing"] += 1
+                        add("unexpected_missing", f"{where}: present frozen cell is blank in actual source")
+                    elif not raw_matches_typed_value(raw, cell.get("value")):
+                        add("typed_value", f"{where}: frozen typed value does not equal actual literal")
+                    elif is_num(cell.get("value")) and Decimal(str(cell["value"])) == 0:
+                        counts["zero"] += 1
+                else:
+                    counts["missing"] += 1
+                    if raw == "" and cell.get("value") is not None:
+                        add("missing_value", f"{where}: blank/missing cell must have value null")
+        audits.append({"table_id": table_id, "source_id": source.get("source_id"), "path": str(path), "sha256": sha256_file(path), "status": "pass" if len(issues) == issue_start else "fail", "header": header, "row_convention": actual["row_convention"], "counts": counts, "duplicate_headers": duplicates})
+    return {"schema_version": "1.1", "status": "fail" if issues else "pass", "issues": issues, "tables": audits, "note": "Exact CSV/XLSX cell reread; units and scientific meaning still require the mapping ledger and human review."}
 
 
 def atomic_bytes(path: Path, data: bytes):
@@ -104,17 +364,27 @@ def contract_fields(contract):
 
 
 def schema_empty(value):
-    if isinstance(value, dict):
-        kind = value.get("type")
-        if isinstance(kind, str) and kind in {"string", "array", "object", "number", "integer", "boolean", "null"}:
-            if kind == "string": return ""
-            if kind == "array": return []
-            if kind == "object": return {key: schema_empty(item) for key, item in value.get("properties", {}).items()}
-            return None
-        return {key: schema_empty(item) for key, item in value.items()}
-    if isinstance(value, list): return []
-    if isinstance(value, str): return ""
-    return None
+    """Instantiate an honest, type-valid early placeholder from a JSON Schema."""
+    if not isinstance(value, dict):
+        return [] if isinstance(value, list) else "" if isinstance(value, str) else None
+    if "const" in value:
+        return copy.deepcopy(value["const"])
+    if "default" in value:
+        return copy.deepcopy(value["default"])
+    if isinstance(value.get("enum"), list) and value["enum"]:
+        return copy.deepcopy(value["enum"][0])
+    kind = value.get("type")
+    if isinstance(kind, list):
+        kind = next((item for item in kind if item != "null"), "null")
+    if kind == "string": return ""
+    if kind == "array": return []
+    if kind == "object": return {key: schema_empty(item) for key, item in value.get("properties", {}).items()}
+    if kind == "boolean": return False
+    if kind in {"number", "integer"}: return 0
+    if kind == "null": return None
+    if isinstance(kind, str): return None
+    # A plain output-contract field (rather than a schema) retains its shape.
+    return {key: schema_empty(item) for key, item in value.items()}
 
 
 def init_result(case_path: Path, output: Path, contract_snapshot: Path | None = None):
@@ -129,7 +399,12 @@ def init_result(case_path: Path, output: Path, contract_snapshot: Path | None = 
 
 
 def is_num(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def fmt(value):
@@ -138,6 +413,14 @@ def fmt(value):
     if abs(value) < 5e-13:
         value = 0.0
     return f"{value:.12g}"
+
+
+def format_tick(value):
+    """Readable finite tick label; source raw literals remain unchanged on marks."""
+    require(is_num(value), f"non-finite tick value: {value!r}")
+    if abs(value) < 5e-13:
+        value = 0.0
+    return f"{value:.4g}"
 
 
 def scale_value(scale, value):
@@ -194,23 +477,33 @@ def regenerate_geometry(mapping):
     """Recompute declared geometry and both indexes after an evidence-backed edit."""
     scales = {scale["scale_id"]: scale for scale in mapping["scales"]}
     by_series_row = {}
+    series_by_id = {series["series_id"]: series for series in mapping["series"]}
     for item in mapping["mappings"]:
         by_series_row.setdefault((item["series_id"], item["row_id"]), []).append(item)
+    def set_expected(item, key, expected):
+        # Preserve an already-valid literal so unrelated mappings do not drift
+        # merely because of floating-point serialization during a local edit.
+        tolerance = item.get("tolerance", 1e-6)
+        current = item.get(key)
+        if not (is_num(current) and abs(current - expected) <= tolerance):
+            item[key] = expected
     for item in mapping["mappings"]:
         scale = scales[item["scale_id"]]
         channel = item["channel"]
+        representation = series_by_id[item["series_id"]].get("error", {}).get("representation")
+        is_bound = channel in {"error_low", "error_high"} and representation == "bounds"
         if scale["type"] in {"band", "categorical"}:
             require(item["value"] in scale["domain"], f"mapping {item['mapping_id']} category outside domain")
             item.pop("expected_coordinate", None)
             item.pop("expected_length", None)
             continue
-        if channel in {"x", "y"} or (channel in {"error_low", "error_high"} and "expected_length" not in item):
-            item["expected_coordinate"] = scale_value(scale, item["value"])
+        if channel in {"x", "y"} or is_bound:
+            set_expected(item, "expected_coordinate", scale_value(scale, item["value"]))
             item.pop("expected_length", None)
         elif channel in {"error", "error_low", "error_high"}:
             y_mapping = next((candidate for candidate in by_series_row[(item["series_id"], item["row_id"])] if candidate["channel"] == "y"), None)
             require(y_mapping is not None, f"error mapping {item['mapping_id']} lacks y mapping")
-            item["expected_length"] = error_length(item, y_mapping, scale)
+            set_expected(item, "expected_length", error_length(item, y_mapping, scale))
             item.pop("expected_coordinate", None)
     cell_index, mark_index = {}, {mark["mark_id"]: [] for mark in mapping["marks"]}
     for item in mapping["mappings"]:
@@ -223,10 +516,33 @@ def regenerate_geometry(mapping):
 
 def validate_inputs(data, mapping, style):
     require(isinstance(data, dict) and isinstance(mapping, dict) and isinstance(style, dict), "data, mapping, and style must be objects")
+    check_json_numbers(data, "chart_data")
+    check_json_numbers(mapping, "mapping")
+    check_json_numbers(style, "style")
     require(data.get("case_id") == mapping.get("case_id"), "chart_data/mapping case_id mismatch")
     require(data.get("tables") == mapping.get("tables"), "chart_data tables must exactly equal frozen mapping tables")
     require(data.get("sources") == mapping.get("sources"), "chart_data sources must exactly equal mapping sources")
     require(mapping.get("series") and mapping.get("marks") and mapping.get("mappings"), "mapping requires series, marks, and mappings")
+    tables = table_index(data)
+    require(len(tables) == len(data["tables"]), "duplicate table IDs")
+    for table in data["tables"]:
+        require(ID_RE.fullmatch(table["table_id"]), f"invalid table ID {table['table_id']!r}")
+        columns = table.get("columns", [])
+        rows = table.get("rows", [])
+        require(len({column.get("name") for column in columns}) == len(columns), f"duplicate column names in {table['table_id']}")
+        require(len({row.get("row_id") for row in rows}) == len(rows), f"duplicate row IDs in {table['table_id']}")
+        require(len({str(column.get("source_column", "")).upper() for column in columns}) == len(columns), f"duplicate source columns in {table['table_id']}")
+        require(len({str(row.get("source_row")) for row in rows}) == len(rows), f"duplicate source rows in {table['table_id']}")
+    series_ids = [series.get("series_id") for series in mapping["series"]]
+    mapping_ids = [item.get("mapping_id") for item in mapping["mappings"]]
+    require(all(isinstance(value, str) and ID_RE.fullmatch(value) for value in series_ids) and len(set(series_ids)) == len(series_ids), "series IDs must be valid and unique")
+    require(all(isinstance(value, str) and ID_RE.fullmatch(value) for value in mapping_ids) and len(set(mapping_ids)) == len(mapping_ids), "mapping IDs must be valid and unique")
+    for series in mapping["series"]:
+        series_style = series.get("style", {})
+        require(COLOR_RE.fullmatch(series_style.get("color", "#2166AC")), f"series {series['series_id']} color must be six-digit hex")
+        require(series_style.get("symbol", "circle") in {"circle", "square", "triangle", "diamond"}, f"series {series['series_id']} has unsupported symbol")
+        dash = series_style.get("line_dash", "solid")
+        require(isinstance(dash, str) and (dash == "solid" or (re.fullmatch(r"[0-9]+(?:\.[0-9]+)?(?: [0-9]+(?:\.[0-9]+)?)*", dash) and any(float(item) > 0 for item in dash.split()))), f"series {series['series_id']} has invalid line_dash")
     scales = {scale["scale_id"]: scale for scale in mapping.get("scales", [])}
     require(len(scales) == len(mapping.get("scales", [])), "duplicate scale IDs")
     for scale in scales.values():
@@ -238,22 +554,34 @@ def validate_inputs(data, mapping, style):
             require(scale.get("domain") and len(set(scale["domain"])) == len(scale["domain"]), f"invalid categorical domain for {scale['scale_id']}")
     marks = {mark["mark_id"]: mark for mark in mapping["marks"]}
     require(len(marks) == len(mapping["marks"]), "duplicate mark IDs")
+    require(all(isinstance(mark.get("mark_id"), str) and ID_RE.fullmatch(mark["mark_id"]) for mark in mapping["marks"]), "mark IDs must be valid")
+    require(all(mark.get("mark_type") in {"bar", "point", "line", "area", "errorbar", "text", "heatmap_cell"} for mark in mapping["marks"]), "unsupported mark type")
     svg_ids = [mark.get("svg_id") for mark in mapping["marks"]]
     require(all(isinstance(value, str) and ID_RE.fullmatch(value) for value in svg_ids) and len(set(svg_ids)) == len(svg_ids), "mark SVG IDs must be valid and unique")
     by_series_row = {}
     cell_index, mark_index = {}, {mark_id: [] for mark_id in marks}
     for item in mapping["mappings"]:
+        require(item.get("channel") in {"x", "y", "color", "error", "error_low", "error_high"}, f"mapping {item['mapping_id']} has invalid channel")
         cell = cell_for(data, item)
         require(cell.get("status") == "present", f"missing cell cannot be plotted: {item['mapping_id']}")
         for key in ("raw", "value", "unit"):
             require(item.get(key) == cell.get(key), f"mapping {item['mapping_id']} {key} differs from frozen cell")
         require(item["mark_id"] in marks and item["scale_id"] in scales, f"mapping {item['mapping_id']} has unknown mark/scale")
+        mark = marks[item["mark_id"]]
+        require(mark.get("series_id") == item["series_id"] and mark.get("row_id") == item["row_id"], f"mapping {item['mapping_id']} mark/series/row references disagree")
+        require(item["series_id"] in {series["series_id"] for series in mapping["series"]}, f"mapping {item['mapping_id']} has unknown series")
         scale = scales[item["scale_id"]]
         require(item["unit"] == scale["unit"], f"mapping/scale unit mismatch: {item['mapping_id']}")
+        if item["channel"] in {"error", "error_low", "error_high"}:
+            linked_y = next((candidate for candidate in mapping["mappings"] if candidate["series_id"] == item["series_id"] and candidate["row_id"] == item["row_id"] and candidate["channel"] == "y"), None)
+            require(linked_y is not None and linked_y["scale_id"] == item["scale_id"], f"error and y scales differ: {item['mapping_id']}")
         tolerance = item.get("tolerance", 1e-6)
+        require(is_num(tolerance) and tolerance >= 0, f"mapping {item['mapping_id']} tolerance must be finite and nonnegative")
+        representation = next(series for series in mapping["series"] if series["series_id"] == item["series_id"]).get("error", {}).get("representation")
+        is_bound = item["channel"] in {"error_low", "error_high"} and representation == "bounds"
         if scale["type"] in {"band", "categorical"}:
             require(item["value"] in scale["domain"], f"category outside domain: {item['mapping_id']}")
-        elif item["channel"] in {"x", "y"} or (item["channel"] in {"error_low", "error_high"} and "expected_length" not in item):
+        elif item["channel"] in {"x", "y"} or is_bound:
             expected = scale_value(scale, item["value"])
             low, high = sorted(scale["domain"])
             require(low <= item["value"] <= high, f"value outside declared domain: {item['mapping_id']}")
@@ -261,6 +589,7 @@ def validate_inputs(data, mapping, style):
         elif item["channel"] in {"error", "error_low", "error_high"}:
             y_mapping = next((candidate for candidate in mapping["mappings"] if candidate["series_id"] == item["series_id"] and candidate["row_id"] == item["row_id"] and candidate["channel"] == "y"), None)
             require(y_mapping is not None, f"error lacks y mapping: {item['mapping_id']}")
+            require(item["scale_id"] == y_mapping["scale_id"], f"error and y scales differ: {item['mapping_id']}")
             expected = error_length(item, y_mapping, scale)
             require(is_num(item.get("expected_length")) and abs(item["expected_length"] - expected) <= tolerance, f"expected_length mismatch: {item['mapping_id']}; expected {expected}")
         cell_index.setdefault(f"{item['table_id']}|{item['row_id']}|{item['field']}", []).append(item["mapping_id"])
@@ -306,7 +635,14 @@ def resolved_style(style):
     resolved.update(style)
     for key in ("font_size", "axis_stroke_width", "grid_stroke_width", "error_stroke_width", "error_cap_width", "point_radius", "line_stroke_width"):
         require(is_num(resolved[key]) and resolved[key] > 0, f"style {key} must be positive")
+    require(isinstance(resolved["tick_count"], int) and not isinstance(resolved["tick_count"], bool) and resolved["tick_count"] >= 2, "tick_count must be an integer of at least 2")
     require(0 < resolved["bar_width_fraction"] <= 1, "bar_width_fraction must be in (0,1]")
+    require(is_num(resolved["bar_baseline"]), "bar_baseline must be finite")
+    for key in ("background", "axis_color", "grid_color", "heatmap_low", "heatmap_high"):
+        require(isinstance(resolved.get(key), str) and COLOR_RE.fullmatch(resolved[key]), f"style {key} must be six-digit hex")
+    require(isinstance(resolved.get("font_family"), str) and resolved["font_family"].strip(), "font_family must be nonempty")
+    require(isinstance(resolved.get("grid"), bool) and isinstance(resolved.get("legend_visible"), bool), "grid and legend_visible must be boolean")
+    require(resolved.get("title") is None or isinstance(resolved.get("title"), str), "title must be a string or null")
     return resolved
 
 
@@ -327,14 +663,20 @@ def source_ids(mapping, mark):
     return " ".join(sorted(values))
 
 
-def symbol_svg(symbol, x, y, radius, color, stroke="#263238"):
+def symbol_svg(symbol, x, y, radius, color, stroke="#263238", element_id=None, role=None):
+    extra = ""
+    if element_id:
+        require(ID_RE.fullmatch(element_id), f"invalid symbol SVG ID {element_id!r}")
+        extra += f' id="{element_id}"'
+    if role:
+        extra += f' data-legend-role={quoteattr(role)}'
     if symbol == "square":
-        return f'<rect x="{fmt(x-radius)}" y="{fmt(y-radius)}" width="{fmt(2*radius)}" height="{fmt(2*radius)}" fill="{color}" stroke="{stroke}" stroke-width="0.7"/>'
+        return f'<rect{extra} x="{fmt(x-radius)}" y="{fmt(y-radius)}" width="{fmt(2*radius)}" height="{fmt(2*radius)}" fill="{color}" stroke="{stroke}" stroke-width="0.7"/>'
     if symbol == "triangle":
-        return f'<path d="M {fmt(x)} {fmt(y-radius)} L {fmt(x+radius)} {fmt(y+radius)} L {fmt(x-radius)} {fmt(y+radius)} Z" fill="{color}" stroke="{stroke}" stroke-width="0.7"/>'
+        return f'<path{extra} d="M {fmt(x)} {fmt(y-radius)} L {fmt(x+radius)} {fmt(y+radius)} L {fmt(x-radius)} {fmt(y+radius)} Z" fill="{color}" stroke="{stroke}" stroke-width="0.7"/>'
     if symbol == "diamond":
-        return f'<path d="M {fmt(x)} {fmt(y-radius)} L {fmt(x+radius)} {fmt(y)} L {fmt(x)} {fmt(y+radius)} L {fmt(x-radius)} {fmt(y)} Z" fill="{color}" stroke="{stroke}" stroke-width="0.7"/>'
-    return f'<circle cx="{fmt(x)}" cy="{fmt(y)}" r="{fmt(radius)}" fill="{color}" stroke="{stroke}" stroke-width="0.7"/>'
+        return f'<path{extra} d="M {fmt(x)} {fmt(y-radius)} L {fmt(x+radius)} {fmt(y)} L {fmt(x)} {fmt(y+radius)} L {fmt(x-radius)} {fmt(y)} Z" fill="{color}" stroke="{stroke}" stroke-width="0.7"/>'
+    return f'<circle{extra} cx="{fmt(x)}" cy="{fmt(y)}" r="{fmt(radius)}" fill="{color}" stroke="{stroke}" stroke-width="0.7"/>'
 
 
 def blend_colors(low, high, fraction):
@@ -393,7 +735,7 @@ def render_svg(data, mapping, input_style):
                     value = 10 ** (math.log10(domain[0]) + fraction * (math.log10(domain[1]) - math.log10(domain[0])))
                 ticks.append((value, scale_value(scale, value)))
         for index, (value, position) in enumerate(ticks):
-            label = str(value) if isinstance(value, str) else fmt(value)
+            label = str(value) if isinstance(value, str) else format_tick(value)
             if orientation == "x":
                 tick_id = scale.get("tick_svg_ids", {}).get(value, f'tick-{scale["scale_id"]}-{index}')
                 out.append(f'<line x1="{fmt(position)}" y1="{fmt(axis_y)}" x2="{fmt(position)}" y2="{fmt(axis_y+5)}" stroke="{axis_color}" stroke-width="{fmt(style["axis_stroke_width"])}"/>')
@@ -439,8 +781,8 @@ def render_svg(data, mapping, input_style):
             base = scale_value(y_scale, baseline)
             bar_fill = color if series_order[series["series_id"]] == 0 else f'url(#hatch-{series["series_id"]})'
             out.append(f'<rect id="{mark["svg_id"]}-bar" x="{fmt(error_x-bar_width/2)}" y="{fmt(min(y,base))}" width="{fmt(bar_width)}" height="{fmt(abs(base-y))}" fill="{bar_fill}" stroke="#263238" stroke-width="0.7" data-scale-y="{y_scale["scale_id"]}"/>')
-        elif kind in {"point", "line", "area"}:
-            out.append(symbol_svg(symbol, x, y, style["point_radius"], color))
+        elif kind in {"point", "line", "area", "errorbar"}:
+            out.append(symbol_svg(symbol, x, y, style["point_radius"], color, element_id=f'{mark["svg_id"]}-symbol', role="mark-symbol"))
             if kind in {"line", "area"}:
                 next_mark = next((candidate for candidate in marks if series_order[candidate["series_id"]] == series_order[mark["series_id"]] and row_order.get((candidate["series_id"], candidate["row_id"]), -1) == row_order.get((series["series_id"], mark["row_id"]), -1) + 1), None)
                 if next_mark:
@@ -498,16 +840,420 @@ def render_svg(data, mapping, input_style):
             require(legend_y < min(y0, y1) - 8, "legend does not fit above plot; adjust style/ranges")
             out.append(f'<g id="{legend["svg_id"]}" data-series-id="{series["series_id"]}" data-legend-id="{legend["legend_id"]}">')
             kinds = {mark["mark_type"] for mark in marks if mark["series_id"] == series["series_id"]}
+            series_color = series["style"].get("color", "#2166AC")
+            series_dash = series["style"].get("line_dash", "solid")
             if kinds == {"bar"}:
-                legend_fill = series["style"].get("color", "#2166AC") if series_order[series["series_id"]] == 0 else f'url(#hatch-{series["series_id"]})'
-                out.append(f'<rect x="{fmt(legend_x)}" y="{fmt(legend_y-11)}" width="12" height="10" fill="{legend_fill}" stroke="#263238" stroke-width="0.7"/>')
+                legend_fill = series_color if series_order[series["series_id"]] == 0 else f'url(#hatch-{series["series_id"]})'
+                out.append(f'<rect id="{legend["svg_id"]}-bar" data-legend-role="fill" x="{fmt(legend_x)}" y="{fmt(legend_y-11)}" width="12" height="10" fill="{legend_fill}" stroke="#263238" stroke-width="0.7"/>')
             else:
-                out.append(symbol_svg(series["style"].get("symbol", "circle"), legend_x + 6, legend_y - 4, 4, series["style"].get("color", "#2166AC")))
+                if kinds.intersection({"line", "area"}):
+                    dash_attr = "" if series_dash == "solid" else f' stroke-dasharray="{series_dash}"'
+                    out.append(f'<line id="{legend["svg_id"]}-line" data-legend-role="line" x1="{fmt(legend_x)}" y1="{fmt(legend_y-4)}" x2="{fmt(legend_x+12)}" y2="{fmt(legend_y-4)}" stroke="{series_color}" stroke-width="{fmt(style["line_stroke_width"])}" fill="none"{dash_attr}/>')
+                out.append(symbol_svg(series["style"].get("symbol", "circle"), legend_x + 6, legend_y - 4, 4, series_color, element_id=f'{legend["svg_id"]}-symbol', role="symbol"))
             out.append(f'<text x="{fmt(legend_x+18)}" y="{fmt(legend_y)}" font-family={quoteattr(font)} font-size="{fmt(style["font_size"])}" fill="{axis_color}">{escape(label)}</text>')
             out.append('</g>')
             legend_x += item_width
     out.extend(['</g>', '</svg>'])
     return ("\n".join(out) + "\n").encode("utf-8")
+
+
+def inverse_scale(scale, position):
+    """Recover a source-domain number from a serialized SVG coordinate."""
+    require(is_num(position), "recovered coordinate must be finite")
+    domain, target = scale["domain"], scale["range"]
+    fraction = (position - target[0]) / (target[1] - target[0])
+    if scale["type"] == "log":
+        return 10 ** (math.log10(domain[0]) + fraction * (math.log10(domain[1]) - math.log10(domain[0])))
+    require(scale["type"] == "linear", f"scale {scale['scale_id']} is not numeric")
+    return domain[0] + fraction * (domain[1] - domain[0])
+
+
+def geometry_tolerance(item, expected):
+    return item.get("tolerance", 1e-6) + 6e-12 * max(1.0, abs(expected)) + 1e-12
+
+
+def svg_ids_and_duplicates(root):
+    ids, duplicates = {}, []
+    for node in root.iter():
+        element_id = node.get("id")
+        if element_id:
+            if element_id in ids:
+                duplicates.append(element_id)
+            else:
+                ids[element_id] = node
+    return ids, duplicates
+
+
+def symbol_center(node):
+    """Read actual primitive geometry, not data-value metadata."""
+    tag = node.tag.rsplit("}", 1)[-1]
+    if tag == "circle":
+        return number(node, "cx"), number(node, "cy")
+    if tag == "rect":
+        return number(node, "x") + number(node, "width") / 2, number(node, "y") + number(node, "height") / 2
+    if tag == "path":
+        values = [float(item) for item in re.findall(r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?", node.get("d", ""))]
+        require(len(values) >= 6 and len(values) % 2 == 0, f"cannot recover path center from {node.get('id')}")
+        xs, ys = values[0::2], values[1::2]
+        return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+    if tag == "text":
+        return number(node, "x"), number(node, "y")
+    raise ToolError(f"cannot recover coordinates from SVG element {tag}")
+
+
+def source_cell_detail(mapping, item):
+    table = table_index(mapping)[item["table_id"]]
+    row = next(row for row in table["rows"] if row["row_id"] == item["row_id"])
+    column = next(column for column in table["columns"] if column["name"] == item["field"])
+    return {"table_id": item["table_id"], "row_id": item["row_id"], "source_row": row["source_row"], "field": item["field"], "source_column": column["source_column"], "raw": item["raw"], "value": item["value"], "unit": item["unit"], "source_locators": item.get("source_locators", [])}
+
+
+def recover_svg(data, mapping, input_style, svg_bytes):
+    """Independently recover every numeric encoding from actual SVG geometry.
+
+    The report links each recovered value back to the frozen table row/column.
+    It deliberately reads primitive geometry rather than trusting data-value.
+    """
+    style = resolved_style(input_style)
+    scales = validate_inputs(data, mapping, input_style)
+    root = ET.fromstring(svg_bytes)
+    ids, duplicates = svg_ids_and_duplicates(root)
+    issues, records, mark_reports = [], [], []
+    def add(code, message, mapping_id=None, mark_id=None):
+        issue = {"severity": "error", "code": code, "message": message}
+        if mapping_id: issue["mapping_id"] = mapping_id
+        if mark_id: issue["mark_id"] = mark_id
+        issues.append(issue)
+    for element_id in duplicates:
+        add("duplicate_id", f"duplicate SVG ID {element_id}")
+    by_mark = {item["mapping_id"]: item for item in mapping["mappings"]}
+    series_by_id = {series["series_id"]: series for series in mapping["series"]}
+    series_order = {series_id: index for index, series_id in enumerate(series_by_id)}
+    expected_numeric = sum(1 for item in mapping["mappings"] if is_num(item.get("value")) and item["channel"] in {"x", "y", "color", "error", "error_low", "error_high"})
+
+    def coordinate_record(item, actual, expected=None):
+        scale = scales[item["scale_id"]]
+        expected = coordinate(scale, item["value"]) if expected is None else expected
+        tolerance = geometry_tolerance(item, expected)
+        okay = is_num(actual) and abs(actual - expected) <= tolerance
+        recovered = inverse_scale(scale, actual) if scale["type"] in {"linear", "log"} and is_num(actual) else item["value"]
+        record = {"mapping_id": item["mapping_id"], "mark_id": item["mark_id"], "channel": item["channel"], "source_cell": source_cell_detail(mapping, item), "scale_id": item["scale_id"], "expected_coordinate": expected, "recovered_coordinate": actual, "source_value": item["value"], "recovered_value": recovered, "tolerance": tolerance, "status": "pass" if okay else "fail"}
+        records.append(record)
+        if not okay:
+            add("coordinate_recovery", f"{item['mapping_id']} recovered coordinate {actual!r}, expected {expected!r} ± {tolerance:.3g}", item["mapping_id"], item["mark_id"])
+        return record
+
+    for mark in mapping["marks"]:
+        mark_id, svg_id = mark["mark_id"], mark["svg_id"]
+        group = ids.get(svg_id)
+        mark_report = {"mark_id": mark_id, "svg_id": svg_id, "mapping_ids": [], "status": "pass"}
+        mark_reports.append(mark_report)
+        if group is None:
+            add("missing_mark", f"missing mark group {svg_id}", mark_id=mark_id)
+            mark_report["status"] = "fail"
+            continue
+        linked = [item for item in mapping["mappings"] if item["mark_id"] == mark_id]
+        mark_report["mapping_ids"] = sorted(item["mapping_id"] for item in linked)
+        x_map, y_map = one_mapping(mapping, mark, "x"), one_mapping(mapping, mark, "y")
+        x_scale, y_scale = scales[x_map["scale_id"]], scales[y_map["scale_id"]]
+        expected_x, expected_y = coordinate(x_scale, x_map["value"]), coordinate(y_scale, y_map["value"])
+        expected_attrs = {"data-mark-id": mark_id, "data-mapping-ids": " ".join(mark_report["mapping_ids"]), "data-table-id": series_by_id[mark["series_id"]]["table_id"], "data-row-id": mark["row_id"], "data-series-id": mark["series_id"], "data-source-ids": source_ids(mapping, mark), "data-value": str(y_map["value"]), "data-raw": str(y_map["raw"]), "data-unit": y_map["unit"]}
+        for name, expected in expected_attrs.items():
+            if group.get(name) != expected:
+                add("mark_metadata", f"{svg_id} {name}={group.get(name)!r}, expected {expected!r}", mark_id=mark_id)
+        kind = mark["mark_type"]
+        bar_offset = 0.0
+        if kind == "bar":
+            primitive = ids.get(svg_id + "-bar")
+            if primitive is None:
+                add("missing_primitive", f"missing bar primitive for {mark_id}", mark_id=mark_id)
+                continue
+            related = [series for series in mapping["series"] if any(m["channel"] == "x" and m["scale_id"] == x_scale["scale_id"] and m["series_id"] == series["series_id"] for m in mapping["mappings"])]
+            count = max(1, len(related))
+            step = abs(x_scale["range"][1] - x_scale["range"][0]) / len(x_scale["domain"]) if x_scale["type"] in {"band", "categorical"} else 20
+            width = step * style["bar_width_fraction"] / count
+            bar_offset = (series_order[mark["series_id"]] - (count - 1) / 2) * width
+            expected_x += bar_offset
+            actual_x = number(primitive, "x") + number(primitive, "width") / 2
+            base = scale_value(y_scale, style["bar_baseline"])
+            actual_top = number(primitive, "y")
+            actual_height = number(primitive, "height")
+            expected_height = abs(base - expected_y)
+            if actual_height < 0 or abs(actual_height - expected_height) > geometry_tolerance(y_map, expected_height) or abs(actual_top - min(expected_y, base)) > geometry_tolerance(y_map, min(expected_y, base)):
+                add("coordinate_recovery", f"{mark_id} bar baseline/height differs from the mapped value", y_map["mapping_id"], mark_id)
+            actual_y = actual_top if expected_y <= base else actual_top + actual_height
+            if abs(actual_height) <= geometry_tolerance(y_map, base):
+                actual_y = base
+            if primitive.get("data-scale-y") != y_scale["scale_id"]:
+                add("bar_scale", f"{svg_id}-bar has wrong data-scale-y", y_map["mapping_id"], mark_id)
+        elif kind == "heatmap_cell":
+            primitive = ids.get(svg_id + "-cell")
+            if primitive is None:
+                add("missing_primitive", f"missing heatmap primitive for {mark_id}", mark_id=mark_id)
+                continue
+            actual_x, actual_y = symbol_center(primitive)
+        elif kind == "text":
+            primitive = ids.get(svg_id + "-text")
+            if primitive is None:
+                add("missing_primitive", f"missing text primitive for {mark_id}", mark_id=mark_id)
+                continue
+            actual_x, actual_y = symbol_center(primitive)
+            if "".join(primitive.itertext()) != str(y_map["raw"]):
+                add("text_value", f"{svg_id}-text does not preserve the raw source value", y_map["mapping_id"], mark_id)
+        else:
+            primitive = ids.get(svg_id + "-symbol")
+            if primitive is None:
+                add("missing_primitive", f"missing independently recoverable symbol for {mark_id}", mark_id=mark_id)
+                continue
+            actual_x, actual_y = symbol_center(primitive)
+        coordinate_record(x_map, actual_x, expected_x)
+        coordinate_record(y_map, actual_y, expected_y)
+
+        series = series_by_id[mark["series_id"]]
+        expected_color = series["style"].get("color", "#2166AC")
+        if kind == "bar":
+            expected_fill = expected_color if series_order[series["series_id"]] == 0 else f'url(#hatch-{series["series_id"]})'
+            if primitive.get("fill") != expected_fill:
+                add("series_fill", f"{mark_id} fill differs from series/legend mapping", mark_id=mark_id)
+        elif kind in {"point", "line", "area", "errorbar"} and primitive.get("fill") != expected_color:
+            add("series_color", f"{mark_id} symbol color differs from series/legend mapping", mark_id=mark_id)
+        if kind in {"line", "area"}:
+            segment = ids.get(svg_id + "-segment")
+            if segment is not None:
+                expected_dash = series["style"].get("line_dash", "solid")
+                actual_dash = segment.get("stroke-dasharray", "solid")
+                if segment.get("stroke") != expected_color or actual_dash != expected_dash:
+                    add("line_style", f"{mark_id} segment color/dash differs from series mapping", mark_id=mark_id)
+        if kind == "heatmap_cell":
+            color_map = one_mapping(mapping, mark, "color")
+            color_scale = scales[color_map["scale_id"]]
+            low, high = color_scale["domain"]
+            expected_fill = blend_colors(style["heatmap_low"], style["heatmap_high"], (color_map["value"] - low) / (high - low))
+            if primitive.get("fill") != expected_fill:
+                add("color_scale", f"{mark_id} heatmap fill differs from its color mapping", color_map["mapping_id"], mark_id)
+            actual_color = number(primitive, "data-color-value", float("nan"))
+            tolerance = color_map.get("tolerance", 1e-6)
+            okay = is_num(actual_color) and abs(actual_color - color_map["value"]) <= tolerance
+            records.append({"mapping_id": color_map["mapping_id"], "mark_id": mark_id, "channel": "color", "source_cell": source_cell_detail(mapping, color_map), "scale_id": color_map["scale_id"], "source_value": color_map["value"], "recovered_value": actual_color, "tolerance": tolerance, "status": "pass" if okay else "fail"})
+            if not okay:
+                add("color_recovery", f"{color_map['mapping_id']} color value cannot be recovered", color_map["mapping_id"], mark_id)
+
+        error = series.get("error")
+        if error:
+            error_group = ids.get(svg_id + "-error")
+            if error_group is None:
+                add("missing_error", f"missing error group for {mark_id}", mark_id=mark_id)
+                continue
+            if error_group.get("data-error-kind") != error["kind"] or error_group.get("data-error-representation") != error["representation"]:
+                add("error_semantics", f"{mark_id} error kind/representation differs from source declaration", mark_id=mark_id)
+            representation = error["representation"]
+            if representation == "symmetric":
+                error_map = one_mapping(mapping, mark, "error")
+                low_value, high_value = y_map["value"] - error_map["value"], y_map["value"] + error_map["value"]
+            else:
+                low_map, high_map = one_mapping(mapping, mark, "error_low"), one_mapping(mapping, mark, "error_high")
+                if representation == "bounds":
+                    low_value, high_value = low_map["value"], high_map["value"]
+                else:
+                    low_value, high_value = y_map["value"] - low_map["value"], y_map["value"] + high_map["value"]
+            expected_low, expected_high = scale_value(y_scale, low_value), scale_value(y_scale, high_value)
+            if error_group.get("data-low-value") != fmt(low_value) or error_group.get("data-high-value") != fmt(high_value):
+                add("error_metadata", f"{mark_id} serialized error endpoints differ", mark_id=mark_id)
+            lines = [node for node in list(error_group) if node.tag.rsplit("}", 1)[-1] == "line"]
+            vertical = [node for node in lines if abs(number(node, "x1") - number(node, "x2")) <= 1e-9]
+            caps = [node for node in lines if abs(number(node, "y1") - number(node, "y2")) <= 1e-9 and abs(number(node, "x1") - number(node, "x2")) > 1e-9]
+            if len(vertical) != 1 or len(caps) != 2:
+                add("error_geometry", f"{mark_id} requires one vertical error line and two caps", mark_id=mark_id)
+                continue
+            stem = vertical[0]
+            if abs(number(stem, "x1") - expected_x) > geometry_tolerance(y_map, expected_x) or any(abs((number(cap, "x1") + number(cap, "x2")) / 2 - expected_x) > geometry_tolerance(y_map, expected_x) for cap in caps):
+                add("error_alignment", f"{mark_id} error stem/caps are not aligned with the mark", mark_id=mark_id)
+            actual_endpoints = sorted((number(stem, "y1"), number(stem, "y2")))
+            expected_endpoints = sorted((expected_low, expected_high))
+            for actual, expected in zip(actual_endpoints, expected_endpoints):
+                if abs(actual - expected) > geometry_tolerance(y_map, expected):
+                    add("error_endpoint", f"{mark_id} error endpoint {actual!r}, expected {expected!r}", mark_id=mark_id)
+            recovered_low = inverse_scale(y_scale, min(actual_endpoints, key=lambda value: abs(value - expected_low)))
+            recovered_high = inverse_scale(y_scale, min(actual_endpoints, key=lambda value: abs(value - expected_high)))
+            recovered_y = inverse_scale(y_scale, actual_y)
+            if representation == "bounds":
+                error_items = [(low_map, recovered_low, expected_low), (high_map, recovered_high, expected_high)]
+            elif representation == "magnitudes":
+                error_items = [(low_map, recovered_y - recovered_low, expected_low), (high_map, recovered_high - recovered_y, expected_high)]
+            else:
+                error_items = [(error_map, ((recovered_y - recovered_low) + (recovered_high - recovered_y)) / 2, None)]
+            for item, recovered_value, endpoint in error_items:
+                tolerance = geometry_tolerance(item, endpoint if endpoint is not None else item["expected_length"])
+                okay = is_num(recovered_value) and all(abs(actual - expected) <= geometry_tolerance(item, expected) for actual, expected in zip(actual_endpoints, expected_endpoints))
+                records.append({"mapping_id": item["mapping_id"], "mark_id": mark_id, "channel": item["channel"], "source_cell": source_cell_detail(mapping, item), "scale_id": item["scale_id"], "source_value": item["value"], "recovered_value": recovered_value, "expected_length": item.get("expected_length"), "tolerance": tolerance, "status": "pass" if okay else "fail"})
+
+    for legend in mapping["legend_entries"]:
+        series = series_by_id[legend["series_id"]]
+        group = ids.get(legend["svg_id"])
+        if group is None:
+            add("missing_legend", f"missing legend {legend['legend_id']}")
+            continue
+        kinds = {mark["mark_type"] for mark in mapping["marks"] if mark["series_id"] == series["series_id"]}
+        color = series["style"].get("color", "#2166AC")
+        if kinds == {"bar"}:
+            swatch = ids.get(legend["svg_id"] + "-bar")
+            expected_fill = color if series_order[series["series_id"]] == 0 else f'url(#hatch-{series["series_id"]})'
+            if swatch is None or swatch.get("fill") != expected_fill:
+                add("legend_fill", f"legend fill mismatch for {series['series_id']}")
+        else:
+            swatch = ids.get(legend["svg_id"] + "-symbol")
+            if swatch is None or swatch.get("fill") != color:
+                add("legend_color", f"legend color mismatch for {series['series_id']}")
+            if kinds.intersection({"line", "area"}):
+                line = ids.get(legend["svg_id"] + "-line")
+                dash = series["style"].get("line_dash", "solid")
+                if line is None or line.get("stroke") != color or line.get("stroke-dasharray", "solid") != dash:
+                    add("legend_line_style", f"legend line color/dash mismatch for {series['series_id']}")
+
+    for record in records:
+        if record["status"] == "fail":
+            by_id = by_mark.get(record["mapping_id"])
+            if by_id:
+                mark_reports[[item["mark_id"] for item in mark_reports].index(record["mark_id"])]["status"] = "fail"
+    if issues:
+        for report in mark_reports:
+            if any(issue.get("mark_id") == report["mark_id"] for issue in issues):
+                report["status"] = "fail"
+    recovered_numeric = sum(1 for record in records if record["status"] == "pass" and is_num(record.get("source_value")) and record["channel"] in {"x", "y", "color", "error", "error_low", "error_high"})
+    return {"schema_version": "1.1", "tool_version": TOOL_VERSION, "status": "pass" if not issues and recovered_numeric == expected_numeric else "fail", "svg_sha256": sha256_bytes(svg_bytes), "expected_numeric_values": expected_numeric, "recovered_numeric_values": recovered_numeric, "marks": mark_reports, "values": records, "issues": issues, "limits": "Recovery verifies serialized vector geometry and source links; it does not establish scientific truth, font fidelity, or rendered-pixel fidelity."}
+
+
+def reverse_lookup(mapping, query_kind, query):
+    """Resolve a mark, exact cell, or frozen data row back to actual locators."""
+    require(isinstance(mapping, dict), "mapping must be an object")
+    mappings = {item["mapping_id"]: item for item in mapping.get("mappings", [])}
+    marks = {item["mark_id"]: item for item in mapping.get("marks", [])}
+    tables = table_index(mapping)
+    require(len(tables) == len(mapping.get("tables", [])), "duplicate table IDs")
+    selected = []
+    if query_kind == "mark":
+        require(query in marks, f"unknown mark {query}")
+        ids = mapping.get("mark_to_cells", {}).get(query, [])
+        require(ids and set(ids) <= set(mappings), f"mark {query} has no valid reverse index")
+        selected = [mappings[item] for item in ids]
+    elif query_kind == "cell":
+        parts = query.split("|", 2)
+        require(len(parts) == 3 and all(parts), "cell query must be TABLE_ID|ROW_ID|FIELD")
+        ids = mapping.get("cell_to_marks", {}).get(query, [])
+        require(ids and set(ids) <= set(mappings), f"cell {query} has no plotted mapping; inspect the frozen row for missing/excluded states")
+        selected = [mappings[item] for item in ids]
+    else:
+        parts = query.split("|", 1)
+        require(len(parts) == 2 and all(parts), "row query must be TABLE_ID|ROW_ID")
+        table_id, row_id = parts
+        require(table_id in tables and any(row["row_id"] == row_id for row in tables[table_id]["rows"]), f"unknown data row {query}")
+        selected = [item for item in mapping["mappings"] if item["table_id"] == table_id and item["row_id"] == row_id]
+    cells = []
+    for item in selected:
+        detail = source_cell_detail(mapping, item)
+        cells.append({"mapping_id": item["mapping_id"], "mark_id": item["mark_id"], "series_id": item["series_id"], "channel": item["channel"], "scale_id": item["scale_id"], **detail})
+    row_ids = sorted({(item["table_id"], item["row_id"]) for item in selected})
+    frozen_rows = []
+    for table_id, row_id in row_ids:
+        row = next(row for row in tables[table_id]["rows"] if row["row_id"] == row_id)
+        frozen_rows.append({"table_id": table_id, "row_id": row_id, "source_row": row["source_row"], "cells": copy.deepcopy(row["cells"])})
+    return {"schema_version": "1.1", "tool_version": TOOL_VERSION, "status": "pass", "query": {"kind": query_kind, "value": query}, "case_id": mapping.get("case_id"), "sources": copy.deepcopy(mapping.get("sources", [])), "frozen_rows": frozen_rows, "reverse_links": sorted(cells, key=lambda item: item["mapping_id"]), "note": "Locators identify the original source cells; re-read the actual source and verify its SHA-256 before scientific use or revision."}
+
+
+def xml_semantic(node):
+    return (node.tag, tuple(sorted(node.attrib.items())), (node.text or "").strip(), (node.tail or "").strip(), tuple(xml_semantic(child) for child in list(node)))
+
+
+def flatten_cells(mapping):
+    cells = {}
+    for table in mapping.get("tables", []):
+        for row in table.get("rows", []):
+            for field, cell in row.get("cells", {}).items():
+                cells[f"{table['table_id']}|{row['row_id']}|{field}"] = cell
+    return cells
+
+
+def check_revision(before_mapping, after_mapping, before_svg_bytes, after_svg_bytes, allowed_cells=(), allowed_elements=()):
+    """Check that a localized revision leaves every unrelated number/mark intact."""
+    allowed_cells, allowed_elements = set(allowed_cells), set(allowed_elements)
+    before_cells, after_cells = flatten_cells(before_mapping), flatten_cells(after_mapping)
+    changed_cells = sorted(key for key in set(before_cells) | set(after_cells) if before_cells.get(key) != after_cells.get(key))
+    issues = []
+    for key in changed_cells:
+        if key not in allowed_cells:
+            issues.append(f"unapproved source-cell change: {key}")
+    before_maps = {item["mapping_id"]: item for item in before_mapping.get("mappings", [])}
+    after_maps = {item["mapping_id"]: item for item in after_mapping.get("mappings", [])}
+    if len(before_maps) != len(before_mapping.get("mappings", [])) or len(after_maps) != len(after_mapping.get("mappings", [])):
+        issues.append("duplicate mapping IDs in revision input")
+    affected_marks = {item["mark_id"] for item in list(before_maps.values()) + list(after_maps.values()) if f"{item['table_id']}|{item['row_id']}|{item['field']}" in allowed_cells}
+    changed_mappings = sorted(key for key in set(before_maps) | set(after_maps) if before_maps.get(key) != after_maps.get(key))
+    for mapping_id in changed_mappings:
+        before_item, after_item = before_maps.get(mapping_id), after_maps.get(mapping_id)
+        item = after_item or before_item
+        own_cell = f"{item['table_id']}|{item['row_id']}|{item['field']}"
+        if own_cell in allowed_cells:
+            continue
+        if item["mark_id"] not in affected_marks:
+            issues.append(f"mapping changed without an allowed affected mark: {mapping_id}")
+            continue
+        # A dependent error length may move with an allowed y value, but the
+        # other cell's raw/value/unit/identity may not be smuggled into the edit.
+        geometry_fields = {"expected_coordinate", "expected_length"}
+        before_content = {key: value for key, value in (before_item or {}).items() if key not in geometry_fields}
+        after_content = {key: value for key, value in (after_item or {}).items() if key not in geometry_fields}
+        if before_content != after_content:
+            issues.append(f"unapproved mapping content change on affected mark: {mapping_id}")
+    before_root, after_root = ET.fromstring(before_svg_bytes), ET.fromstring(after_svg_bytes)
+    before_ids, before_duplicates = svg_ids_and_duplicates(before_root)
+    after_ids, after_duplicates = svg_ids_and_duplicates(after_root)
+    if before_duplicates or after_duplicates:
+        issues.append("duplicate SVG IDs in revision input")
+    before_marks = {mark["mark_id"]: mark for mark in before_mapping.get("marks", [])}
+    after_marks = {mark["mark_id"]: mark for mark in after_mapping.get("marks", [])}
+    automatically_allowed = set(allowed_elements)
+    for mark_id in affected_marks:
+        mark = after_marks.get(mark_id) or before_marks.get(mark_id)
+        if mark:
+            automatically_allowed.add(mark["svg_id"])
+            prefix = mark["svg_id"] + "-"
+            automatically_allowed.update(element_id for element_id in set(before_ids) | set(after_ids) if element_id.startswith(prefix))
+    if affected_marks:
+        automatically_allowed.add("layer-data")
+    all_ids = set(before_ids) | set(after_ids)
+    changed_elements = []
+    for element_id in sorted(all_ids):
+        if element_id not in before_ids or element_id not in after_ids or xml_semantic(before_ids[element_id]) != xml_semantic(after_ids[element_id]):
+            changed_elements.append(element_id)
+            if element_id not in automatically_allowed:
+                issues.append(f"unapproved SVG element change: {element_id}")
+    # A containing layer may change only through an explicitly affected mark/element.
+    if "layer-data" in changed_elements and not affected_marks and "layer-data" not in allowed_elements:
+        issues.append("layer-data changed without an allowed numeric edit")
+    numeric_marks_checked = 0
+    for mark_id in set(before_marks) & set(after_marks):
+        if mark_id in affected_marks:
+            continue
+        before_group = before_ids.get(before_marks[mark_id]["svg_id"])
+        after_group = after_ids.get(after_marks[mark_id]["svg_id"])
+        if before_group is None or after_group is None:
+            issues.append(f"unrelated mark is missing after revision: {mark_id}")
+            continue
+        numeric_marks_checked += 1
+        numeric_attributes = {"x", "y", "x1", "x2", "y1", "y2", "cx", "cy", "r", "width", "height", "d", "points", "transform"}
+        def numeric_signature(group):
+            signature = []
+            for node in group.iter():
+                values = tuple(sorted((key, value) for key, value in node.attrib.items() if key in numeric_attributes or key.startswith("data-")))
+                text = (node.text or "") if node.tag.rsplit("}", 1)[-1] == "text" else ""
+                signature.append((node.get("id"), node.tag, values, text))
+            return signature
+        if numeric_signature(before_group) != numeric_signature(after_group):
+            issues.append(f"unrelated numeric geometry/data changed for {mark_id}; presentation permission does not authorize numeric edits")
+        for name in ("data-value", "data-raw", "data-unit", "data-mapping-ids"):
+            if before_group.get(name) != after_group.get(name):
+                issues.append(f"unrelated numeric metadata changed for {mark_id}: {name}")
+    return {"schema_version": "1.1", "tool_version": TOOL_VERSION, "status": "pass" if not issues else "fail", "allowed_cells": sorted(allowed_cells), "changed_cells": changed_cells, "changed_mapping_ids": changed_mappings, "affected_mark_ids": sorted(affected_marks), "changed_svg_ids": changed_elements, "unchanged_numeric_marks_checked": numeric_marks_checked, "before_svg_sha256": sha256_bytes(before_svg_bytes), "after_svg_sha256": sha256_bytes(after_svg_bytes), "issues": issues, "note": "This is a localization invariant, not approval of the scientific or visual change. Validate the revised mapping and exports separately."}
 
 
 def luminance(color):
@@ -621,7 +1367,16 @@ def design_audit(data, mapping, style, svg_bytes, final_scale=1.0, min_font=7.0,
     deterministic = svg_bytes == expected
     if not deterministic:
         add("error", "deterministic_rerender", "SVG differs from a fresh render of frozen inputs")
-    report = {"schema_version": "1.0", "tool_version": TOOL_VERSION, "status": "fail" if any(item["severity"] == "error" for item in issues) or (strict and issues) else "pass_with_warnings" if issues else "pass", "issue_counts": {"error": sum(item["severity"] == "error" for item in issues), "warning": sum(item["severity"] == "warning" for item in issues)}, "issues": issues, "final_scale": final_scale, "min_font_size": min_font, "min_stroke": min_stroke, "deterministic_rerender": deterministic, "svg_sha256": sha256_bytes(svg_bytes), "limits": "Text bounds are conservative estimates; actual renderer font substitution, exports, scientific correctness, and statistical validity still require inspection."}
+    recovery = None
+    try:
+        recovery = recover_svg(data, mapping, style, svg_bytes)
+        for issue in recovery["issues"]:
+            add("error", "recovery_" + issue["code"], issue["message"])
+        if recovery["recovered_numeric_values"] != recovery["expected_numeric_values"]:
+            add("error", "recovery_incomplete", f"recovered {recovery['recovered_numeric_values']} of {recovery['expected_numeric_values']} numeric mappings")
+    except (ToolError, ValueError, KeyError, StopIteration) as exc:
+        add("error", "recovery_failure", f"numeric mark recovery could not complete: {exc}")
+    report = {"schema_version": "1.1", "tool_version": TOOL_VERSION, "status": "fail" if any(item["severity"] == "error" for item in issues) or (strict and issues) else "pass_with_warnings" if issues else "pass", "issue_counts": {"error": sum(item["severity"] == "error" for item in issues), "warning": sum(item["severity"] == "warning" for item in issues)}, "issues": issues, "final_scale": final_scale, "min_font_size": min_font, "min_stroke": min_stroke, "deterministic_rerender": deterministic, "numeric_mark_recovery": {"status": recovery["status"] if recovery else "fail", "expected": recovery["expected_numeric_values"] if recovery else None, "recovered": recovery["recovered_numeric_values"] if recovery else 0}, "svg_sha256": sha256_bytes(svg_bytes), "limits": "Text bounds are conservative estimates; actual renderer font substitution, exports, scientific correctness, and statistical validity still require inspection."}
     return report
 
 
@@ -653,94 +1408,22 @@ def png_audit(path: Path, expected_width=None, expected_height=None):
     require(len(raw) == height * stride and all(raw[row*stride] in {0,1,2,3,4} for row in range(height)), "PNG scanlines invalid")
     if expected_width is not None:
         require((width, height) == (expected_width, expected_height), f"PNG dimensions {(width,height)} != {(expected_width,expected_height)}")
-    report = {"width": width, "height": height, "bit_depth": bit_depth, "color_type": "RGB" if color_type == 2 else "RGBA", "crc_zlib": "pass", "warnings": []}
-    try:
-        image_module = importlib.import_module("PIL.Image")
-    except (ImportError, OSError) as exc:
-        warning = f"Pillow unavailable ({exc}); PNG CRC/zlib/scanlines passed, but independent verify/reopen/full-load decoding was not performed."
-        report["pillow"] = {"available": False, "status": "unavailable", "limitation": warning}
-        report["warnings"].append(warning)
-    else:
-        try:
-            with image_module.open(io.BytesIO(data)) as image:
-                image.verify()
-            with image_module.open(io.BytesIO(data)) as image:
-                image.load()
-                require(tuple(image.size) == (width, height), f"Pillow decoded dimensions {image.size} != {(width,height)}")
-            report["pillow"] = {"available": True, "status": "pass", "verify": "pass", "reopen_full_load": "pass", "dimensions": "pass", "version": getattr(image_module, "__version__", "unknown")}
-        except Exception as exc:
-            raise ToolError(f"Pillow PNG verify/reopen/load failed: {exc}") from exc
-    return report
+    return {"width": width, "height": height, "bit_depth": bit_depth, "color_type": "RGB" if color_type == 2 else "RGBA", "crc_zlib": "pass"}
 
 
-def _check_pdf_page_details(page_count, page_size, expected_size):
-    """Fail only on recognized contradictions; unknown page metadata stays a warning."""
-    if page_count is not None:
-        require(page_count == 1, f"PDF must contain exactly one page; recognized page count is {page_count}")
-    if page_size is not None:
-        width, height = page_size
-        require(math.isfinite(width) and math.isfinite(height) and width > 0 and height > 0, f"PDF page size is invalid: {page_size}")
-        if expected_size is not None:
-            expected_width, expected_height = expected_size
-            scale_x, scale_y = width / expected_width, height / expected_height
-            require(abs(scale_x - scale_y) <= 0.002, f"PDF MediaBox/page aspect ratio {page_size} != SVG {(expected_width,expected_height)}")
-            # Numeric SVG dimensions are CSS px. Renderers commonly emit either
-            # matching user units or 72/96=0.75 PDF points per SVG pixel.
-            require(any(abs(scale_x - allowed) <= 0.002 for allowed in (1.0, 0.75)), f"PDF MediaBox/page size {page_size} does not match SVG {(expected_width,expected_height)} at 1.0 or 0.75 scale")
+def pdf_media_box(data):
+    """Read an uncompressed PDF MediaBox; otherwise disclose unknown dimensions."""
+    number_pattern = rb"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
+    matches = list(re.finditer(rb"/MediaBox\s*\[\s*(" + number_pattern + rb")\s+(" + number_pattern + rb")\s+(" + number_pattern + rb")\s+(" + number_pattern + rb")\s*\]", data))
+    if not matches:
+        return None
+    values = [float(item) for item in matches[-1].groups()]
+    width, height = values[2] - values[0], values[3] - values[1]
+    require(all(math.isfinite(value) for value in values) and width > 0 and height > 0, "PDF MediaBox dimensions must be positive and finite")
+    return {"x0": values[0], "y0": values[1], "width_pt": width, "height_pt": height}
 
 
-def _optional_pdf_audit(path: Path, expected_width=None, expected_height=None):
-    expected = (expected_width, expected_height) if expected_width is not None and expected_height is not None else None
-    warnings = []
-    try:
-        pypdf = importlib.import_module("pypdf")
-    except (ImportError, OSError) as exc:
-        warnings.append(f"pypdf unavailable ({exc})")
-    else:
-        try:
-            reader = pypdf.PdfReader(str(path))
-            page_count = len(reader.pages)
-            page_size = None
-            if page_count:
-                box = reader.pages[0].mediabox
-                page_size = (float(box.width), float(box.height))
-            _check_pdf_page_details(page_count, page_size, expected)
-            if page_count and page_size is None:
-                warnings.append("pypdf did not expose a recognizable MediaBox/page size; manual rendered-page size review remains required")
-            return {"backend": "pypdf", "status": "warning" if page_count and page_size is None else "pass", "page_count": page_count, "page_width": page_size[0] if page_size else None, "page_height": page_size[1] if page_size else None, "warnings": warnings}
-        except ToolError:
-            raise
-        except Exception as exc:
-            warnings.append(f"pypdf could not recognize page count/MediaBox ({exc}); trying pdfinfo without treating unknown metadata as a page-count failure")
-    executable = shutil.which("pdfinfo")
-    if executable:
-        try:
-            completed = subprocess.run([executable, str(path)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=20, check=False)
-            if completed.returncode != 0:
-                warnings.append(f"pdfinfo exited {completed.returncode}: {completed.stderr.strip() or completed.stdout.strip()}")
-            else:
-                output = completed.stdout
-                page_match = re.search(r"^Pages:\s*(\d+)\s*$", output, re.M)
-                size_match = re.search(r"^Page size:\s*([0-9.]+)\s+x\s+([0-9.]+)\s+pts", output, re.M)
-                page_count = int(page_match.group(1)) if page_match else None
-                page_size = (float(size_match.group(1)), float(size_match.group(2))) if size_match else None
-                if page_count is None:
-                    warnings.append("pdfinfo did not report a recognizable page count; this is not by itself a validation failure")
-                if page_size is None:
-                    warnings.append("pdfinfo did not report a recognizable page size; manual rendered-page size review remains required")
-                _check_pdf_page_details(page_count, page_size, expected)
-                return {"backend": "pdfinfo", "status": "pass" if page_count is not None and page_size is not None else "warning", "page_count": page_count, "page_width": page_size[0] if page_size else None, "page_height": page_size[1] if page_size else None, "warnings": warnings}
-        except ToolError:
-            raise
-        except (OSError, subprocess.SubprocessError, ValueError) as exc:
-            warnings.append(f"pdfinfo could not recognize page metadata: {exc}")
-    else:
-        warnings.append("pdfinfo executable unavailable")
-    warnings.append("PDF single-page/MediaBox verification unavailable or inconclusive; retain rendered-page visual review.")
-    return {"backend": None, "status": "unavailable", "page_count": None, "page_width": None, "page_height": None, "warnings": warnings}
-
-
-def pdf_audit(path: Path, expected_width=None, expected_height=None):
+def pdf_audit(path: Path):
     data = path.read_bytes()
     header = re.match(rb"%PDF-(\d\.\d)", data)
     require(header is not None and b"%%EOF" in data[-2048:], "PDF header/EOF missing")
@@ -748,10 +1431,8 @@ def pdf_audit(path: Path, expected_width=None, expected_height=None):
     require(matches, "PDF startxref missing")
     offset = int(matches[-1].group(1))
     require(0 <= offset < len(data) and (data[offset:offset+4] == b"xref" or re.match(rb"\d+\s+\d+\s+obj", data[offset:])), "PDF xref offset invalid")
-    report = {"header": "PDF-" + header.group(1).decode(), "xref_eof": "pass", "font_embedding": "unknown; inspect renderer output"}
-    report.update(_optional_pdf_audit(path, expected_width, expected_height))
-    report["page_check"] = {key: report[key] for key in ("backend", "status", "page_count", "page_width", "page_height", "warnings")}
-    return report
+    media_box = pdf_media_box(data)
+    return {"header": "PDF-" + header.group(1).decode(), "xref_eof": "pass", "media_box": media_box, "page_dimensions": "points" if media_box else "unknown; inspect rendered PDF", "font_embedding": "unknown; inspect renderer output"}
 
 
 def program_version(command):
@@ -813,38 +1494,73 @@ def run_renderer(backend, svg_path, png_path=None, pdf_path=None):
     return commands
 
 
+def snapshot_files(paths):
+    return {path: path.read_bytes() if path.exists() else None for path in paths}
+
+
+def restore_files(snapshot):
+    """Restore a known set of output files after a failed multi-file commit."""
+    for path, content in snapshot.items():
+        if content is None:
+            if path.exists():
+                path.unlink()
+        else:
+            atomic_bytes(path, content)
+
+
 def export_svg(svg_path: Path, formats, renderer="auto", out_dir=None, audit_path=None):
     out_dir = out_dir or svg_path.parent
+    out_dir.mkdir(parents=True, exist_ok=True)
     formats = [item.strip() for item in formats.split(",") if item.strip()] if isinstance(formats, str) else list(formats)
-    require(formats and set(formats) <= {"png", "pdf"}, "formats must contain png and/or pdf")
+    require(formats and set(formats) <= {"png", "pdf"} and len(set(formats)) == len(formats), "formats must contain unique png and/or pdf")
+    png_path = out_dir / (svg_path.stem + ".png") if "png" in formats else None
+    pdf_path = out_dir / (svg_path.stem + ".pdf") if "pdf" in formats else None
+    targets = [path for path in (png_path, pdf_path) if path]
+    previous = snapshot_files(targets)
     backend = discover_renderer(renderer)
     record = {key: value for key, value in backend.items() if key != "module"}
-    report = {"schema_version": "1.0", "tool_version": TOOL_VERSION, "svg": str(svg_path), "svg_sha256": sha256_file(svg_path), "requested_formats": formats, "renderer": record, "artifacts": {}, "errors": [], "warnings": []}
+    report = {"schema_version": "1.1", "tool_version": TOOL_VERSION, "svg": str(svg_path), "svg_sha256": sha256_file(svg_path), "requested_formats": formats, "renderer": record, "artifacts": {}, "errors": []}
     if not backend.get("name"):
         report["status"] = "failed"
-        report["errors"].append("No requested SVG renderer is available. Searched: " + "; ".join(backend["attempted"]) + ". SVG retained; no preview claimed.")
+        report["errors"].append("No requested SVG renderer is available. Searched: " + "; ".join(backend["attempted"]) + ". SVG retained; any prior exports were retained; no new preview claimed.")
+        report["preserved_previous_artifacts"] = [{"path": str(path), "sha256": sha256_bytes(content)} for path, content in previous.items() if content is not None]
         if audit_path:
             atomic_json(audit_path, report)
         raise ToolError(report["errors"][0])
-    png_path = out_dir / (svg_path.stem + ".png") if "png" in formats else None
-    pdf_path = out_dir / (svg_path.stem + ".pdf") if "pdf" in formats else None
     try:
-        commands = run_renderer(backend, svg_path, png_path, pdf_path)
-        report["renderer"]["commands"] = commands
-        root = ET.parse(svg_path).getroot()
-        expected = (int(round(float(root.get("width")))), int(round(float(root.get("height")))))
-        for fmt, path in (("png", png_path), ("pdf", pdf_path)):
-            if path:
-                check = png_audit(path, *expected) if fmt == "png" else pdf_audit(path, *expected)
-                report["warnings"].extend(check.get("warnings", []))
-                report["artifacts"][fmt] = {"path": str(path), "sha256": sha256_file(path), "bytes": path.stat().st_size, "audit": check}
+        with tempfile.TemporaryDirectory(prefix=svg_path.stem + ".export.", dir=out_dir) as temporary:
+            temporary = Path(temporary)
+            temp_png = temporary / png_path.name if png_path else None
+            temp_pdf = temporary / pdf_path.name if pdf_path else None
+            commands = run_renderer(backend, svg_path, temp_png, temp_pdf)
+            report["renderer"]["commands"] = commands
+            root = ET.parse(svg_path).getroot()
+            require(sha256_file(svg_path) == report["svg_sha256"], "SVG changed during export; refusing mixed-version previews")
+            expected = (int(round(float(root.get("width")))), int(round(float(root.get("height")))))
+            staged = []
+            for fmt, temp_path, final_path in (("png", temp_png, png_path), ("pdf", temp_pdf, pdf_path)):
+                if temp_path:
+                    check = png_audit(temp_path, *expected) if fmt == "png" else pdf_audit(temp_path)
+                    content = temp_path.read_bytes()
+                    staged.append((final_path, content))
+                    report["artifacts"][fmt] = {"path": str(final_path), "sha256": sha256_bytes(content), "bytes": len(content), "audit": check}
+            try:
+                for path, content in staged:
+                    atomic_bytes(path, content)
+            except OSError:
+                restore_files(previous)
+                raise
         report["status"] = "pass_with_unconfirmed_visual_review"
     except Exception as exc:
-        report["status"] = "partial" if report["artifacts"] else "failed"
+        # Renderer/audit failures never expose a mixture of new and stale previews.
+        restore_files(previous)
+        report["artifacts"] = {}
+        report["status"] = "failed"
         report["errors"].append(str(exc))
+        report["preserved_previous_artifacts"] = [{"path": str(path), "sha256": sha256_bytes(content)} for path, content in previous.items() if content is not None]
         if audit_path:
             atomic_json(audit_path, report)
-        raise ToolError(f"export failed; SVG retained: {exc}") from exc
+        raise ToolError(f"export failed; SVG and prior exports retained transactionally: {exc}") from exc
     if audit_path:
         atomic_json(audit_path, report)
     return report
@@ -853,36 +1569,78 @@ def export_svg(svg_path: Path, formats, renderer="auto", out_dir=None, audit_pat
 def build(data_path, mapping_path, style_path, out_dir, stem="figure", export_formats=None, renderer="auto", final_scale=1.0, min_font=7.0, min_stroke=0.5, strict=False):
     require(ID_RE.fullmatch(stem), "invalid stem")
     data, mapping, style_input = load_json(data_path), load_json(mapping_path), load_json(style_path)
-    style = resolved_style(style_input)
     svg = render_svg(data, mapping, style_input)
     require(svg == render_svg(data, mapping, style_input), "nondeterministic internal render")
+    design = design_audit(data, mapping, style_input, svg, final_scale, min_font, min_stroke, strict)
+    script_bytes = Path(__file__).read_bytes()
     out_dir.mkdir(parents=True, exist_ok=True)
     svg_path = out_dir / (stem + ".svg")
-    atomic_bytes(svg_path, svg)
     script_path = out_dir / "plot_chart.py"
-    atomic_bytes(script_path, Path(__file__).read_bytes())
     design_path = out_dir / "design_audit.json"
-    design = design_audit(data, mapping, style_input, svg, final_scale, min_font, min_stroke, strict)
-    atomic_json(design_path, design)
-    export_report = None
-    export_error = None
-    if export_formats:
-        try:
-            export_report = export_svg(svg_path, export_formats, renderer, out_dir, out_dir / "export_checks.json")
-        except ToolError as exc:
-            export_error = str(exc)
-    audit = {"schema_version": "1.0", "tool_version": TOOL_VERSION, "case_id": data["case_id"], "inputs": {"data": {"path": str(data_path), "sha256": sha256_bytes(canonical_bytes(data))}, "mapping": {"path": str(mapping_path), "sha256": sha256_bytes(canonical_bytes(mapping))}, "style": {"path": str(style_path), "sha256": sha256_bytes(canonical_bytes(style_input))}}, "outputs": {"svg": {"path": str(svg_path), "sha256": sha256_bytes(svg)}, "plot_script": {"path": str(script_path), "sha256": sha256_file(script_path)}, "design_audit": str(design_path)}, "deterministic_svg": True, "design_status": design["status"], "export_status": export_report["status"] if export_report else ("failed" if export_error else "not_requested"), "export_error": export_error, "status": "failed" if export_error or design["status"] == "fail" else "pass_with_unconfirmed_visual_review", "scientific_and_visual_review": "still required"}
-    atomic_json(out_dir / "build_audit.json", audit)
-    if export_error:
-        raise ToolError(export_error)
-    if design["status"] == "fail":
-        raise ToolError("design audit failed; see design_audit.json")
-    return audit
+    export_path = out_dir / "export_checks.json"
+    build_path = out_dir / "build_audit.json"
+    png_path, pdf_path = out_dir / (stem + ".png"), out_dir / (stem + ".pdf")
+    targets = [svg_path, script_path, design_path, export_path, build_path, png_path, pdf_path]
+    previous = snapshot_files(targets)
+    had_previous_build = previous[svg_path] is not None and previous[build_path] is not None
+    export_report, export_error, audit = None, None, None
+    try:
+        atomic_bytes(svg_path, svg)
+        atomic_bytes(script_path, script_bytes)
+        atomic_json(design_path, design)
+        if export_formats and design["status"] != "fail":
+            try:
+                export_report = export_svg(svg_path, export_formats, renderer, out_dir, export_path)
+            except ToolError as exc:
+                export_error = str(exc)
+        elif not export_formats and previous[svg_path] != svg:
+            # A changed final SVG invalidates every prior preview, even if the
+            # old report is missing/stale. Removal is rolled back on failure.
+            removed = []
+            for path in (png_path, pdf_path):
+                if previous[path] is not None:
+                    removed.append({"path": str(path), "sha256": sha256_bytes(previous[path])})
+                    if path.exists():
+                        path.unlink()
+            atomic_json(export_path, {"schema_version": "1.1", "tool_version": TOOL_VERSION, "status": "not_requested", "svg": str(svg_path), "svg_sha256": sha256_bytes(svg), "stale_outputs_removed": removed, "artifacts": {}, "errors": []})
+        audit = {"schema_version": "1.1", "tool_version": TOOL_VERSION, "case_id": data["case_id"], "inputs": {"data": {"path": str(data_path), "sha256": sha256_bytes(canonical_bytes(data))}, "mapping": {"path": str(mapping_path), "sha256": sha256_bytes(canonical_bytes(mapping))}, "style": {"path": str(style_path), "sha256": sha256_bytes(canonical_bytes(style_input))}}, "outputs": {"svg": {"path": str(svg_path), "sha256": sha256_bytes(svg)}, "plot_script": {"path": str(script_path), "sha256": sha256_bytes(script_bytes)}, "design_audit": str(design_path)}, "deterministic_svg": True, "design_status": design["status"], "numeric_mark_recovery": design["numeric_mark_recovery"], "export_status": export_report["status"] if export_report else ("failed" if export_error else "not_requested"), "export_error": export_error, "status": "failed" if export_error or design["status"] == "fail" else "pass_with_unconfirmed_visual_review", "scientific_and_visual_review": "still required"}
+        atomic_json(build_path, audit)
+        if export_error:
+            raise ToolError(export_error)
+        if design["status"] == "fail":
+            raise ToolError("design audit failed; see design_audit.json")
+        return audit
+    except Exception as exc:
+        failed_export = None
+        if export_path.exists():
+            try:
+                failed_export = load_json(export_path)
+            except ToolError:
+                pass
+        restore_files(previous)
+        if audit is None:
+            audit = {"schema_version": "1.1", "tool_version": TOOL_VERSION, "case_id": data.get("case_id"), "status": "failed", "design_status": design["status"], "numeric_mark_recovery": design["numeric_mark_recovery"], "export_status": "failed" if export_error else "not_requested", "export_error": export_error or str(exc), "scientific_and_visual_review": "still required"}
+        if had_previous_build:
+            atomic_json(out_dir / "build_failure.json", audit)
+            atomic_json(out_dir / "design_failure.json", design)
+            if failed_export is not None:
+                atomic_json(out_dir / "export_failure.json", failed_export)
+        else:
+            atomic_json(design_path, design)
+            atomic_json(build_path, audit)
+            if failed_export is not None:
+                atomic_json(export_path, failed_export)
+        if isinstance(exc, ToolError):
+            raise
+        raise ToolError(f"build failed; previous complete outputs restored: {exc}") from exc
 
 
 def update_cell(data_path, mapping_path, table_id, row_id, field, raw, value, unit, source_path, source_sha256, out_data, out_mapping):
     data, mapping = load_json(data_path), load_json(mapping_path)
     require(isinstance(raw, str) and isinstance(unit, str), "raw/unit are required strings")
+    require(isinstance(value, (str, int, float)) and not isinstance(value, bool), "updated value must be a finite number or string")
+    check_json_numbers(value, "updated value")
+    require(out_data != out_mapping, "out-data and out-mapping must be different paths")
     require(isinstance(source_sha256, str) and HEX_RE.fullmatch(source_sha256), "source SHA-256 must be actual lowercase hex")
     source_path = Path(source_path)
     require(source_path.is_file() and sha256_file(source_path) == source_sha256, "source path/hash does not match actual updated source bytes")
@@ -890,6 +1648,9 @@ def update_cell(data_path, mapping_path, table_id, row_id, field, raw, value, un
     row = next(row for row in table["rows"] if row["row_id"] == row_id)
     column = next(column for column in table["columns"] if column["name"] == field)
     require(column["unit"] == unit, "updated unit differs from declared column; perform a separately reviewed unit/schema change")
+    actual_raw = reread_source_cell(source_path, table, row, column)
+    require(actual_raw == raw, f"updated raw literal {raw!r} differs from actual source literal {actual_raw!r}")
+    require(raw_matches_typed_value(actual_raw, value), "updated typed value differs from the actual source literal or is non-finite")
     cell = row["cells"][field]
     before = copy.deepcopy(cell)
     cell.update({"raw": raw, "value": value, "unit": unit, "status": "present"})
@@ -903,9 +1664,14 @@ def update_cell(data_path, mapping_path, table_id, row_id, field, raw, value, un
     for item in matches:
         item["raw"], item["value"], item["unit"] = raw, value, unit
     regenerate_geometry(mapping)
-    atomic_json(out_data, data)
-    atomic_json(out_mapping, mapping)
-    record = {"status": "updated_from_hashed_source", "table_id": table_id, "row_id": row_id, "field": field, "before": before, "after": cell, "source_path": str(source_path), "source_sha256": source_sha256, "affected_mapping_ids": [item["mapping_id"] for item in matches], "note": "Caller must have reread the actual cell and reviewed locators; this command does not infer scientific data."}
+    previous = snapshot_files([out_data, out_mapping])
+    try:
+        atomic_json(out_data, data)
+        atomic_json(out_mapping, mapping)
+    except Exception:
+        restore_files(previous)
+        raise
+    record = {"status": "updated_from_hashed_source", "table_id": table_id, "row_id": row_id, "field": field, "before": before, "after": cell, "source_path": str(source_path), "source_sha256": source_sha256, "affected_mapping_ids": [item["mapping_id"] for item in matches], "unchanged_cell_count": sum(len(row["cells"]) for item in data["tables"] for row in item["rows"]) - 1, "note": "Caller must have reread the actual cell and reviewed locators; this command does not infer scientific data."}
     return record
 
 
@@ -932,6 +1698,24 @@ def build_parser():
     for name in ("data", "mapping", "style", "svg"):
         p.add_argument("--" + name, type=Path, required=True)
     p.add_argument("--output", type=Path, required=True); p.add_argument("--final-scale", type=float, default=1.0); p.add_argument("--min-font-size", type=float, default=7.0); p.add_argument("--min-stroke", type=float, default=0.5); p.add_argument("--strict", action="store_true")
+    p = sub.add_parser("recover-marks", help="independently recover each numeric mark from SVG geometry and reverse source cells")
+    for name in ("data", "mapping", "style", "svg"):
+        p.add_argument("--" + name, type=Path, required=True)
+    p.add_argument("--output", type=Path, required=True)
+    p = sub.add_parser("reverse-lookup", help="trace a mark, cell, or frozen data row to exact source locators")
+    p.add_argument("--mapping", type=Path, required=True)
+    query = p.add_mutually_exclusive_group(required=True)
+    query.add_argument("--mark"); query.add_argument("--cell"); query.add_argument("--row")
+    p.add_argument("--output", type=Path, required=True)
+    p = sub.add_parser("audit-source", help="reread frozen cells from actual CSV/XLSX and report row/column/raw/value discrepancies")
+    p.add_argument("--mapping", type=Path, required=True)
+    p.add_argument("--output", type=Path, required=True)
+    p = sub.add_parser("check-revision", help="verify that only explicitly allowed cells/elements changed")
+    p.add_argument("--before-mapping", type=Path, required=True); p.add_argument("--after-mapping", type=Path, required=True)
+    p.add_argument("--before-svg", type=Path, required=True); p.add_argument("--after-svg", type=Path, required=True)
+    p.add_argument("--allow-cell", action="append", default=[], help="allowed TABLE_ID|ROW_ID|FIELD; repeatable")
+    p.add_argument("--allow-element", action="append", default=[], help="allowed SVG ID; repeatable")
+    p.add_argument("--output", type=Path, required=True)
     p = sub.add_parser("update-cell", help="apply a reread hashed-source cell and regenerate mapping geometry/indexes")
     p.add_argument("--data", type=Path, required=True); p.add_argument("--mapping", type=Path, required=True); p.add_argument("--table", required=True); p.add_argument("--row", required=True); p.add_argument("--field", required=True); p.add_argument("--raw", required=True); p.add_argument("--value", required=True, help="typed JSON value, e.g. 1.8 or \"A\""); p.add_argument("--unit", required=True); p.add_argument("--source", type=Path, required=True); p.add_argument("--source-sha256", required=True); p.add_argument("--out-data", type=Path, required=True); p.add_argument("--out-mapping", type=Path, required=True); p.add_argument("--record", type=Path, required=True)
     return parser
@@ -944,14 +1728,23 @@ def legacy_main(argv):
     parser.add_argument("--png", type=Path); parser.add_argument("--pdf", type=Path); parser.add_argument("--renderer", default="auto")
     args = parser.parse_args(argv)
     data, mapping, style = load_json(args.data), load_json(args.mapping), load_json(args.style)
-    atomic_bytes(args.output, render_svg(data, mapping, style))
-    if args.png or args.pdf:
-        formats = ",".join(name for name, value in (("png", args.png), ("pdf", args.pdf)) if value)
-        report = export_svg(args.output, formats, args.renderer, args.output.parent, args.output.parent / "export_checks.json")
-        if args.png and Path(report["artifacts"]["png"]["path"]) != args.png:
-            shutil.copyfile(report["artifacts"]["png"]["path"], args.png)
-        if args.pdf and Path(report["artifacts"]["pdf"]["path"]) != args.pdf:
-            shutil.copyfile(report["artifacts"]["pdf"]["path"], args.pdf)
+    svg = render_svg(data, mapping, style)
+    default_png, default_pdf = args.output.parent / (args.output.stem + ".png"), args.output.parent / (args.output.stem + ".pdf")
+    paths = [args.output, default_png, default_pdf, args.output.parent / "export_checks.json"]
+    paths.extend(path for path in (args.png, args.pdf) if path)
+    previous = snapshot_files(paths)
+    try:
+        atomic_bytes(args.output, svg)
+        if args.png or args.pdf:
+            formats = ",".join(name for name, value in (("png", args.png), ("pdf", args.pdf)) if value)
+            report = export_svg(args.output, formats, args.renderer, args.output.parent, args.output.parent / "export_checks.json")
+            if args.png:
+                atomic_bytes(args.png, Path(report["artifacts"]["png"]["path"]).read_bytes())
+            if args.pdf:
+                atomic_bytes(args.pdf, Path(report["artifacts"]["pdf"]["path"]).read_bytes())
+    except Exception:
+        restore_files(previous)
+        raise
     print(f"plotted {args.output}")
     return 0
 
@@ -982,6 +1775,30 @@ def main(argv=None):
             report = design_audit(load_json(args.data), load_json(args.mapping), load_json(args.style), args.svg.read_bytes(), args.final_scale, args.min_font_size, args.min_stroke, args.strict)
             atomic_json(args.output, report)
             print(f"design {report['status']}: {report['issue_counts']}")
+            if report["status"] == "fail":
+                return 1
+        elif args.command == "recover-marks":
+            report = recover_svg(load_json(args.data), load_json(args.mapping), load_json(args.style), args.svg.read_bytes())
+            atomic_json(args.output, report)
+            print(f"numeric recovery {report['status']}: {report['recovered_numeric_values']}/{report['expected_numeric_values']}")
+            if report["status"] == "fail":
+                return 1
+        elif args.command == "reverse-lookup":
+            kind = "mark" if args.mark is not None else "cell" if args.cell is not None else "row"
+            query = args.mark if kind == "mark" else args.cell if kind == "cell" else args.row
+            report = reverse_lookup(load_json(args.mapping), kind, query)
+            atomic_json(args.output, report)
+            print(f"reverse lookup: {len(report['reverse_links'])} mapping link(s), {len(report['frozen_rows'])} frozen row(s)")
+        elif args.command == "audit-source":
+            report = audit_source_mapping(load_json(args.mapping), True)
+            atomic_json(args.output, report)
+            print(f"source audit {report['status']}: {len(report['issues'])} issue(s)")
+            if report["status"] == "fail":
+                return 1
+        elif args.command == "check-revision":
+            report = check_revision(load_json(args.before_mapping), load_json(args.after_mapping), args.before_svg.read_bytes(), args.after_svg.read_bytes(), args.allow_cell, args.allow_element)
+            atomic_json(args.output, report)
+            print(f"revision {report['status']}: {len(report['changed_cells'])} cell(s), {report['unchanged_numeric_marks_checked']} unrelated numeric mark(s) checked")
             if report["status"] == "fail":
                 return 1
         elif args.command == "update-cell":

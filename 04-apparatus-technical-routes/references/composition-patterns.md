@@ -2,6 +2,10 @@
 
 Choose the pattern that matches the source; do not invent a pipe, port, stage, or recycle path to make the page look complete.
 
+## Physical setup versus operating workflow
+
+Use separate named panels/layers when the workorder needs both. The setup shows instrument, sample, environment and control objects with named boundary ports; the workflow shows operations, decisions, branch/merge points, terminal and failure states. Link the two through stable entity/step IDs, not by redrawing a temporal dependency as a pipe. For every channel read forward from supply/sample to destination and backward from destination to source, checking medium, direction, label, condition and units. Pressure-sense, signal, optical-beam and temporal routes remain distinct from bulk material transport.
+
 ## Pattern A — serial apparatus train
 Lay out the main equipment left-to-right (or top-to-bottom), with each unit's inlet/outlet ports on the route side. Keep unit labels above and medium/condition labels below. Draw physical connections as plain lines and flows as directed arrows with medium labels. Keep the reading direction consistent.
 
@@ -18,10 +22,12 @@ Use horizontal phases or vertical work packages with a consistent time axis only
 Use a dominant overall schematic and bounded insets for a port detail, section, or operating state. Label every inset with its source and scale/zoom relation. Do not duplicate unit labels inconsistently.
 
 ## Visual grammar
-- Ports sit on the owning unit's boundary and have a visible, uniquely identified anchor (`data-port-id` or stable `port-*` ID); flow arrows begin/end at those declared ports.
-- Material, energy, and information use distinguishable line patterns and visible labels.
-- A directed flow has a marker only at its `to` end; do not add an unexplained start arrow. Counterflow is a separate evidenced flow.
-- Numbered steps use a single numbering convention; generated numbers are marked generated. Badge numbers match exactly through `data-step-number` or standalone text.
+- Ports sit on the owning unit's boundary at declared coordinates; connections and flow arrows begin/end at those exact named ports.
+- A directed flow path follows IR `from`→`to` and carries one local `marker-end`; a crossing without a shared declared port is not a junction.
+- Material/bulk, pressure, energy, signal/information, and beam routes use distinguishable line patterns and visible labels; pressure lines do not imply bulk flow.
+- Cross-subsystem paths use explicit source-bound waypoints and never cross unrelated equipment.
+- Decision conditions and failure targets are visible; failure/retry routes are not silently converted to normal chronological dependencies.
+- Numbered steps use a single numbering convention; generated numbers are marked generated.
 - Keep connections, flows, steps, labels, and legend on separate layers.
 
 ## Final check

@@ -60,22 +60,24 @@ Inspect PNGs at a size where small text is readable. Contact sheets help identif
 
 ## CLI
 
+Set `SKILL_DIR` to the installed directory containing `SKILL.md` (normally `/skills/weekly-skill` in the official harness), then use the absolute helper paths below.
+
 Inspect any actual package:
 
 ```bash
-python scripts/audit_deck.py inspect-pptx --pptx /input/template.pptx --report /app/work/template_inspection.json
+python "$SKILL_DIR/scripts/audit_deck.py" inspect-pptx --pptx /input/template.pptx --report /app/work/template_inspection.json
 ```
 
-Initialize or non-destructively fill missing contract fields:
+Initialize or non-destructively fill missing contract fields with type-appropriate empty values (`0` for integer/number, `false` for boolean, and the declared string/array/object/container shapes):
 
 ```bash
-python scripts/audit_deck.py init-result --case /input/case.json --output /app/output/result.json
+python "$SKILL_DIR/scripts/audit_deck.py" init-result --case /input/case.json --output /app/output/result.json
 ```
 
 Optional helper for a fully resolved plan; manual template application remains the default:
 
 ```bash
-python scripts/apply_template.py --plan /app/output/deck_plan.json --template /input/template.pptx --starting-deck /input/starting_deck.pptx --output-dir /app/output --min-font-pt 12
+python "$SKILL_DIR/scripts/apply_template.py" --plan /app/output/deck_plan.json --template /input/template.pptx --starting-deck /input/starting_deck.pptx --output-dir /app/output --min-font-pt 12
 ```
 
 Every slide is added through the named actual template layout. Source title/body placeholders are rebound semantically; other editable shape XML is retained. Related image/chart/embedding parts are cloned into the destination package and relationship IDs remapped. Original notes, plan notes, media, and hyperlinks are preserved where available. Pictures use contain-fit after uniform bounds correction. Required footers/page numbers reuse or clone actual layout placeholders before considering a documented bounded shape.
@@ -83,18 +85,18 @@ Every slide is added through the named actual template layout. Source title/body
 Export the exact final PPTX and then supply actual page review:
 
 ```bash
-python scripts/render_deck.py --pptx /app/output/presentation.pptx --output-dir /app/output --expected-slides 12 --exporter auto
-python scripts/render_deck.py --pptx /app/output/presentation.pptx --output-dir /app/output --expected-slides 12 --exporter auto --review /app/work/page_review.json --require-reviewed
+python "$SKILL_DIR/scripts/render_deck.py" --pptx /app/output/presentation.pptx --output-dir /app/output --expected-slides 12 --exporter auto
+python "$SKILL_DIR/scripts/render_deck.py" --pptx /app/output/presentation.pptx --output-dir /app/output --expected-slides 12 --exporter auto --review /app/work/page_review.json --require-reviewed
 ```
 
-Review JSON has ordered `slides` records. Each contains `slide`, `status`, nonempty page-specific `observations`, and exactly the checks `layout`, `bounds`, `fonts`, `colors`, `figures`, `footer`, `notes_sources`, `export_consistency`, with values `pass`/`fail`/`unknown`/`not_applicable`. No-review export leaves page quality unknown. `--exporter python` is a disclosed limited direct renderer, not Office-fidelity proof.
+Review JSON has ordered `slides` records. Each contains `slide`, `status`, nonempty page-specific `observations`, and exactly the checks `layout`, `bounds`, `fonts`, `colors`, `figures`, `footer`, `notes_sources`, `export_consistency`, with values `pass`/`fail`/`unknown`/`not_applicable`. Review syntax is validated before publication. No-review export leaves **every** page check `unknown`, including `export_consistency`. PDF and previews are staged as one generation; a publication error restores the prior PDF/PNG set. `--exporter python` is a disclosed limited direct renderer, not Office-fidelity proof.
 
 Audit final delivery:
 
 ```bash
-python scripts/audit_deck.py audit --case /input/case.json --output /app/output --template /input/template.pptx --starting-deck /input/starting_deck.pptx --expected-slides 12 --expected-seconds 720 --min-font-pt 12 --report /app/output/audit_report.json
+python "$SKILL_DIR/scripts/audit_deck.py" audit --case /input/case.json --output /app/output --template /input/template.pptx --starting-deck /input/starting_deck.pptx --expected-slides 12 --expected-seconds 720 --min-font-pt 12 --report /app/output/audit_report.json
 ```
 
-The inspector returns nonzero for invalid packages or broken required relationships. The auditor additionally fails missing artifacts/contract fields, wrong slide/time counts, absent notes/source maps, unknown/mismatched layouts, unpreserved template layout or master placeholder geometry, changed theme fingerprints, out-of-bounds objects, explicit fonts below the floor, uncropped image aspect distortion, invalid PDF/PNG files, missing/failed page-level review records, and malformed change records. It also checks final PPTX/PDF SHA-256 continuity, actual export operations, plan/evidence/notes consistency, and preservation of starting-slide notes/image media. Pre-existing starting-deck layout defects are warnings when the final deck repairs them; unreadable/corrupt inputs still fail. Text-fit/unknown inheritance and unsupported features remain explicit warnings requiring visual adjudication.
+The inspector returns nonzero for invalid packages or broken required relationships. It checks every internal relationship target and every XML/VML `r:*` reference, rejects duplicate relationship IDs and duplicate/nonpositive `p:cNvPr` shape IDs (including grouped shapes), reports graphic-frame chart/table identity, resolves placeholder type + idx + shape ID and slide/layout/master effective geometry, and verifies notes-to-slide back-links. The auditor additionally fails missing artifacts/contract fields, declared contract-type mismatches, wrong slide/time counts, absent notes/source maps, unknown/mismatched layouts, unpreserved template layout or master placeholder geometry, changed theme fingerprints, out-of-bounds objects, explicit fonts below the floor, uncropped image aspect distortion, invalid PDF/PNG files, missing/failed page-level review records, and malformed change records. It also checks final PPTX/PDF SHA-256 continuity, actual export operations, plan/evidence/notes consistency, and preservation of starting-slide notes/image media. Pre-existing starting-deck layout defects are warnings when the final deck repairs them; unreadable/corrupt inputs still fail. Text-fit/unknown inheritance and unsupported features remain explicit warnings requiring visual adjudication.
 
 Diagnostics are sorted and JSON is deterministic. Audit failures exit `1`; malformed CLI/input exits `2`. No technical result is a scientific-quality certification.

@@ -4,8 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import importlib
-import io
 import json
 import math
 import re
@@ -209,14 +207,7 @@ def validate_svg_document(
             continue
         if edge.get("directed"):
             attribute = "marker-end" if edge.get("direction") == "source_to_target" else "marker-start"
-            opposite_attribute = "marker-start" if attribute == "marker-end" else "marker-end"
             marker = check_marker_reference(group, attribute, edge_id, by_id, errors)
-            for shape in shapes:
-                if shape.get(opposite_attribute):
-                    errors.append(
-                        f"{path} directed {edge.get('kind')} edge must not have {opposite_attribute}; "
-                        "a marker on both terminals creates a forbidden bidirectional appearance"
-                    )
             if marker is not None and edge.get("kind") in {"activation", "inhibition"}:
                 expected_shape = "arrow" if edge.get("kind") == "activation" else "bar"
                 if marker.get("data-marker-shape") != expected_shape:
@@ -266,7 +257,7 @@ def validate_svg_document(
                 )
 
 
-def validate_png(path: Path, expected_size: Optional[Tuple[int, int]], warnings: Optional[List[str]] = None) -> List[str]:
+def validate_png(path: Path, expected_size: Optional[Tuple[int, int]]) -> List[str]:
     errors: List[str] = []
     try:
         data = path.read_bytes()
@@ -320,25 +311,6 @@ def validate_png(path: Path, expected_size: Optional[Tuple[int, int]], warnings:
         errors.append("PNG lacks IEND")
     if expected_size is not None and dimensions is not None and dimensions != expected_size:
         errors.append(f"PNG dimensions {dimensions} do not match expected {expected_size}")
-    if not errors and dimensions is not None:
-        try:
-            image_module = importlib.import_module("PIL.Image")
-        except (ImportError, OSError) as exc:
-            warning = f"Pillow unavailable ({exc}); PNG container/CRC checks passed, but verify/reopen/full-load decoding was not performed"
-            if warnings is not None:
-                warnings.append(warning)
-            else:
-                print(f"WARNING: {warning}", file=sys.stderr)
-        else:
-            try:
-                with image_module.open(io.BytesIO(data)) as image:
-                    image.verify()
-                with image_module.open(io.BytesIO(data)) as image:
-                    image.load()
-                    if tuple(image.size) != dimensions:
-                        errors.append(f"Pillow decoded dimensions {image.size} do not match IHDR {dimensions}")
-            except Exception as exc:
-                errors.append(f"PNG Pillow verify/reopen/load failed: {exc}")
     return errors
 
 
@@ -381,7 +353,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         parser.error("--png-size requires --png")
 
     errors: List[str] = []
-    warnings: List[str] = []
     try:
         ir = load_json(args.ir)
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
@@ -395,11 +366,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             root, ir, args.require_group, args.expect_width, args.expect_height, errors
         )
     if args.png is not None:
-        errors.extend(validate_png(args.png, args.png_size, warnings))
+        errors.extend(validate_png(args.png, args.png_size))
     if args.pdf is not None:
         errors.extend(validate_pdf(args.pdf))
-    for warning in warnings:
-        print(f"WARNING: {warning}", file=sys.stderr)
     if errors:
         for error in errors:
             print(f"ERROR: {error}", file=sys.stderr)

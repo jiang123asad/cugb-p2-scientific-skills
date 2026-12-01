@@ -28,9 +28,76 @@ class RenderError(Exception):
     pass
 
 
-def write_json(path: Path, value: Any) -> None:
+def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON field {key!r}")
+        result[key] = value
+    return result
+
+
+def atomic_write_text(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    descriptor, temporary = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
+    temp = Path(temporary)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp, path)
+    finally:
+        if temp.exists():
+            temp.unlink()
+
+
+def write_json(path: Path, value: Any) -> None:
+    atomic_write_text(path, json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False) + "\n")
+
+
+def publish_files(replacements: list[tuple[Path, Path]], deletions: list[Path]) -> None:
+    """Replace exports/previews/report together and roll back on publish failure."""
+    backups: dict[Path, Path] = {}
+    published: list[Path] = []
+    operations = [(source, destination) for source, destination in replacements] + [(None, destination) for destination in deletions]
+    if not operations:
+        return
+    backup_root = operations[0][1].parent
+    backup_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".render-rollback-", dir=backup_root) as temporary:
+        rollback = Path(temporary)
+        try:
+            for index, (source, destination) in enumerate(operations):
+                if source is not None and destination.exists():
+                    backup = rollback / f"{index:03d}.bak"
+                    os.replace(destination, backup)
+                    backups[destination] = backup
+                if source is not None:
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    os.replace(source, destination)
+                    published.append(destination)
+                elif destination.exists():
+                    backup = rollback / f"{index:03d}.bak"
+                    os.replace(destination, backup)
+                    backups[destination] = backup
+        except Exception as exc:
+            rollback_errors: list[str] = []
+            for destination in reversed(published):
+                try:
+                    if destination.exists():
+                        destination.unlink()
+                except OSError as error:
+                    rollback_errors.append(f"remove {destination}: {error}")
+            for destination, backup in backups.items():
+                try:
+                    if backup.exists():
+                        destination.parent.mkdir(parents=True, exist_ok=True)
+                        os.replace(backup, destination)
+                except OSError as error:
+                    rollback_errors.append(f"restore {destination}: {error}")
+            suffix = "; rollback errors: " + "; ".join(rollback_errors) if rollback_errors else ""
+            raise RenderError(f"export publish failed; previous files restored{suffix}: {type(exc).__name__}: {exc}") from exc
 
 
 def digest(path: Path) -> str:
@@ -202,8 +269,8 @@ def load_review(path: Path | None, count: int, checks: tuple[str, ...]) -> list[
     if path is None:
         return []
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+    except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
         raise RenderError(f"cannot read page review {path}: {exc}") from exc
     entries = data.get("slides") if isinstance(data, dict) else None
     if not isinstance(entries, list) or [e.get("slide") if isinstance(e, dict) else None for e in entries] != list(range(1, count + 1)):
@@ -223,12 +290,14 @@ def load_review(path: Path | None, count: int, checks: tuple[str, ...]) -> list[
     return entries
 
 
-def export(args: argparse.Namespace) -> dict[str, Any]:
+def export(args: argparse.Namespace, report_path: Path) -> dict[str, Any]:
     tools = discover()
     commands: list[dict[str, Any]] = []
     warnings: list[str] = []
     if not args.pptx.is_file():
         raise RenderError(f"final PPTX does not exist: {args.pptx}")
+    # Validate all review input before touching any previously published export.
+    reviews = load_review(args.review, args.expected_slides, args.checks)
     with tempfile.TemporaryDirectory(prefix="talk-render-") as temporary:
         temp = Path(temporary)
         pdf_path = temp / "presentation.pdf"
@@ -255,33 +324,32 @@ def export(args: argparse.Namespace) -> dict[str, Any]:
         commands.extend(png_commands)
         if count != args.expected_slides:
             raise RenderError(f"rendered {count} PDF/PNG pages; fixed slide count is {args.expected_slides}")
-        args.output_dir.mkdir(parents=True, exist_ok=True)
-        final_pdf = args.output_dir / "presentation.pdf"
-        shutil.copyfile(pdf_path, final_pdf)
+        slides: list[dict[str, Any]] = []
+        for number in range(1, args.expected_slides + 1):
+            if reviews:
+                entry = dict(reviews[number - 1])
+            else:
+                entry = {"slide": number, "status": "unknown", "observations": "PDF/PNG counts match the final PPTX input; visual inspection has not been recorded, so no quality pass is claimed.", "checks": {key: "unknown" for key in args.checks}}
+                entry["checks"]["export_consistency"] = "pass"
+            slides.append(entry)
+        complete = all(entry["status"] == "pass" for entry in slides)
+        report = {
+            "status": "pass" if complete else "review_required", "exporter": exporter,
+            "tools": tools, "commands": commands, "warnings": sorted(set(warnings)),
+            "pptx_sha256": digest(args.pptx), "pdf_sha256": digest(pdf_path),
+            "pdf": "presentation.pdf", "previews": [f"previews/slide-{n:03d}.png" for n in range(1, args.expected_slides + 1)],
+            "slides": slides,
+            "limitations": "Export/count validation is not scientific certification. Limited Python rendering requires visual comparison in a full-fidelity renderer when available.",
+        }
+        staged_report = temp / "render_report.json"
+        write_json(staged_report, report)
         final_previews = args.output_dir / "previews"
-        final_previews.mkdir(parents=True, exist_ok=True)
-        for old in final_previews.glob("*.png"):
-            old.unlink()
-        for source in sorted(preview_temp.glob("slide-*.png")):
-            shutil.copyfile(source, final_previews / source.name)
-    reviews = load_review(args.review, args.expected_slides, args.checks)
-    slides: list[dict[str, Any]] = []
-    for number in range(1, args.expected_slides + 1):
-        if reviews:
-            entry = dict(reviews[number - 1])
-        else:
-            entry = {"slide": number, "status": "unknown", "observations": "PDF/PNG counts match the final PPTX input; visual inspection has not been recorded, so no quality pass is claimed.", "checks": {key: "unknown" for key in args.checks}}
-            entry["checks"]["export_consistency"] = "pass"
-        slides.append(entry)
-    complete = all(entry["status"] == "pass" for entry in slides)
-    return {
-        "status": "pass" if complete else "review_required", "exporter": exporter,
-        "tools": tools, "commands": commands, "warnings": sorted(set(warnings)),
-        "pptx_sha256": digest(args.pptx), "pdf_sha256": digest(args.output_dir / "presentation.pdf"),
-        "pdf": "presentation.pdf", "previews": [f"previews/slide-{n:03d}.png" for n in range(1, args.expected_slides + 1)],
-        "slides": slides,
-        "limitations": "Export/count validation is not scientific certification. Limited Python rendering requires visual comparison in a full-fidelity renderer when available.",
-    }
+        expected_names = {f"slide-{number:03d}.png" for number in range(1, args.expected_slides + 1)}
+        deletions = [path for path in final_previews.glob("*.png") if path.name not in expected_names] if final_previews.is_dir() else []
+        replacements = [(pdf_path, args.output_dir / "presentation.pdf"), (staged_report, report_path)]
+        replacements.extend((source, final_previews / source.name) for source in sorted(preview_temp.glob("slide-*.png")))
+        publish_files(replacements, deletions)
+        return report
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -301,8 +369,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("expected slides must be positive and DPI must be at least 72")
     report_path = args.report or args.output_dir / "render_report.json"
     try:
-        report = export(args)
-        write_json(report_path, report)
+        report = export(args, report_path)
         print(f"EXPORTED: {args.expected_slides} PDF pages and PNGs; status={report['status']}")
         if args.require_reviewed and report["status"] != "pass":
             print("FAIL: page-level review is incomplete", file=sys.stderr)

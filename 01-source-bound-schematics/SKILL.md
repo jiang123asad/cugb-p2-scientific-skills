@@ -25,9 +25,11 @@ Do **not** trigger for numerical/statistical chart computation, chart-method sel
 
 ### 1. Inventory and immutable source identity
 
-Record each source as `S1`, `S2`, … with its absolute runtime path, byte SHA-256, media kind, and available source version. A filename is not a version. Distinguish source version, IR version, element version, and export version. Keep the source bytes unchanged.
+Record each source as `S1`, `S2`, … with its absolute runtime path, byte SHA-256, media kind, and available source version. A filename is not a version. Distinguish source version, IR version, element version, and export version. Keep the source bytes unchanged. Read the primary source figure together with its caption and the actual workorder; a caption alone cannot establish visual geometry.
 
-For UTF-8 text, use a zero-based UTF-8 byte interval `[start,end)` and exact decoded `quote`; also record one-based lines for human review. `validate-ir` recomputes hashes and slices the actual bytes. For PDF, record the original hash and one-based page plus a page-aware extraction sidecar and exact character interval; the locator remains incomplete until the page text and quote validate. See [references/ir-and-audit.md](references/ir-and-audit.md).
+Before drawing, write a compact source-view brief in `/app/work`: the question the figure answers; source panel/viewpoint (plan, section, perspective, exploded, data-flow, or other); visible entities and their order; physical shapes/relative proportions that must survive; every connection's actual endpoints; exact labels/units/panel IDs; and explicit simplifications or exclusions. State `not to scale` unless proportions are supported. Do not mix views or infer occluded geometry. For a source figure, use a validated `pdf_page_region` locator (page, bounded PDF-point box, coordinate origin, hashed extraction sidecar) in addition to text quotes where available; visual review is still required because a region locator does not interpret the pixels.
+
+For UTF-8 text, use a zero-based UTF-8 byte interval `[start,end)` and exact decoded `quote`; also record one-based lines for human review. `validate-ir` recomputes hashes and slices the actual bytes. For PDF text, record the original hash and one-based page plus a page-aware extraction sidecar and exact character interval; the locator remains incomplete until the page text and quote validate. See [references/ir-and-audit.md](references/ir-and-audit.md).
 
 ### 2. Extract an explicit IR, not an image prompt
 
@@ -54,9 +56,13 @@ Do not use decorative arrows. Keep groups, nodes, attributes, relations, labels,
 
 ### 4. Deterministic layout and source-preserving edit
 
-Run `render` to obtain the same geometry and bytes for the same normalized IR and tool version. Automatic layout uses stable IDs, explicit semantic ranks, containment bounds, relation-aware spacing, and no randomness or wall-clock values. It is a readable baseline, not a promise of publication-quality composition. Run `audit-design` at the **actual final scale** and repair reported overflow, collisions, connector ambiguity/crossings, small text/strokes, contrast, missing non-color cues, and legend/source-map gaps; set explicit `layout` boxes only when needed. `verify-rerender` must pass on the delivered SVG, not merely on an intermediate.
+Choose the route from the evidence, not from convenience. **Geometry-led** means position, shape, view direction, containment, or relative size is scientifically meaningful: preserve those constraints with reviewed explicit `layout` boxes and source-region references; the bundled rectangles are insufficient when real silhouettes are required, so use an available native/vector editor and retain per-element IDs rather than pretending auto-layout is faithful. **Topology-led** means only entities and connections matter: automatic layout is optional and may be used as a readable baseline. Never force automatic layout on a geometry-led source.
 
-For an edit request, copy the prior IR/SVG into `/app/work` and make a **targeted IR change**: retain unchanged entity IDs, source refs, layout, labels, and element versions; increment only affected element versions and append old/new values, rationale, and new evidence to their change records. Re-render exports from the revised IR and run `audit-edit` on before/after IR and SVG. It checks source hashes, unchanged scientific SVG elements, version/change-record drift, and removals. Never regenerate the whole scientific model from a screenshot, overwrite original sources, or silently delete an element that became unsupported. Record deletion in an IR `edit_record` with rationale/evidence and explain it.
+Run `render` to obtain the same geometry and SVG bytes for the same normalized IR and tool version. Automatic layout uses stable IDs, explicit semantic ranks, containment bounds, relation-aware spacing, and no randomness or wall-clock values. It is a readable baseline, not a promise of publication-quality composition. Run `audit-design` at the **actual final/reference scale** and inspect at both that scale and full size; repair reported overflow, clipped strokes, collisions, detached ports, connector ambiguity/crossings, small text/strokes, contrast, missing non-color cues, and legend/source-map gaps. Set explicit `layout` boxes only when needed. `verify-rerender` must pass on the delivered SVG, not merely on an intermediate. Internal layer/marker/legend IDs start with `_`, which cannot collide with valid scientific IDs; scientific IDs and text stay stable and editable.
+
+For an IR-driven edit request, copy the prior IR/SVG into `/app/work` and make a **targeted IR change**: retain unchanged entity IDs, source refs, layout, labels, and element versions; increment only affected element versions and append old/new values, rationale, and new evidence to their change records. Re-render exports from the revised IR and run `audit-edit` on before/after IR and SVG. It checks source hashes, unchanged scientific SVG elements, version/change-record drift, and removals. Never regenerate the whole scientific model from a screenshot, overwrite original sources, or silently delete an element that became unsupported. Record deletion in an IR `edit_record` with rationale/evidence and explain it.
+
+When the request is an **in-place native SVG wording edit**, keep the original untouched and use `local-edit` instead of rebuilding. It requires the target ID, exact expected old text and expected old version, a distinct new version, rationale/evidence, and a separate output/audit. It patches exactly one simple text node plus `data-version`, rejects zero/multiple matches and duplicate IDs, and preserves every other byte. Re-export the edited native SVG with an actually available renderer and visually inspect it. The tool does not certify the scientific justification; unsupported text remains unsupported. For geometry or multi-node edits, use the IR/`audit-edit` route or a native editor with an equivalent before/after diff.
 
 ### 5. Render real deliverables and audit them
 
@@ -66,9 +72,11 @@ The standard-library renderer writes:
 - `schematic.png`: an actual zlib/PNG raster with declared pixel dimensions and RGB color;
 - `schematic.pdf`: an actual vector PDF with page geometry and parseable xref;
 - `export_audit.json`: selected renderer/version/commands, hashes, byte sizes, dimensions, per-element export records, and warnings;
-- `design_audit.json`: executable final-size overflow/collision/connector/contrast/non-color-cue/legend/source-map checks and a byte-identical rerender result.
+- `design_audit.json`: executable final-size overflow/clipping/collision/connector/contrast/non-color-cue/legend/source-map checks and a byte-identical rerender result.
 
-`render --renderer auto` selects CairoSVG when actually importable, then a discovered `rsvg-convert`, Inkscape, or `vl-convert` executable; it records the real backend and export commands. Use an explicitly named backend to make unavailability an error. The dependency-free PNG/PDF backend is the fallback preview: its small bitmap/Helvetica text is not publication typography, non-ASCII fallback text may be replaced, and PDF base fonts are **not embedded**. The audit must say so. Use only a renderer available in the declared runtime resources; never claim font embedding, visual inspection, or export success without inspecting the actual output.
+Rendering is staged: all five bundle files are published only after export and requested strict checks succeed. A failed attempt writes `<stem>.render_failure.json` and preserves the prior self-consistent bundle; do not mistake that preserved bundle for output from the failed IR. The failure record contains the attempted IR's case ID/errors when available and hashes of preserved files.
+
+`render --renderer auto` selects CairoSVG when actually importable, then a discovered `rsvg-convert`, Inkscape, or `vl-convert` executable; it records the real backend and export commands. Use an explicitly named backend to make unavailability an error. The dependency-free PNG/PDF backend is the fallback preview: it retains entity/attribute/relation labels, the shared legend mapping, uncertainty annotation, arrow/bar grammar, and canvas background, but its small bitmap/Helvetica text is not publication typography, non-ASCII or unsupported fallback text may be replaced, and PDF base fonts are **not embedded**. The audit must say so. Use only a renderer available in the declared runtime resources; never claim font embedding, visual inspection, or export success without inspecting the actual output.
 
 Validate XML, relations, source hashes/spans, layer IDs, PNG signature/IHDR/chunks, PDF header/xref/EOF, artifact existence, and final-size design. A passing structural/export/design audit is not scientific approval. Obtain requested human confirmation when the task requires it; otherwise leave it explicitly unconfirmed.
 
@@ -103,6 +111,13 @@ python "$TOOL" audit-edit --before-ir /app/work/before.ir.json --after-ir /app/w
   --before-svg /app/work/before.svg --after-svg /app/output/schematic.svg \
   --output /app/output/edit_audit.json
 
+# Optional native SVG wording edit; no input overwrite or whole-file serialization.
+# Use actual source-supported old/new text and actual element versions.
+python "$TOOL" local-edit --input /app/work/before.svg --output /app/output/schematic.svg \
+  --element-id R_CAUSE --expected-old "activates" --new-text "stimulates" \
+  --expected-version 1 --new-version 2 --rationale "source-supported wording revision" \
+  --evidence "S1 exact locator in the reviewed IR" --audit /app/output/local_edit_audit.json
+
 # Verify final contract keys, exact case_id, paths, design status, and per-element records.
 python "$TOOL" audit-result --case /input/case.json --result /app/output/result.json \
   --artifact-dir /app/output
@@ -119,7 +134,7 @@ Do not mark complete until all applicable checks have machine-readable evidence 
 | Task completion | Re-read `task.md` and `output_contract`; map every requested panel, relation, annotation, format, and edit to an existing file and element ID. Run `audit-result`; retain missing work as `partial`. |
 | Correctness | Compare each visible entity/relation/direction/polarity/attribute to the validated IR quote; run `validate-ir` and inspect final PNG/PDF. A layout pass never overrides wrong semantics. |
 | Completeness | Check all required layers, legend entries, labels, sourced units, panel IDs, uncertainties, and exports. `audit-design` must have no error; disclose unrequested or unsupported elements rather than padding. |
-| Verifiability | Deliver `ir.json` only if permitted, exact source refs, per-element versions/change/export records, renderer commands, artifact hashes, `design_audit.json`, `rerender_check.json`, and `edit_audit.json` for edits. |
+| Verifiability | Deliver `ir.json` only if permitted, exact source text/region refs, per-element versions/change/export records, renderer commands, artifact hashes, `design_audit.json`, `rerender_check.json`, and `edit_audit.json` or `local_edit_audit.json` for edits. |
 | Use gain and efficiency | When comparison evidence is requested, rerun the same frozen input/canvas/export settings and record actual elapsed time, manual repair count, and before/after hashes. Do not claim a gain, score, or baseline without an actual run. Prefer targeted IR edits over redrawing. |
 | Final visual quality | Inspect at requested physical/pixel size for reading order, alignment, whitespace, arrow attachment/crossings, clipping, font substitution/tofu, contrast, and distinguishability without color. Repair and rerun **all** affected audits. |
 
@@ -133,7 +148,7 @@ Use `status:"complete"` only when required source validation, editable source, r
 - `contradiction`: incompatible sourced statements, with both locators preserved;
 - `runtime_failure`: parser/renderer/filesystem/tool failure, with actual command/error and completed artifacts retained.
 
-Do not convert one category into another. Do not hide a failure by deleting earlier partial output. Write result updates to a temporary file in `/app/work`, then replace `result.json` atomically. Report exact unresolved element IDs and avoid unsupported numerical precision or units.
+Do not convert one category into another. Do not hide a failure by deleting earlier partial output. Write result updates to a temporary file in `/app/work`, then replace `result.json` atomically. After a failed staged render, retain its `<stem>.render_failure.json` as a runtime failure and keep result paths pointed only to the preserved bundle whose hashes/version you have verified; never assign the attempted IR's status to stale artifacts. Report exact unresolved element IDs and avoid unsupported numerical precision or units.
 
 ## Rubric gate and case router
 
@@ -153,4 +168,4 @@ If an actual-effect item is missing, fix it before adding polish. A green struct
 
 ## Limits and self-check
 
-The included renderer supports the five relation types above and simple rectangular schematics; it does not perform scientific inference, statistical plotting, arbitrary SVG editing, OCR, PDF text extraction, advanced path routing, CMYK conversion, font discovery/embedding, or journal-specific compliance certification. Complex figures may need explicit layout and an available external renderer. A non-ASCII fallback preview must carry a warning even when files are structurally valid. Final self-check: exact case/contract, all elements sourced, all relations semantically correct, original sources unchanged, deterministic rebuild, targeted edit history, editable text/layers, real exports opened or structurally inspected, and uncertainties/status synchronized.
+The included renderer supports the five relation types above and simple rectangular schematics; it does not perform scientific inference, statistical plotting, OCR, PDF text extraction, advanced path routing, CMYK conversion, font discovery/embedding, or journal-specific compliance certification. `local-edit` is deliberately limited to one unambiguous simple SVG text node and its version; it does not edit arbitrary paths, nested `tspan` structures, geometry, or Office files. Complex figures may need explicit layout, a native vector editor, and an available external renderer. A non-ASCII fallback preview must carry a warning even when files are structurally valid. Final self-check: exact case/contract, source view and simplifications stated, all elements sourced, all relations semantically correct, original sources unchanged, deterministic rebuild, targeted edit history, editable text/layers, real exports opened or structurally inspected, and uncertainties/status synchronized.

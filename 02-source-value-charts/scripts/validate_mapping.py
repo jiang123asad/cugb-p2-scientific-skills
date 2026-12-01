@@ -36,20 +36,37 @@ def reject_constant(value):
     raise ValueError("non-finite/nonstandard JSON number: %s" % value)
 
 
+def check_json_numbers(value, path="$"):
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValueError("non-finite JSON number at %s" % path)
+    if isinstance(value, dict):
+        for key, child in value.items():
+            check_json_numbers(child, path + "." + key)
+    elif isinstance(value, list):
+        for pos, child in enumerate(value):
+            check_json_numbers(child, "%s[%d]" % (path, pos))
+
+
 def load_json(path):
     with open(path, "r", encoding="utf-8") as handle:
-        return json.load(handle, object_pairs_hook=no_duplicate_keys,
-                         parse_constant=reject_constant)
+        value = json.load(handle, object_pairs_hook=no_duplicate_keys,
+                          parse_constant=reject_constant)
+    check_json_numbers(value)
+    return value
 
 
 def is_num(value):
-    return (isinstance(value, (int, float)) and not isinstance(value, bool)
-            and math.isfinite(value))
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def require_id(item, path, errors, field="id"):
     value = item.get(field) if isinstance(item, dict) else None
-    if not isinstance(value, str) or not ID_RE.match(value):
+    if not isinstance(value, str) or not ID_RE.fullmatch(value):
         errors.append(path + ": " + field + " must match " + ID_RE.pattern)
         return None
     return value
@@ -110,7 +127,7 @@ def close(actual, expected, tolerance):
     return is_num(actual) and is_num(expected) and abs(actual - expected) <= tolerance
 
 
-def check_expected(mapping, path, scale, errors, warnings):
+def check_expected(mapping, path, scale, errors, warnings, representation=None):
     value = mapping.get("value")
     channel = mapping.get("channel")
     tolerance = mapping.get("tolerance", 1e-6)
@@ -122,7 +139,10 @@ def check_expected(mapping, path, scale, errors, warnings):
         if isinstance(domain, list) and value not in domain:
             errors.append(path + ": categorical value is absent from scale domain")
         return
-    if not is_num(value) or scale.get("type") not in {"linear", "log"}:
+    if scale.get("type") not in {"linear", "log"}:
+        return
+    if not is_num(value):
+        errors.append(path + ": numeric scale mapping requires a finite numeric value")
         return
     if not finite_pair(scale.get("domain")) or not finite_pair(scale.get("range")):
         return
@@ -133,7 +153,8 @@ def check_expected(mapping, path, scale, errors, warnings):
         return
     if channel == "error":
         return
-    if channel in {"x", "y"} or (channel in {"error_low", "error_high"} and "expected_length" not in mapping):
+    is_bound = channel in {"error_low", "error_high"} and representation == "bounds"
+    if channel in {"x", "y"} or is_bound:
         low, high = sorted(scale["domain"])
         if value < low or value > high:
             warnings.append(path + ": value lies outside the declared scale domain")
@@ -214,6 +235,22 @@ def validate(data, verify_source_hashes=False):
         rows = index_items(table.get("rows"), path + ".rows", errors, "row_id")
         table_columns[table_id] = columns
         table_rows[table_id] = rows
+        seen_source_columns = {}
+        for name, column in columns.items():
+            source_column = column.get("source_column")
+            if isinstance(source_column, str) and source_column.strip():
+                key = source_column.strip().upper()
+                if key in seen_source_columns:
+                    errors.append(path + ": duplicate source_column " + key + " for fields " + seen_source_columns[key] + " and " + name)
+                seen_source_columns[key] = name
+        seen_source_rows = {}
+        for row_id, row in rows.items():
+            source_row = row.get("source_row")
+            if isinstance(source_row, (str, int)) and not isinstance(source_row, bool):
+                key = str(source_row)
+                if key in seen_source_rows:
+                    errors.append(path + ": duplicate source_row " + key + " for row IDs " + seen_source_rows[key] + " and " + row_id)
+                seen_source_rows[key] = row_id
         if not columns:
             errors.append(path + ": at least one valid column is required")
         for name, column in columns.items():
@@ -327,7 +364,7 @@ def validate(data, verify_source_hashes=False):
         elif isinstance(unit, str) and unit != "unitless" and unit not in label:
             errors.append(path + ": non-unitless unit must appear literally in label")
         label_svg_id = scale.get("label_svg_id")
-        if not isinstance(label_svg_id, str) or not ID_RE.match(label_svg_id):
+        if not isinstance(label_svg_id, str) or not ID_RE.fullmatch(label_svg_id):
             errors.append(path + ": label_svg_id must match " + ID_RE.pattern)
         domain = scale.get("domain")
         if scale_type in {"linear", "log"}:
@@ -347,7 +384,7 @@ def validate(data, verify_source_hashes=False):
                     if set(tick_ids) != set(domain):
                         errors.append(path + ": tick_svg_ids keys must exactly equal the category domain")
                     for category, tick_id in tick_ids.items():
-                        if not isinstance(tick_id, str) or not ID_RE.match(tick_id):
+                        if not isinstance(tick_id, str) or not ID_RE.fullmatch(tick_id):
                             errors.append(path + ": tick SVG ID for " + repr(category) + " is invalid")
         if not finite_pair(scale.get("range")):
             errors.append(path + ": range must contain two finite numbers")
@@ -358,7 +395,7 @@ def validate(data, verify_source_hashes=False):
         path = "marks." + mark_id
         check_locators(mark, path, set(sources), errors)
         svg_id = mark.get("svg_id")
-        if not isinstance(svg_id, str) or not ID_RE.match(svg_id):
+        if not isinstance(svg_id, str) or not ID_RE.fullmatch(svg_id):
             errors.append(path + ": svg_id must match " + ID_RE.pattern)
         elif svg_id in svg_ids:
             errors.append(path + ": duplicate svg_id " + svg_id)
@@ -418,7 +455,12 @@ def validate(data, verify_source_hashes=False):
             scale = scales[scale_id]
             if mapping.get("unit") != scale.get("unit"):
                 errors.append(path + ": mapping and scale units differ")
-            check_expected(mapping, path, scale, errors, warnings)
+            representation = series.get(series_id, {}).get("error", {}).get("representation")
+            check_expected(mapping, path, scale, errors, warnings, representation)
+            if mapping.get("channel") in {"error", "error_low", "error_high"}:
+                y_mapping = next((m for m in data.get("mappings", []) if isinstance(m, dict) and m.get("series_id") == series_id and m.get("row_id") == row_id and m.get("channel") == "y"), None)
+                if y_mapping is not None and y_mapping.get("scale_id") != scale_id:
+                    errors.append(path + ": error and y mappings must use the same scale")
         key = table_id + "|" + row_id + "|" + str(field)
         cell_index.setdefault(key, []).append(mapping_id)
         mappings_by_series_row.setdefault((series_id, row_id), []).append(mapping)
@@ -536,7 +578,7 @@ def validate(data, verify_source_hashes=False):
             if legend.get("style") != series[series_id].get("style"):
                 errors.append(path + ": style differs from series style")
         svg_id = legend.get("svg_id")
-        if not isinstance(svg_id, str) or not ID_RE.match(svg_id):
+        if not isinstance(svg_id, str) or not ID_RE.fullmatch(svg_id):
             errors.append(path + ": svg_id must match " + ID_RE.pattern)
         elif svg_id in legend_svg_ids:
             errors.append(path + ": duplicate legend svg_id " + svg_id)

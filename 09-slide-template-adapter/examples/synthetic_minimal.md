@@ -49,16 +49,16 @@ The final slide relationships must point to the actual `Title` and `Evidence` la
 
 `result.json` starts with every contract field plus `case_id`, honest partial status, and empty unfinished arrays/objects. It is updated after inspection, PPTX creation, real PDF/two-PNG export, source-map verification, and visual review. No PDF or PNG is represented by a renamed text file.
 
-Run these commands from the actual installed Skill root (the directory containing `SKILL.md`):
+Set `SKILL_DIR` to the actual installed Skill root (the directory containing `SKILL.md`), then run:
 
 ```bash
-python scripts/audit_deck.py inspect-pptx --pptx /input/synthetic_template.pptx --report /app/work/template_inspection.json
-python scripts/audit_deck.py init-result --case /input/case.json --output /app/output/result.json
-python scripts/apply_template.py --plan /app/output/deck_plan.json --template /input/synthetic_template.pptx --starting-deck /input/synthetic_start.pptx --output-dir /app/output --min-font-pt 12
-python scripts/render_deck.py --pptx /app/output/presentation.pptx --output-dir /app/output --expected-slides 2 --exporter auto
+python "$SKILL_DIR/scripts/audit_deck.py" inspect-pptx --pptx /input/synthetic_template.pptx --report /app/work/template_inspection.json
+python "$SKILL_DIR/scripts/audit_deck.py" init-result --case /input/case.json --output /app/output/result.json
+python "$SKILL_DIR/scripts/apply_template.py" --plan /app/output/deck_plan.json --template /input/synthetic_template.pptx --starting-deck /input/synthetic_start.pptx --output-dir /app/output --min-font-pt 12
+python "$SKILL_DIR/scripts/render_deck.py" --pptx /app/output/presentation.pptx --output-dir /app/output --expected-slides 2 --exporter auto
 # Supply actual per-page observations before final audit:
-python scripts/render_deck.py --pptx /app/output/presentation.pptx --output-dir /app/output --expected-slides 2 --exporter auto --review /app/work/page_review.json --require-reviewed
-python scripts/audit_deck.py audit --case /input/case.json --output /app/output --template /input/synthetic_template.pptx --starting-deck /input/synthetic_start.pptx --expected-slides 2 --expected-seconds 120 --min-font-pt 12 --report /app/output/audit_report.json
+python "$SKILL_DIR/scripts/render_deck.py" --pptx /app/output/presentation.pptx --output-dir /app/output --expected-slides 2 --exporter auto --review /app/work/page_review.json --require-reviewed
+python "$SKILL_DIR/scripts/audit_deck.py" audit --case /input/case.json --output /app/output --template /input/synthetic_template.pptx --starting-deck /input/synthetic_start.pptx --expected-slides 2 --expected-seconds 120 --min-font-pt 12 --report /app/output/audit_report.json
 ```
 
 A successful audit is expected only after actual valid files and all required companion records exist. Even then it certifies only the listed technical checks, not the scientific statement or presentation quality.

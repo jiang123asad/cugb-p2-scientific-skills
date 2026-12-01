@@ -170,14 +170,63 @@ Use only an available renderer. Record its exact invocation, version, exit code,
 
 Container checks cannot replace this inspection. If export or inspection fails, retain logs, update uncertainty/limitations and status, and reference only artifacts that actually exist. Save `result.json` incrementally after IR validation, SVG creation, each export, validation, and final inspection. Preserve the exact original contract at every update.
 
-## 6. Validator CLI and limits
+## 6. Implemented tool CLIs, inputs, artifacts, and limits
+
+All paths below resolve tools through `$SKILL_DIR`; do not substitute a hardcoded installation path. The CLI forms are the implemented argparse interfaces. Run `--help` on the actual script if a diagnostic requires confirmation.
+
+### 6.1 Source-data charts: `chart_tool.py`
 
 ```bash
-python /skills/weekly-skill/scripts/validate_ir.py IR.json --strict
-python /skills/weekly-skill/scripts/validate_svg.py FIGURE.svg --ir IR.json \
+python "$SKILL_DIR/scripts/chart_tool.py" SPEC.json \
+  --source SOURCE.csv --output NEW_OR_EMPTY_DIRECTORY
+```
+
+`SPEC.json` is one object. Required nonempty string fields are `kind` (`line`, `scatter`, or `bar`), `x`, `y`, `title`, `x_label`, `y_label`, and `source_locator`. `x` and `y` are **explicit CSV column names**, as are optional `group` and `error`; the tool never guesses a mapping or parses labels as data. Optional fields are `error_label`, two increasing finite `y_limits`, `missing: "skip"`, `x_unit`, `y_unit`, `error_unit`, and boolean `synthetic`. Unknown metadata is retained in the source map but does not create a data mapping.
+
+The CSV is the sole source of plotted values. X/Y are numeric for line/scatter; bar X values are categorical. Missing cells fail unless `missing: "skip"` is explicit, in which case original row numbers/reasons are recorded. NaN/infinity, duplicate X within a group, and negative errors fail; replicates are not silently averaged or overwritten. `error` is only a source-provided, nonnegative, symmetric Y-error column and is never estimated. Bar category order follows first appearance among included rows and its Y axis includes zero; line X values are sorted numerically within each group.
+
+On success the new or empty output directory contains exactly `chart.svg`, `chart.png`, `chart.pdf`, `chart_source_map.json`, and `chart_build.json`, with source/input hashes, per-row locators/raw cells/parsed values, inclusion/skip status, units, series, versions, checks, warnings, and artifact hashes. Matplotlib with a usable Agg backend is required and must already be available. Pillow and pypdf, when available, add PNG reload/dimension and PDF page/MediaBox checks; absence is reported as unavailable/warning, not passed. The tool performs no statistical analysis, mechanism inference, or causal interpretation. Inspect actual chart exports visually; structural checks do not establish scientific correctness.
+
+### 6.2 Controlled local edits: `edit_svg.py`
+
+```bash
+python "$SKILL_DIR/scripts/edit_svg.py" PLAN.json \
+  --source ORIGINAL_EDITABLE.svg --output EDIT_DIRECTORY
+```
+
+`PLAN.json` is an object with an `operations` array. Every operation requires nonempty `id`, `field`, and `reason`, plus `expected` (current string value or `null` for absent) and string `value`. `field: "text"` edits a direct DOM text node only; structured text with child elements is refused rather than discarded. Other fields must be in the script’s presentation-attribute allowlist or match its controlled lowercase `data-*` pattern. Event handlers, `href`/`:href`, active-content values, and external `url(...)` references are rejected; only internal `url(#id)` references are accepted. Geometry, document structure, topology, and scientific identity are not inferred or generally editable through this interface.
+
+Every `expected` value is checked against the current source, making stale plans fail. Success writes `edited.svg` and `edit_report.json` with original/edited SHA-256, before/after operation records, touched IDs, and serialization limits. Failure writes a `status: "failed"` report and removes a stale `edited.svg` from that dedicated output directory. The original is not overwritten. ElementTree reserializes the complete XML document: requested DOM values and unrelated nodes are preserved structurally, but whitespace, namespace prefixes, attribute order, and empty-element spelling need not be byte-identical. Do not call this byte-preserving editing.
+
+After an evidenced mechanism edit, synchronize the IR/evidence/change log, rerun both validators where applicable, and pass the resulting `edited.svg`—not the original or an intermediate—to `export_svg.py`. Compare unaffected content and inspect the real revised render. Raster-only sources remain outside source-preserving vector editing.
+
+### 6.3 Real exports: `export_svg.py`
+
+```bash
+python "$SKILL_DIR/scripts/export_svg.py" FINAL.svg \
+  --output EXPORT_DIRECTORY [--stem SINGLE_FILENAME_STEM] [--dpi POSITIVE_INTEGER]
+```
+
+Defaults are `--stem figure` and `--dpi 96`; a stem is one filename stem, not a path. The positional `figure` must be the **same final SVG** used for both PNG and PDF, whether newly drawn or produced by `edit_svg.py`. The tool parses the source, rejects empty/non-SVG input and DOCTYPE/ENTITY declarations, and discovers an actual renderer in this order: Inkscape, `rsvg-convert`, the CairoSVG Python module, then a real headless Chromium-family browser. Browser fallback is considered only when all three dedicated renderers are unavailable. It discovers `chromium`, `chromium-browser`, `google-chrome`, `google-chrome-stable`, `microsoft-edge`, or `msedge` on `PATH`; on Windows it also checks the standard `ProgramFiles` Google Chrome and Microsoft Edge application paths. It does not install a renderer or fabricate a browser result.
+
+For the browser fallback, each render command loads the final SVG by `file:` URI with `--headless` and `--disable-gpu`, plus `--no-sandbox` on Linux. PNG uses `--screenshot` and a window size derived from the SVG dimensions/viewBox and requested DPI; PDF uses `--print-to-pdf` with `--no-pdf-header-footer`. The browser must actually create both outputs from that same SVG. Success commits `<stem>.png` and `<stem>.pdf` together and writes `export_checks.json` plus renderer-version/PNG/PDF stdout and stderr logs. The report records the final source path/hash, renderer and real version command/value, exact render commands/exits, stdout/stderr log paths, output paths/real SHA-256 hashes/sizes, warnings, limitations, and status. Pillow and pypdf provide additional checks only when available. Any renderer failure or failed available PNG/PDF check returns nonzero, records `status: "failed"`, and does not commit placeholder or partial previews as success.
+
+The export tests’ mock renderers, including the mock browser, verify subprocess plumbing, failure handling, command flags, file-URI source selection, and genuine test containers only; they never require a locally installed browser. **A mock browser test is not a real browser render, just as a mock renderer test is not validation by real Inkscape/rsvg-convert/CairoSVG.** Runtime export still requires discovered-renderer execution and visual inspection of actual PNG and rendered PDF pages; browser fallback does not remove that requirement.
+
+### 6.4 IR and SVG validators
+
+```bash
+python "$SKILL_DIR/scripts/validate_ir.py" IR.json --strict
+python "$SKILL_DIR/scripts/validate_svg.py" FIGURE.svg --ir IR.json \
   [--png FIGURE.png] [--pdf FIGURE.pdf] \
   [--expect-width LITERAL] [--expect-height LITERAL] \
   [--png-size WIDTHxHEIGHT] [--require-group ID]
 ```
 
-Both scripts print errors to stderr and return nonzero on invalid input, malformed JSON/XML, failed checks, or unreadable/missing files. Success returns 0. `--strict` enables ambiguity/uncertainty cross-checks in the IR validator. SVG validation always validates the supplied IR strictly. The scripts do not access a network, install software, render files, establish biological truth, verify locators against source content, assess aesthetic quality, or perform visual inspection.
+`--require-group` is repeatable. `--png-size` requires `--png`. Both scripts print errors to stderr and return nonzero on invalid input, malformed JSON/XML, failed checks, or unreadable/missing files. Success returns 0. `--strict` enables mechanism-legend and ambiguity/uncertainty cross-checks in the IR validator. SVG validation always validates the supplied IR strictly.
+
+The validators do not access a network, install software, render files, establish biological truth, verify locators against source content, assess aesthetic quality, or perform visual inspection. Run SVG validation before export for structure and again with actual exports when containers/dimensions must be checked; export and inspect after any subsequent edit.
+
+## 7. Related work and provenance boundary
+
+The public project [bohrium-bio-diagram at commit `14b53977415244c39a6a03d0cbe7e256cfe60237`](https://github.com/wxrunofficial-bit/bohrium-bio-diagram/tree/14b53977415244c39a6a03d0cbe7e256cfe60237) may be cited as related work. The referenced project declares no license in that reference; no code was copied from it. Its existence is not evidence for any runtime biological statement, and no repository content substitutes for actual case sources.

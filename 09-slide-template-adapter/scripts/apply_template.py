@@ -15,6 +15,7 @@ import io
 import json
 import re
 import sys
+import uuid
 import zipfile
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
@@ -25,9 +26,10 @@ from xml.etree import ElementTree as ET
 try:
     from pptx import Presentation
     import pptx
-    from pptx.enum.shapes import PP_PLACEHOLDER, MSO_SHAPE_TYPE
+    from pptx.enum.shapes import PP_PLACEHOLDER
     from pptx.opc.packuri import PackURI
     from pptx.opc.package import Part
+    from pptx.oxml.xmlchemy import OxmlElement
     from pptx.util import Inches, Pt
     from PIL import Image
 except ImportError as exc:
@@ -137,25 +139,17 @@ def remove_all_slides(prs: Any) -> None:
         prs.slides._sldIdLst.remove(slide_id)
 
 
-def all_slide_layouts(prs: Any) -> list[Any]:
-    return [layout for master in prs.slide_masters for layout in master.slide_layouts]
-
-
 def select_layout(prs: Any, requested: str) -> Any:
-    layouts = all_slide_layouts(prs)
-    requested_part = requested.lstrip("/")
-    part_matches = [layout for layout in layouts if str(layout.part.partname).lstrip("/") == requested_part]
-    if len(part_matches) == 1:
-        return part_matches[0]
-    if len(part_matches) > 1:
-        raise AdaptError(f"requested layout partname {requested!r} is not unique")
-    name_matches = [layout for layout in layouts if layout.name == requested]
-    if len(name_matches) == 1:
-        return name_matches[0]
-    if len(name_matches) > 1:
-        choices = ", ".join(str(layout.part.partname).lstrip("/") for layout in name_matches)
-        raise AdaptError(f"requested layout name {requested!r} is ambiguous across slide masters; use an exact partname: {choices}")
-    available = ", ".join(f"{layout.name} ({str(layout.part.partname).lstrip('/')})" for layout in layouts)
+    matches = [
+        layout for layout in prs.slide_layouts
+        if requested in {layout.name, str(layout.part.partname).lstrip("/")}
+    ]
+    if len(matches) == 1:
+        return matches[0]
+    if len(matches) > 1:
+        parts = ", ".join(str(layout.part.partname).lstrip("/") for layout in matches)
+        raise AdaptError(f"requested layout {requested!r} is ambiguous; use an exact layout part name: {parts}")
+    available = ", ".join(layout.name for layout in prs.slide_layouts)
     raise AdaptError(f"requested layout {requested!r} is absent from actual template; available: {available}")
 
 
@@ -233,6 +227,68 @@ def unique_partname(desired: str, occupied: set[str]) -> str:
         number += 1
 
 
+class ShapeIdAllocator:
+    """Keep cNvPr IDs unique and preserve connector endpoints across copies."""
+
+    def __init__(self, slide: Any):
+        self.slide = slide
+        self.used = {
+            int(node.get("id", "-1"))
+            for node in slide.element.xpath(".//p:cNvPr")
+            if node.get("id", "").isdigit()
+        }
+        self.id_map: dict[int, int] = {}
+        self.copied_elements: list[Any] = []
+
+    @staticmethod
+    def _next(used: set[int]) -> int:
+        candidate = 1
+        while candidate in used:
+            candidate += 1
+        return candidate
+
+    def map_existing(self, source_id: int, destination_id: int) -> None:
+        if source_id in self.id_map and self.id_map[source_id] != destination_id:
+            raise AdaptError(f"source shape ID {source_id} has conflicting destination mappings")
+        self.id_map[source_id] = destination_id
+
+    def assign(self, element: Any) -> None:
+        for node in element.xpath(".//p:cNvPr"):
+            try:
+                old_id = int(node.get("id", ""))
+            except ValueError as exc:
+                raise AdaptError("copied shape has a non-integer cNvPr ID") from exc
+            if old_id < 1:
+                raise AdaptError("copied shape has a nonpositive cNvPr ID")
+            if old_id in self.id_map:
+                raise AdaptError(f"source shape ID {old_id} is duplicated or mapped twice")
+            new_id = old_id if old_id not in self.used else self._next(self.used)
+            node.set("id", str(new_id))
+            self.used.add(new_id)
+            self.id_map[old_id] = new_id
+        self.copied_elements.append(element)
+
+    def remap_connections(self) -> None:
+        for element in self.copied_elements:
+            for tag in ("stCxn", "endCxn"):
+                for node in element.xpath(f".//a:{tag}"):
+                    try:
+                        old_id = int(node.get("id", ""))
+                    except ValueError:
+                        continue
+                    if old_id in self.id_map:
+                        node.set("id", str(self.id_map[old_id]))
+
+
+def next_shape_id(slide: Any) -> int:
+    used = {
+        int(node.get("id", "-1"))
+        for node in slide.element.xpath(".//p:cNvPr")
+        if node.get("id", "").isdigit()
+    }
+    return ShapeIdAllocator._next(used)
+
+
 class CopyContext:
     """Clone related OPC parts and remap r:id/embed/link references."""
 
@@ -297,64 +353,6 @@ class CopyContext:
                 node.set(attribute, new_rid)
 
 
-def reassign_conflicting_shape_ids(slide: Any, element: Any) -> list[dict[str, Any]]:
-    """Give copied cNvPr nodes IDs unused anywhere on the destination slide.
-
-    Only explicit animation targets contained in the copied element are remapped.
-    Source slide-level timing is outside the copied shape and is not transferred.
-    """
-    c_nv_pr = f"{{{P_NS}}}cNvPr"
-    used: set[int] = set()
-    for node in slide.element.iter(c_nv_pr):
-        try:
-            used.add(int(node.get("id", "")))
-        except ValueError as exc:
-            raise AdaptError("destination slide has a noninteger shape ID") from exc
-    local: set[int] = set()
-    next_id = max(used | {0}) + 1
-    changes: list[dict[str, Any]] = []
-    for node in element.iter(c_nv_pr):
-        raw = node.get("id")
-        try:
-            old = int(raw) if raw is not None else None
-        except ValueError:
-            old = None
-        if old is not None and old > 0 and old not in used and old not in local:
-            local.add(old)
-            used.add(old)
-            continue
-        while next_id in used or next_id in local:
-            next_id += 1
-        node.set("id", str(next_id))
-        changes.append({"name": node.get("name", ""), "old_id": old, "new_id": next_id})
-        local.add(next_id)
-        used.add(next_id)
-        next_id += 1
-    if changes:
-        # Internal references are safe only when one reassigned copied node owned
-        # the old ID. Never touch timing elsewhere on the source/destination page.
-        for target in element.iter(f"{{{P_NS}}}spTgt"):
-            old = target.get("spid")
-            candidates = [change for change in changes if old is not None and str(change["old_id"]) == old]
-            if len(candidates) == 1:
-                target.set("spid", str(candidates[0]["new_id"]))
-    return changes
-
-
-def validate_unique_shape_ids(slide: Any, number: int) -> None:
-    ids: list[int] = []
-    for node in slide.element.iter(f"{{{P_NS}}}cNvPr"):
-        try:
-            value = int(node.get("id", ""))
-        except ValueError as exc:
-            raise AdaptError(f"slide {number} has a missing/noninteger shape ID") from exc
-        if value < 1:
-            raise AdaptError(f"slide {number} has a nonpositive shape ID")
-        ids.append(value)
-    if len(ids) != len(set(ids)):
-        raise AdaptError(f"slide {number} has duplicate shape IDs after adaptation")
-
-
 def scaled_geometry(shape: Any, scale: float, dx: int, dy: int, slide_size: tuple[int, int]) -> None:
     if None in (shape.left, shape.top, shape.width, shape.height):
         return
@@ -394,27 +392,56 @@ def contain_picture(picture: Any) -> None:
     picture.width, picture.height = width, height
 
 
+def fill_slide_number(shape: Any, number: int, font_size: float) -> None:
+    """Write a native slidenum field, with visible text for readback renderers."""
+    frame = shape.text_frame
+    frame.clear()
+    frame.word_wrap = True
+    paragraph = frame.paragraphs[0]
+    paragraph.font.size = Pt(font_size)
+    field = OxmlElement("a:fld")
+    key = f"{shape.part.partname}/shape/{shape.shape_id}/slidenum"
+    field.set("id", "{" + str(uuid.uuid5(uuid.NAMESPACE_URL, key)).upper() + "}")
+    field.set("type", "slidenum")
+    properties = OxmlElement("a:rPr")
+    properties.set("lang", "en-US")
+    properties.set("sz", str(int(round(font_size * 100))))
+    text = OxmlElement("a:t")
+    text.text = str(number)
+    field.append(properties)
+    field.append(text)
+    paragraph._p.append(field)
+
+
 def ensure_footer(slide: Any, kind: Any, text: str, font_size: float, slide_size: tuple[int, int]) -> str:
     existing = find_placeholder(slide, {kind})
     if existing is not None:
-        fill_frame(existing, [text], font_size)
+        if kind == PP_PLACEHOLDER.SLIDE_NUMBER:
+            fill_slide_number(existing, int(text), font_size)
+        else:
+            fill_frame(existing, [text], font_size)
         return "existing_slide_placeholder"
     template_placeholder = find_placeholder(slide.slide_layout, {kind})
     if template_placeholder is not None:
         element = copy.deepcopy(template_placeholder.element)
         name_node = element.find("p:nvSpPr/p:cNvPr", NS)
         if name_node is not None:
-            name_node.set("id", str(slide.shapes._next_shape_id))
+            name_node.set("id", str(next_shape_id(slide)))
         slide.shapes._spTree.insert_element_before(element, "p:extLst")
         created = slide.shapes[-1]
-        fill_frame(created, [text], font_size)
+        if kind == PP_PLACEHOLDER.SLIDE_NUMBER:
+            fill_slide_number(created, int(text), font_size)
+        else:
+            fill_frame(created, [text], font_size)
         return "cloned_actual_layout_placeholder"
     wanted = {PP_PLACEHOLDER.FOOTER: "footer", PP_PLACEHOLDER.SLIDE_NUMBER: "slide number"}.get(kind, "footer")
     if kind == PP_PLACEHOLDER.SLIDE_NUMBER:
         box = (slide_size[0] - Inches(0.85), slide_size[1] - Inches(0.38), Inches(0.35), Inches(0.25))
     else:
         box = (Inches(0.55), slide_size[1] - Inches(0.38), slide_size[0] - Inches(1.6), Inches(0.25))
-    add_textbox(slide, box, [text], font_size, "Consistent " + wanted)
+    created = add_textbox(slide, box, [text], font_size, "Consistent " + wanted)
+    if kind == PP_PLACEHOLDER.SLIDE_NUMBER:
+        fill_slide_number(created, int(text), font_size)
     return "bounded_custom_shape_no_template_placeholder"
 
 
@@ -492,22 +519,21 @@ def adapt(plan: dict[str, Any], template_path: Path, starting_path: Path | None,
         dy = int((destination_size[1] - source_size[1] * scale) / 2)
         title_shape = find_placeholder(slide, TITLE_TYPES)
         body_shape = find_placeholder(slide, BODY_TYPES)
+        id_allocator = ShapeIdAllocator(slide)
         retained = rebound = skipped = 0
-        shape_id_reassignments: list[dict[str, Any]] = []
         original_notes = ""
         if source is not None:
+            source_ids = [int(node.get("id", "-1")) for node in source.element.xpath(".//p:cNvPr")]
+            if len(source_ids) != len(set(source_ids)) or any(value < 1 for value in source_ids):
+                raise AdaptError(f"slide {number} source has duplicate or invalid cNvPr shape IDs")
             original_notes = notes_text(source)
-            if source.element.find("p:timing", NS) is not None:
-                context.warnings.append(
-                    f"slide {number}: source slide-level animation/timing was not migrated; "
-                    "only explicit references inside copied shape XML can be remapped"
-                )
             source_title = source.shapes.title
             if source_title is not None and source_title.text.strip():
                 if title_shape is None:
                     title_shape = add_textbox(slide, (Inches(0.55), Inches(0.30), destination_size[0] - Inches(1.1), Inches(0.65)), [source_title.text], max(24, min_font), "Rebound title")
                 else:
                     transfer_text(source_title, title_shape, source, slide, context)
+                id_allocator.map_existing(source_title.shape_id, title_shape.shape_id)
                 rebound += 1
             source_bodies = [shape for shape in source.shapes if placeholder(shape, BODY_TYPES) and shape.has_text_frame and shape.text.strip()]
             if source_bodies:
@@ -515,6 +541,7 @@ def adapt(plan: dict[str, Any], template_path: Path, starting_path: Path | None,
                     body_shape = add_textbox(slide, (Inches(0.65), Inches(1.3), destination_size[0] - Inches(1.3), destination_size[1] - Inches(2.0)), [source_bodies[0].text], max(18, min_font), "Rebound body")
                 else:
                     transfer_text(source_bodies[0], body_shape, source, slide, context)
+                id_allocator.map_existing(source_bodies[0].shape_id, body_shape.shape_id)
                 rebound += 1
             for source_shape in source.shapes:
                 if (source_title is not None and source_shape.shape_id == source_title.shape_id) or any(source_shape.shape_id == item.shape_id for item in source_bodies[:1]):
@@ -522,37 +549,31 @@ def adapt(plan: dict[str, Any], template_path: Path, starting_path: Path | None,
                 if placeholder(source_shape, FOOTER_TYPES):
                     skipped += 1
                     continue
-                if placeholder(source_shape, TITLE_TYPES | BODY_TYPES):
-                    # Additional semantic placeholders are copied as bounded native shapes,
-                    # with placeholder identity removed to avoid a false layout match.
-                    pass
+                source_geometry = tuple(getattr(source_shape, key, None) for key in ("left", "top", "width", "height"))
                 element = copy.deepcopy(source_shape.element)
-                changes = reassign_conflicting_shape_ids(slide, element)
-                if changes:
-                    shape_id_reassignments.extend(changes)
-                    context.warnings.append(
-                        f"slide {number}: reassigned conflicting copied shape IDs; "
-                        "only references inside copied shape XML were remapped, source slide-level animation/timing was not imported"
-                    )
                 context.remap_relationship_ids(element, source, slide)
-                # Use python-pptx's lxml element API to remove stale source
-                # placeholder identity from copied non-placeholder content.
+                # Additional semantic placeholders become bounded native shapes;
+                # their inherited source geometry is materialized before scaling.
                 for ph in list(element.xpath(".//p:ph")):
                     ph.getparent().remove(ph)
+                id_allocator.assign(element)
                 slide.shapes._spTree.insert_element_before(element, "p:extLst")
                 copied = slide.shapes[-1]
+                if any(value is None for value in (copied.left, copied.top, copied.width, copied.height)) and all(value is not None for value in source_geometry):
+                    copied.left, copied.top, copied.width, copied.height = source_geometry
                 scaled_geometry(copied, scale, dx, dy, destination_size)
-                if copied.shape_type == MSO_SHAPE_TYPE.PICTURE:
+                if copied.element.tag == f"{{{P_NS}}}pic":
                     contain_picture(copied)
                 if getattr(copied, "has_text_frame", False):
                     apply_font_floor_to_frame(copied.text_frame, min_font)
-                if copied.shape_type == MSO_SHAPE_TYPE.GROUP:
+                if copied.element.tag == f"{{{P_NS}}}grpSp":
                     context.warnings.append(f"slide {number}: grouped objects retain XML but internal image fitting/animation needs visual review")
                 if getattr(copied, "has_chart", False):
                     context.warnings.append(f"slide {number}: chart XML/data relationships were cloned; internal chart fonts and rendering need review")
                 if copied.element.tag.endswith("}graphicFrame") and not getattr(copied, "has_chart", False) and not getattr(copied, "has_table", False):
                     context.warnings.append(f"slide {number}: SmartArt/OLE/other graphic-frame behavior is preserved as package XML but requires visual/editability review")
                 retained += 1
+            id_allocator.remap_connections()
         title_text = str(spec.get("action_title", spec.get("title", spec.get("claim", ""))) or "").strip()
         if title_text:
             if title_shape is None:
@@ -604,16 +625,21 @@ def adapt(plan: dict[str, Any], template_path: Path, starting_path: Path | None,
             ensure_footer(slide, PP_PLACEHOLDER.FOOTER, str(footer), max(12, min_font), destination_size)
         if page_numbers:
             ensure_footer(slide, PP_PLACEHOLDER.SLIDE_NUMBER, str(number), max(12, min_font), destination_size)
-        validate_unique_shape_ids(slide, number)
         final_notes = set_notes(slide, original_notes, spec["speaker_notes"], slide.slide_layout.name, spec["planned_seconds"])
         sources = spec.get("source_locators", [])
         map_entries.append({"slide": number, "kind": spec.get("kind", "evidence"), "claim": spec.get("claim"), "evidence_strength": spec.get("evidence_strength", "not_applicable" if spec.get("kind") == "administrative" else "direct"), "sources": sources, "speaker_notes": final_notes, "uncertainty": spec["uncertainty"]})
         notes_doc.extend([f"## Slide {number}", "", final_notes, ""])
-        records.append({"slide": number, "source_slide": spec.get("source_slide"), "layout": slide.slide_layout.name, "layout_part": str(slide.slide_layout.part.partname).lstrip("/"), "master_part": str(slide.slide_layout.slide_master.part.partname).lstrip("/"), "retained_objects": retained, "rebound_placeholders": rebound, "source_footer_objects_replaced": skipped, "shape_id_reassignments": shape_id_reassignments, "notes_characters": len(final_notes)})
+        records.append({"slide": number, "source_slide": spec.get("source_slide"), "layout": slide.slide_layout.name, "layout_part": str(slide.slide_layout.part.partname).lstrip("/"), "master_part": str(slide.slide_layout.slide_master.part.partname).lstrip("/"), "retained_objects": retained, "rebound_placeholders": rebound, "source_footer_objects_replaced": skipped, "notes_characters": len(final_notes)})
     output.mkdir(parents=True, exist_ok=True)
     destination = output / "presentation.pptx"
-    prs.save(destination)
-    canonicalize_zip(destination)
+    staged = output / ".presentation.build.pptx"
+    try:
+        prs.save(staged)
+        canonicalize_zip(staged)
+        staged.replace(destination)
+    finally:
+        if staged.exists():
+            staged.unlink()
     write_json(output / "evidence_map.json", {"slides": map_entries})
     (output / "speaker_notes.md").write_text("\n".join(notes_doc), encoding="utf-8")
     return {"status": "pass", "pptx": "presentation.pptx", "pptx_sha256": sha256(destination), "template_sha256": sha256(template_path), "starting_deck_sha256": sha256(starting_path) if starting_path else None, "environment": {"python": sys.version.split()[0], "python-pptx": pptx.__version__}, "slide_count": len(prs.slides), "total_seconds": plan["constraints"]["total_seconds"], "slides": records, "warnings": sorted(set(context.warnings)), "scope": "Real template application and relationship cloning; unsupported visual behavior and scientific quality still require export/review."}

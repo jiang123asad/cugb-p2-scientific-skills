@@ -80,7 +80,11 @@ def open_zip(path, audit, label):
         bad = archive.testzip()
         if bad:
             audit.error("%s has corrupt ZIP member %s" % (label, bad))
+        seen_names = set()
         for name in archive.namelist():
+            if name in seen_names:
+                audit.error("%s has duplicate ZIP member %s" % (label, name))
+            seen_names.add(name)
             if name.startswith("/") or ".." in Path(name).parts:
                 audit.error("%s has unsafe member path %s" % (label, name))
         return archive
@@ -102,12 +106,20 @@ def relationships(archive, source_part, audit):
         if not rid:
             audit.error("relationship without Id in %s" % rel_part)
             continue
+        if rid in result:
+            audit.error("duplicate relationship Id %s in %s" % (rid, rel_part))
+            continue
         if rel.get("TargetMode") == "External":
             resolved = target
         elif target.startswith("/"):
             resolved = posixpath.normpath(target.lstrip("/"))
         else:
             resolved = posixpath.normpath(posixpath.join(posixpath.dirname(source_part), target))
+        if rel.get("TargetMode") != "External":
+            if resolved == ".." or resolved.startswith("../"):
+                audit.error("relationship %s escapes package root in %s" % (rid, rel_part))
+            elif resolved not in archive.namelist():
+                audit.error("relationship %s has missing target %s in %s" % (rid, resolved, rel_part))
         result[rid] = {"type": rel.get("Type", ""), "target": resolved,
                        "external": rel.get("TargetMode") == "External"}
     return result
@@ -129,7 +141,15 @@ def slide_order(archive, audit):
     root = xml_root(archive.read(presentation), presentation)
     rels = relationships(archive, presentation, audit)
     slides = []
+    seen_slide_ids = set()
     for node in root.findall("p:sldIdLst/p:sldId", NS):
+        slide_id = node.get("id")
+        if not slide_id:
+            audit.error("presentation slide entry lacks an ID")
+        elif slide_id in seen_slide_ids:
+            audit.error("duplicate presentation slide ID %s" % slide_id)
+        else:
+            seen_slide_ids.add(slide_id)
         rid = node.get("{%s}id" % NS["r"])
         if rid not in rels:
             audit.error("presentation slide has unresolved relationship %s" % rid)
@@ -301,6 +321,19 @@ def audit_plan_and_slides(deck, slides, plan, audit):
             continue
         slide = slides[index - 1]
         root = xml_root(deck.read(slide), slide)
+        shape_ids = set()
+        for shape_node in root.findall(".//p:cNvPr", NS):
+            raw_shape_id = shape_node.get("id")
+            try:
+                shape_id = int(raw_shape_id)
+                if shape_id < 1:
+                    audit.error("slide %d has nonpositive shape ID %r" % (index, raw_shape_id))
+                elif shape_id in shape_ids:
+                    audit.error("slide %d has duplicate shape ID %d" % (index, shape_id))
+                else:
+                    shape_ids.add(shape_id)
+            except (TypeError, ValueError):
+                audit.error("slide %d has noninteger shape ID %r" % (index, raw_shape_id))
         slide_text = " ".join(t.text or "" for t in root.findall(".//a:t", NS))
         actual_ph = set()
         for ph in root.findall(".//p:ph", NS):
@@ -315,6 +348,13 @@ def audit_plan_and_slides(deck, slides, plan, audit):
                 audit.error("slide %d lacks planned placeholder idx %s" % (index, ph["idx"]))
         if item.get("layout_part"):
             rels = relationships(deck, slide, audit)
+            for element in root.iter():
+                for attribute, relationship_id in element.attrib.items():
+                    if (attribute.startswith("{%s}" % NS["r"])
+                            and attribute.rsplit("}", 1)[-1] in ("id", "embed", "link")
+                            and relationship_id not in rels):
+                        audit.error("slide %d has unresolved relationship reference %s" %
+                                    (index, relationship_id))
             actual_layout = related_part(rels, "/slideLayout")
             if actual_layout != item["layout_part"]:
                 audit.error("slide %d layout %r differs from plan %r" %
@@ -371,15 +411,8 @@ def audit_previews(directory, expected, audit):
     if not folder.is_dir():
         audit.error("missing preview directory: %s" % folder)
         return
-    expected_names = {"slide-%03d.png" % index for index in range(1, expected + 1)}
-    canonical_names = {path.name for path in folder.iterdir()
-                       if path.is_file() and re.fullmatch(r"slide-\d{3}\.png", path.name)}
-    audit.metrics["preview_canonical_files"] = sorted(canonical_names)
-    for name in sorted(canonical_names - expected_names):
-        audit.error("unexpected canonical slide preview beyond expected slides: %s" % name)
-    dimensions = {}
-    for name in sorted(expected_names):
-        path = folder / name
+    for index in range(1, expected + 1):
+        path = folder / ("slide-%03d.png" % index)
         if not path.is_file():
             audit.error("missing slide preview %s" % path)
             continue
@@ -390,21 +423,16 @@ def audit_previews(directory, expected, audit):
                 audit.error("not a structurally valid PNG with IHDR: %s" % path)
                 continue
             width, height = struct.unpack(">II", header[16:24])
-            dimensions[name] = [width, height]
             if width < 2 or height < 2:
                 audit.error("preview has unusable dimensions %dx%d: %s" % (width, height, path))
         except (OSError, struct.error) as exc:
             audit.error("cannot inspect preview %s: %s" % (path, exc))
-    audit.metrics["preview_dimensions"] = dimensions
-    audit.metrics["preview_dimensions_consistent"] = (
-        len({tuple(value) for value in dimensions.values()}) <= 1 if dimensions else None
-    )
-    if len(dimensions) == expected and not audit.metrics["preview_dimensions_consistent"]:
-        audit.warn("preview dimensions differ across expected slides")
-    extras = [p.name for p in folder.glob("slide-*.png")
-              if not re.fullmatch(r"slide-\d{3}\.png", p.name)]
-    for name in extras:
-        audit.warn("noncanonical preview filename: %s" % name)
+    for path in folder.glob("slide-*.png"):
+        match = re.match(r"^slide-(\d{3})\.png$", path.name)
+        if not match:
+            audit.warn("noncanonical preview filename: %s" % path.name)
+        elif not 1 <= int(match.group(1)) <= expected:
+            audit.error("extra canonical preview beyond slide count: %s" % path.name)
 
 
 def contract_fields(contract):

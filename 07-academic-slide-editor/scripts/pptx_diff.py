@@ -21,6 +21,7 @@ NS = {
     "a": "http://schemas.openxmlformats.org/drawingml/2006/main",
     "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
     "pr": "http://schemas.openxmlformats.org/package/2006/relationships",
+    "c": "http://schemas.openxmlformats.org/drawingml/2006/chart",
 }
 
 
@@ -92,6 +93,78 @@ def relationships(package, source):
         answer[rid] = {"type": rel.get("Type", ""), "target": resolved,
                        "external": rel.get("TargetMode") == "External"}
     return answer
+
+
+def relationship_source(part):
+    if part == "_rels/.rels":
+        return ""
+    directory, filename = posixpath.split(part)
+    if posixpath.basename(directory) != "_rels" or not filename.endswith(".rels"):
+        raise DiffInputError("invalid relationship part name %s" % part)
+    return posixpath.join(posixpath.dirname(directory), filename[:-5])
+
+
+def package_integrity(package):
+    """Report broken internal targets, connector endpoints, and chart data links.
+
+    Existing damage is reported but is not, by itself, a new edit regression. The diff
+    compares issue identities so a local edit cannot introduce or aggravate damage.
+    """
+    issues = []
+    for part in sorted(name for name in package["members"] if name.endswith(".rels")):
+        source = relationship_source(part)
+        root = parse_xml(package, part)
+        seen = set()
+        for relationship in root.findall("pr:Relationship", NS):
+            rid = relationship.get("Id", "")
+            if rid in seen:
+                issues.append({"kind": "duplicate_relationship_id", "part": part,
+                               "source": source, "relationship_id": rid})
+            seen.add(rid)
+            if relationship.get("TargetMode") == "External":
+                continue
+            target = relationship.get("Target", "")
+            if target.startswith("/"):
+                resolved = posixpath.normpath(target.lstrip("/"))
+            else:
+                resolved = posixpath.normpath(posixpath.join(posixpath.dirname(source), target))
+            if (not target or resolved.startswith("../") or resolved == ".." or
+                    resolved not in package["members"]):
+                issues.append({"kind": "missing_internal_target", "part": part,
+                               "source": source, "relationship_id": rid, "target": resolved})
+    for slide in slide_inventory(package):
+        root = parse_xml(package, slide["part"])
+        ids = [node.get("id", "") for node in root.findall(".//p:cNvPr", NS)]
+        counts = collections.Counter(ids)
+        for shape_id, count in sorted(counts.items()):
+            if count > 1:
+                issues.append({"kind": "duplicate_shape_id", "part": slide["part"],
+                               "shape_id": shape_id, "count": count})
+        known = set(ids)
+        for side in ("stCxn", "endCxn"):
+            for node in root.findall(".//a:" + side, NS):
+                shape_id = node.get("id", "")
+                if shape_id not in known:
+                    issues.append({"kind": "connector_reference", "part": slide["part"],
+                                   "endpoint": side, "shape_id": shape_id})
+    for part in sorted(name for name in package["members"]
+                       if re.match(r"ppt/charts/chart[^/]*\.xml$", name)):
+        root = parse_xml(package, part)
+        rels = relationships(package, part)
+        for external in root.findall(".//c:externalData", NS):
+            rid = external.get("{%s}id" % NS["r"], "")
+            item = rels.get(rid)
+            if item is None:
+                issues.append({"kind": "chart_external_data_relationship", "part": part,
+                               "relationship_id": rid})
+            elif item["external"] or not item["type"].endswith("/package"):
+                issues.append({"kind": "chart_external_data_type", "part": part,
+                               "relationship_id": rid, "target": item["target"]})
+    return sorted(issues, key=lambda item: json.dumps(item, sort_keys=True, ensure_ascii=False))
+
+
+def issue_identity(issue):
+    return json.dumps(issue, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
 def slide_inventory(package):
@@ -229,8 +302,11 @@ def build_report(before, after):
             notes_text.append({"slide_number": number, "before_part": old["notes_part"] if old else None,
                                "after_part": new["notes_part"] if new else None,
                                "unified_diff": notes_lines})
+    before_integrity = package_integrity(before)
+    after_integrity = package_integrity(after)
+    old_issues = {issue_identity(item) for item in before_integrity}
+    regressions = [item for item in after_integrity if issue_identity(item) not in old_issues]
     return {
-        "schema_version": "1.0",
         "scope": "mechanical ZIP/XML/text diff; not scientific or visual approval",
         "before": {k: before[k] for k in ("path", "bytes", "sha256")},
         "after": {k: after[k] for k in ("path", "bytes", "sha256")},
@@ -239,6 +315,9 @@ def build_report(before, after):
         "changed_parts": changes,
         "slide_text_diffs": slide_text,
         "notes_text_diffs": notes_text,
+        "before_integrity": before_integrity,
+        "after_integrity": after_integrity,
+        "integrity_regressions": regressions,
     }
 
 
@@ -248,6 +327,9 @@ def enforce_scope(report, expected_slides, allowed_parts):
     after_slides = report["after_slides"]
     if [s["part"] for s in before_slides] != [s["part"] for s in after_slides]:
         violations.append("slide order/count/parts changed; structural editing is outside local scope")
+    for issue in report.get("integrity_regressions", []):
+        violations.append("new package integrity regression: %s" %
+                          json.dumps(issue, sort_keys=True, ensure_ascii=False))
     allowed = set(allowed_parts)
     scoped_parts = set()
     for slides in (before_slides, after_slides):

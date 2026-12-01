@@ -487,7 +487,64 @@ def next_rid(rels_root):
     return "rId%d" % number
 
 
-def replace_sourced_image(root, rels_root, content_types, target, operation, additions):
+def picture_crop(shape, crop, source_width, source_height):
+    """Return a crop record and apply only the replacement image's declared crop.
+
+    An omitted crop means the full replacement image. Inheriting srcRect from the old
+    asset would silently crop unrelated evidence. Explicit crops use source pixels,
+    matching build_deck.py, and OOXML stores thousandths of a percent.
+    """
+    blip_fill = shape.find("p:blipFill", NS)
+    blip = blip_fill.find("a:blip", NS) if blip_fill is not None else None
+    if blip_fill is None or blip is None:
+        raise EditError("target picture has no blipFill/blip")
+    old = blip_fill.find("a:srcRect", NS)
+    old_values = dict(old.attrib) if old is not None else None
+    if old is not None:
+        blip_fill.remove(old)
+    if crop in (None, "", []):
+        return {"mode": "full_replacement", "pixel_rect": [],
+                "source_size": [source_width, source_height],
+                "visible_pixels": [source_width, source_height],
+                "removed_previous_srcRect": old_values}
+    coords = ([crop.get(key) for key in ("left", "top", "right", "bottom")]
+              if isinstance(crop, dict) else crop)
+    if (not isinstance(coords, list) or len(coords) != 4 or
+            any(not isinstance(value, int) or isinstance(value, bool) for value in coords)):
+        raise EditError("replacement crop must be integer pixel [left, top, right, bottom]")
+    left, top, right, bottom = coords
+    if not (0 <= left < right <= source_width and 0 <= top < bottom <= source_height):
+        raise EditError("replacement crop %r is outside image bounds %dx%d" %
+                        (coords, source_width, source_height))
+    values = {
+        "l": int(round(left * 100000 / float(source_width))),
+        "t": int(round(top * 100000 / float(source_height))),
+        "r": int(round((source_width - right) * 100000 / float(source_width))),
+        "b": int(round((source_height - bottom) * 100000 / float(source_height))),
+    }
+    src_rect = ET.Element("{%s}srcRect" % NS["a"], {key: str(value) for key, value in values.items()})
+    blip_fill.insert(list(blip_fill).index(blip) + 1, src_rect)
+    return {"mode": "explicit_source_pixels", "pixel_rect": coords,
+            "source_size": [source_width, source_height],
+            "visible_pixels": [right - left, bottom - top],
+            "srcRect": {key: str(value) for key, value in values.items()},
+            "removed_previous_srcRect": old_values}
+
+
+def unique_media_part(data, extension, existing_members, additions):
+    base = "ppt/media/scoped_%s" % sha256_bytes(data)[:20]
+    candidate = base + "." + extension
+    suffix = 1
+    while candidate in existing_members or candidate in additions:
+        existing = additions.get(candidate, existing_members.get(candidate))
+        if existing == data:
+            return candidate, False
+        suffix += 1
+        candidate = "%s_%d.%s" % (base, suffix, extension)
+    return candidate, True
+
+
+def replace_sourced_image(root, rels_root, content_types, target, operation, additions, existing_members=None):
     item = select_shape(root, target)
     shape = item["element"]
     if shape.tag != "{%s}pic" % NS["p"]:
@@ -509,8 +566,10 @@ def replace_sourced_image(root, rels_root, content_types, target, operation, add
     if blip is None:
         raise EditError("target picture has no embedded blip")
     old_rid = blip.get("{%s}embed" % NS["r"])
-    media_name = "ppt/media/scoped_%s.%s" % (sha256_bytes(data)[:20], extension)
-    additions[media_name] = data
+    existing_members = existing_members or {}
+    media_name, is_new = unique_media_part(data, extension, existing_members, additions)
+    if is_new:
+        additions[media_name] = data
     rid = next_rid(rels_root)
     relationship = ET.SubElement(rels_root, "{%s}Relationship" % NS["pr"])
     relationship.set("Id", rid)
@@ -524,7 +583,11 @@ def replace_sourced_image(root, rels_root, content_types, target, operation, add
         raise EditError("picture lacks offset/extent; cannot preserve aspect ratio within its old box")
     old_x, old_y = int(offset.get("x")), int(offset.get("y"))
     old_cx, old_cy = int(extent.get("cx")), int(extent.get("cy"))
-    ratio = width / float(height)
+    if old_cx <= 0 or old_cy <= 0:
+        raise EditError("picture has nonpositive original extent")
+    crop_report = picture_crop(shape, operation.get("crop"), width, height)
+    visible_width, visible_height = crop_report["visible_pixels"]
+    ratio = visible_width / float(visible_height)
     if ratio >= old_cx / float(old_cy):
         new_cx = old_cx
         new_cy = max(1, int(round(old_cx / ratio)))
@@ -545,7 +608,8 @@ def replace_sourced_image(root, rels_root, content_types, target, operation, add
     return {"operation": "replace_sourced_image", "target": {key: target.get(key) for key in
             ("slide_number", "slide_part", "shape_id", "shape_name", "placeholder", "text_fingerprint") if key in target},
             "old_relationship_id": old_rid, "new_relationship_id": rid, "new_media": media_name,
-            "asset_sha256": sha256_bytes(data), "source_pixels": [width, height],
+            "new_media_added": is_new, "asset_sha256": sha256_bytes(data), "source_pixels": [width, height],
+            "crop": crop_report,
             "offset_emu": [new_x, new_y], "extent_emu": [new_cx, new_cy],
             "aspect_ratio": "preserved by contain-fit and centering within the original picture box",
             "evidence": evidence}
@@ -731,7 +795,8 @@ def apply_version(spec_path, baseline_source, work_root, output_root, parent=Non
                     rels = parse_xml(replacements.get(rel_part, package["members"][rel_part]), rel_part)
                     content = parse_xml(replacements.get("[Content_Types].xml", package["members"]["[Content_Types].xml"]),
                                         "[Content_Types].xml")
-                    applied.append(replace_sourced_image(root, rels, content, target, operation, additions))
+                    applied.append(replace_sourced_image(root, rels, content, target, operation, additions,
+                                                         package["members"]))
                     replacements[rel_part] = xml_bytes(rels)
                 replacements[part] = xml_bytes(root)
             else:

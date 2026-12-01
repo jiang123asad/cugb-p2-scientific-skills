@@ -198,6 +198,45 @@ def pdf_to_png(pdf_path: Path, preview_dir: Path, dpi: int, poppler: str | None)
     return commands, count
 
 
+def publish_export(pdf_path: Path, preview_temp: Path, output_dir: Path) -> None:
+    """Publish one PDF/PNG generation, restoring the last good set on failure."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    final_pdf = output_dir / "presentation.pdf"
+    final_previews = output_dir / "previews"
+    staging = Path(tempfile.mkdtemp(prefix=".render-publish-", dir=output_dir))
+    staged_pdf = staging / "presentation.pdf"
+    staged_previews = staging / "previews"
+    with tempfile.TemporaryDirectory(prefix="talk-render-rollback-") as backup_name:
+        backup = Path(backup_name)
+        had_pdf = final_pdf.is_file()
+        had_previews = final_previews.is_dir()
+        if had_pdf:
+            shutil.copy2(final_pdf, backup / "presentation.pdf")
+        if had_previews:
+            shutil.copytree(final_previews, backup / "previews")
+        try:
+            shutil.copyfile(pdf_path, staged_pdf)
+            shutil.copytree(preview_temp, staged_previews)
+            staged_pdf.replace(final_pdf)
+            if final_previews.exists():
+                shutil.rmtree(final_previews)
+            staged_previews.replace(final_previews)
+        except Exception:
+            if had_pdf:
+                shutil.copy2(backup / "presentation.pdf", final_pdf)
+            elif final_pdf.exists():
+                final_pdf.unlink()
+            if had_previews:
+                if final_previews.exists():
+                    shutil.rmtree(final_previews)
+                shutil.copytree(backup / "previews", final_previews)
+            elif final_previews.exists():
+                shutil.rmtree(final_previews)
+            raise
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+
+
 def load_review(path: Path | None, count: int, checks: tuple[str, ...]) -> list[dict[str, Any]]:
     if path is None:
         return []
@@ -229,6 +268,8 @@ def export(args: argparse.Namespace) -> dict[str, Any]:
     warnings: list[str] = []
     if not args.pptx.is_file():
         raise RenderError(f"final PPTX does not exist: {args.pptx}")
+    # Validate all supplied review records before touching a previous export.
+    reviews = load_review(args.review, args.expected_slides, args.checks)
     with tempfile.TemporaryDirectory(prefix="talk-render-") as temporary:
         temp = Path(temporary)
         pdf_path = temp / "presentation.pdf"
@@ -255,23 +296,13 @@ def export(args: argparse.Namespace) -> dict[str, Any]:
         commands.extend(png_commands)
         if count != args.expected_slides:
             raise RenderError(f"rendered {count} PDF/PNG pages; fixed slide count is {args.expected_slides}")
-        args.output_dir.mkdir(parents=True, exist_ok=True)
-        final_pdf = args.output_dir / "presentation.pdf"
-        shutil.copyfile(pdf_path, final_pdf)
-        final_previews = args.output_dir / "previews"
-        final_previews.mkdir(parents=True, exist_ok=True)
-        for old in final_previews.glob("*.png"):
-            old.unlink()
-        for source in sorted(preview_temp.glob("slide-*.png")):
-            shutil.copyfile(source, final_previews / source.name)
-    reviews = load_review(args.review, args.expected_slides, args.checks)
+        publish_export(pdf_path, preview_temp, args.output_dir)
     slides: list[dict[str, Any]] = []
     for number in range(1, args.expected_slides + 1):
         if reviews:
             entry = dict(reviews[number - 1])
         else:
-            entry = {"slide": number, "status": "unknown", "observations": "PDF/PNG counts match the final PPTX input; visual inspection has not been recorded, so no quality pass is claimed.", "checks": {key: "unknown" for key in args.checks}}
-            entry["checks"]["export_consistency"] = "pass"
+            entry = {"slide": number, "status": "unknown", "observations": "A PDF/PNG set was generated from the final PPTX input and its page count matched; no visual/content consistency inspection has been recorded, so every page check remains unknown.", "checks": {key: "unknown" for key in args.checks}}
         slides.append(entry)
     complete = all(entry["status"] == "pass" for entry in slides)
     return {

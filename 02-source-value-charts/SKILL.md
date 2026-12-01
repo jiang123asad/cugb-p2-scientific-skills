@@ -42,7 +42,11 @@ python "$SKILL_DIR/scripts/chart_tool.py" init-result --case /input/case.json \
   --output /app/output/result.json --contract-snapshot /app/work/output_contract.snapshot.json
 python "$SKILL_DIR/scripts/validate_mapping.py" /app/output/mapping.json \
   --strict --verify-source-hashes
+python "$SKILL_DIR/scripts/chart_tool.py" audit-source \
+  --mapping /app/output/mapping.json --output /app/output/source_audit.json
 ```
+
+For actual CSV/XLSX sources, `audit-source` rereads every frozen cell, verifies the source hash, exact column letter/row locator, raw literal and typed value, and reports duplicate headers/locators, blanks, true zeros, and NaN/Infinity/numeric overflow. CSV `source_row` is the one-based data record excluding the header; XLSX `source_row` is the physical one-based worksheet row and a multi-sheet table needs `sheet` or `locator:"sheet 'Name'"`. Zero remains a present numeric value; blank/missing remains unplotted. The standard-library reader supports comma-delimited UTF-8 CSV and ordinary XLSX shared/inline/numeric cells; XLSX number-format display, formulas without cached values, and unsupported encodings require explicit review rather than guessed values.
 
 Nonzero status blocks final delivery. Resolve errors from evidence or retain an honest partial result; never bypass a missing value, unit, category, or legend mismatch.
 
@@ -69,6 +73,11 @@ python /app/output/plot_chart.py --data /app/output/chart_data.json \
 python "$TOOL" verify-rerender --data /app/output/chart_data.json \
   --mapping /app/output/mapping.json --style /app/output/style.json \
   --svg /app/output/figure.svg --output /app/output/rerender_check.json
+python "$TOOL" recover-marks --data /app/output/chart_data.json \
+  --mapping /app/output/mapping.json --style /app/output/style.json \
+  --svg /app/output/figure.svg --output /app/output/mark_recovery.json
+python "$TOOL" reverse-lookup --mapping /app/output/mapping.json \
+  --row 'TABLE_ID|ROW_ID' --output /app/output/reverse_lookup.json
 ```
 
 ```bash
@@ -82,7 +91,9 @@ python "$TOOL" update-cell --data /app/output/chart_data.json --mapping /app/out
 # Validate the .next files, review locators, then atomically replace the frozen inputs and rebuild.
 ```
 
-Do not choose, replace, or recompute statistical methods. Use supplied error values and their stated meaning only. After any source-data update, re-read the actual source and use `update-cell` for a present cell to update its hash/raw/typed value/unit, regenerate expected geometry and both indexes, then rerun the same builder and validators. It never parses or infers a scientific value on your behalf; locators and scientific meaning still require review. Never patch only the SVG. Record actual commands and before/after hashes in `versions.json`/`export_checks.json`.
+`recover-marks` reads actual primitive geometry rather than trusting `data-value`: it checks both bar endpoints/height, point/text positions, error stems/caps, heatmap values, and legend color/dash/fill, then links each recovered value to the frozen source row and column. `reverse-lookup` accepts `--mark`, `--cell`, or `--row`. Numeric tick labels are shortened for readability without changing the exact mark `data-raw`/`data-value` or source cell.
+
+Do not choose, replace, or recompute statistical methods. Use supplied error values and their stated meaning only. After any source-data update, re-read the actual source and use `update-cell` for a present cell to update its hash/raw/typed value/unit, regenerate expected geometry and both indexes, then rerun the same builder and validators. For CSV/XLSX, the updater now mechanically rereads the addressed cell and rejects a spoofed value or a raw literal that differs even only in decimal/scientific formatting; it still does not infer scientific meaning, and locators require review. Never patch only the SVG. Record actual commands and before/after hashes in `versions.json`/`export_checks.json`.
 
 ### 4. Produce editable SVG or preserve the supplied source
 
@@ -90,9 +101,18 @@ For a new chart, use declared `viewBox`, editable `<text>`/`<tspan>`, named `lay
 
 For an edit, copy the supplied source to `/app/work`; never alter `/input`. Preserve original IDs, groups, text, styles, viewBox, metadata, embedded assets, and unaffected geometry. Change only requested/evidenced elements and log before/after values. Update data through the plotting/mapping path when the source is script-generated. A PDF/raster-only original cannot yield recovered original layers: retain it as evidence, make only supportable additions/reconstruction, and disclose the limitation.
 
+```bash
+python "$TOOL" check-revision --before-mapping /app/work/mapping.before.json \
+  --after-mapping /app/output/mapping.json --before-svg /app/work/figure.before.svg \
+  --after-svg /app/output/figure.svg --allow-cell 'TABLE_ID|ROW_ID|FIELD' \
+  --output /app/output/revision_check.json
+```
+
+Repeat `--allow-cell` for each authorized source-cell edit and `--allow-element` only for authorized non-data SVG edits. The check rejects unrelated cell content, mapping raw/value/unit changes, SVG geometry/data changes, and numeric changes hidden inside an allowed presentation element. Dependent expected geometry may change only on marks attached to an allowed cell. Validate the revised mapping and exports separately.
+
 ### 5. Render, inspect, validate, and version
 
-Use only dependencies/renderers actually available through `environment/resources.yaml`; do not install packages. Produce real PNG and PDF from the **final** SVG when requested. Match exact dimensions, aspect ratio, DPI, color, fonts, and filenames. Both export paths perform structural PNG checks and, when Pillow is already importable, `verify()` followed by a fresh open/full `load()` and dimension comparison. Missing Pillow is a warning, not a silent decode claim. Existing PDF container checks remain; when pypdf or pdfinfo is already available, they also require one recognized page and compare MediaBox/page dimensions with the numeric SVG size (allowing the standard 0.75 px-to-pt scale). Unavailable or unrecognizable page metadata produces warnings and leaves rendered-page review mandatory; only a recognized multipage or size contradiction fails. Visually inspect the PNG and rendered PDF pages for numeric/category/legend alignment, scale and unit labels, error-bar direction/meaning, clipping, overlap, font substitution/tofu, and source-edit fidelity. Container checks alone are not visual inspection.
+Use only dependencies/renderers actually available through `environment/resources.yaml`; do not install packages. Produce real PNG and PDF from the **final** SVG when requested. Match exact dimensions, aspect ratio, DPI, color, fonts, and filenames. Visually inspect the PNG and rendered PDF pages for numeric/category/legend alignment, scale and unit labels, error-bar direction/meaning, clipping, overlap, font substitution/tofu, and source-edit fidelity. Container checks alone are not visual inspection.
 
 ```bash
 python "$TOOL" audit-design --data /app/output/chart_data.json \
@@ -102,10 +122,11 @@ python "$TOOL" audit-design --data /app/output/chart_data.json \
 python "$SKILL_DIR/scripts/validate_artifacts.py" /app/output/figure.svg \
   --mapping /app/output/mapping.json --plot-script /app/output/plot_chart.py \
   --png /app/output/figure.png --pdf /app/output/figure.pdf \
+  --export-checks /app/output/export_checks.json \
   --expect-width "$REQUESTED_WIDTH" --expect-height "$REQUESTED_HEIGHT"
 ```
 
-Use literal dimensions parsed from `task.md`; add `--png-size WIDTHxHEIGHT` when specified. Omit unavailable/unrequested previews and explain the omission. For source-preserving edits add `--original-svg /app/work/original.svg --change-log /app/output/change_log.json`; the validator checks logged additions/updates/removals, source/output hashes, and unchanged identified elements. For a disclosed raster-bearing original, add `--allow-images` only when those images are preserved evidence, not a substitute for an editable new chart.
+Use literal dimensions parsed from `task.md`; add `--png-size WIDTHxHEIGHT` when specified. With `--export-checks`, every format recorded as rendered must actually be supplied; the validator compares final paths and SHA-256, actual/report PNG dimensions against a numeric SVG canvas, and an uncompressed PDF MediaBox against both the report and SVG aspect ratio. Compressed/unreadable PDF page boxes remain explicitly unknown and still require rendered-page inspection. Omit unavailable/unrequested previews and explain the omission. For source-preserving edits add `--original-svg /app/work/original.svg --change-log /app/output/change_log.json`; the validator checks logged additions/updates/removals, source/output hashes, and unchanged identified elements. For a disclosed raster-bearing original, add `--allow-images` only when those images are preserved evidence, not a substitute for an editable new chart.
 
 Deliver applicable contract outputs: `figure.svg`, real `figure.png`/`figure.pdf`, `chart_data.json`, `mapping.json`, `plot_chart.py`, resolved `style.json`, `source_map.json`, `versions.json`, `change_log.json`, `export_checks.json`, validation logs, and updated `result.json`. Versions include actual source/parent/output hashes and rerun commands. Export checks include renderer/version, exit status, dimensions/DPI, observed fonts/fallbacks, colors, hashes, and residual defects. `result.json` points only to existing files and retains uncertainty and human-confirmation needs.
 
@@ -114,7 +135,7 @@ Deliver applicable contract outputs: `figure.svg`, real `figure.png`/`figure.pdf
 | Rubric concern | Required final evidence and action |
 |---|---|
 | Task completion | Re-read `task.md` and the frozen output contract; map each requested chart/panel/format/style/edit to existing artifacts. Missing requested work keeps `result.json` partial. |
-| Correctness | Run `validate_mapping.py --strict --verify-source-hashes`; inspect each final mark against raw/value/unit and scale, including error meaning and category/legend alignment. Never treat a container pass as scientific approval. |
+| Correctness | Run `validate_mapping.py --strict --verify-source-hashes` and, for CSV/XLSX, require `audit-source` to pass; inspect each final mark against raw/value/unit and scale, including error meaning and category/legend alignment. Never treat a container pass as scientific approval. |
 | Completeness | Check editable data/axes/labels/legend layers, ticks, units, error caps, source IDs, supplied annotations/sample sizes, script, and requested exports. `audit-design --strict` must pass with no overflow/collision/font/stroke/contrast/mapping errors. |
 | Verifiability | Deliver frozen data/mapping/style, self-contained `plot_chart.py`, `build_audit.json`, `design_audit.json`, `rerender_check.json`, real renderer `export_checks.json`, and change/source records. Independently rerun the script. |
 | Use gain and efficiency | Use `update-cell` plus deterministic rebuild instead of manual SVG edits. Only when requested comparison runs actually occurred, record identical inputs/settings, measured elapsed time, manual fixes, rerender count, and hashes; never invent a baseline, gain, or score. |
@@ -140,7 +161,7 @@ Do not mark complete until the final PNG/PDF and the editable source have both b
 
 ## Dependencies, limits, and failure handling
 
-- Validators, builder, updater, and audits require Python 3.10+ standard library only. `chart_tool.py` discovers CairoSVG, `vl-convert`, `rsvg-convert`, or Inkscape only when actually importable/on PATH and permitted by declared runtime resources; record exact versions/commands. VlConvert is an optional SVG→PNG/PDF backend, never assumed. No network or installation is performed. Unavailability exits nonzero, retains SVG/audit, and creates no preview.
+- Validators, builder, source reread/audit, updater, and audits require Python 3.10+ standard library only. `chart_tool.py` discovers CairoSVG, `vl-convert`, `rsvg-convert`, or Inkscape only when actually importable/on PATH and permitted by declared runtime resources; record exact versions/commands. VlConvert is an optional SVG→PNG/PDF backend, never assumed. No network or installation is performed. Unavailability exits nonzero, retains SVG/audit, and creates no preview. Multi-file builds/exports stage outputs and restore the prior complete set on renderer/audit/write failure; a successful changed-SVG build without `--export` removes stale PNG/PDF even if the old report is missing.
 - **Missing column/material:** identify the exact absent field or file; omit unsupported marks and remain partial. **NaN/blank:** preserve raw and `status:"missing"`, `value:null`; never coerce to zero.
 - **Scale/unit/multiplier mismatch:** stop affected encodings; do not silently convert, normalize, or change log/linear scales. Any requested conversion must preserve source cells and have an explicit, reviewable derivation.
 - **Error meaning absent/conflicting:** do not relabel or calculate SD/SEM/CI. **Legend/category mismatch:** stop final export until labels, order, styles, and mappings agree.
@@ -164,4 +185,4 @@ python "$SKILL_DIR/scripts/validate_artifacts.py" "$WORK/figure.svg" \
 python -m unittest discover -s "$SKILL_DIR/tests" -v
 ```
 
-The synthetic suite exercises success, exact scales/error bars, stable metadata, real-file hash validation, deterministic and delivered-script reruns, hashed source updates, source-preserving edits, stale/invalid mappings, long-label design failure, and unavailable-renderer failure in temporary directories. It does not claim an official run, visual approval, or score.
+The synthetic suite exercises success, exact scales/error bars, stable metadata, real-file hash validation, deterministic and delivered-script reruns, CSV/XLSX cell rereads and source audits, hashed source updates, numeric recovery/reverse lookup, legend alignment, source-preserving edits and revision locality, stale/invalid mappings, long-label design failure, export hash/dimension checks, stale-preview removal, and transactional unavailable/failed-renderer rollback in temporary directories. It does not claim an official run, visual approval, or score.

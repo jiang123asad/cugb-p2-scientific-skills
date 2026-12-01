@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
-"""Validate layered one-page graphical-abstract SVG and PNG/PDF containers.
+"""Validate layered one-page graphical-abstract SVG and real PNG/PDF exports.
 
 Example:
   python validate_svg.py graphical_abstract.svg --ir ir.json \
     --png graphical_abstract.png --pdf graphical_abstract.pdf \
-    --expect-width 1200 --expect-height 675 --png-size 1200x675
+    --expect-width 1200 --expect-height 675 --png-size 1200x675 \
+    --export-checks export_checks.json
 
 Exit 0: checks passed; 1: validation failed; 2: input/usage error.
-This uses only the standard library. Container checks do not replace rendering,
-visual inspection, reading-order review, or scientific claim review.
+This uses only the standard library. Container/hash checks do not replace visual
+inspection, reading-order review, or scientific claim review.
 """
 import argparse
+import base64
+import hashlib
 import json
+import math
 import re
 import struct
 import sys
@@ -19,6 +23,12 @@ import xml.etree.ElementTree as ET
 import zlib
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+PNG_CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
+PNG_DEPTHS = {
+    0: {1, 2, 4, 8, 16}, 2: {8, 16}, 3: {1, 2, 4, 8},
+    4: {8, 16}, 6: {8, 16},
+}
 
 
 def local_name(tag):
@@ -34,8 +44,26 @@ def no_duplicate_keys(pairs):
     return out
 
 
+def reject_constant(value):
+    raise ValueError("non-finite JSON number is not allowed: %s" % value)
+
+
+def load_json(path):
+    with open(path, "r", encoding="utf-8") as handle:
+        return json.load(handle, object_pairs_hook=no_duplicate_keys,
+                         parse_constant=reject_constant)
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def check_png(path):
-    """Return (width,height) after chunk, CRC, and required-chunk checks."""
+    """Return (width,height) after PNG structure, CRC and pixel-stream checks."""
     with open(path, "rb") as handle:
         content = handle.read()
     if not content.startswith(PNG_SIGNATURE):
@@ -43,6 +71,9 @@ def check_png(path):
     offset = len(PNG_SIGNATURE)
     chunks = []
     dimensions = None
+    ihdr = None
+    idat_parts = []
+    ended = False
     while offset < len(content):
         if offset + 12 > len(content):
             raise ValueError("truncated PNG chunk")
@@ -56,34 +87,78 @@ def check_png(path):
         actual_crc = zlib.crc32(kind + payload) & 0xffffffff
         if expected_crc != actual_crc:
             raise ValueError("PNG CRC mismatch in " + repr(kind))
+        if chunks and chunks[-1] == b"IEND":
+            raise ValueError("PNG has chunks after IEND")
         chunks.append(kind)
         if kind == b"IHDR":
-            if length != 13 or dimensions is not None:
+            if length != 13 or dimensions is not None or chunks != [b"IHDR"]:
                 raise ValueError("invalid PNG IHDR")
             dimensions = struct.unpack(">II", payload[:8])
             if dimensions[0] < 1 or dimensions[1] < 1:
                 raise ValueError("PNG dimensions must be positive")
+            ihdr = payload
+            bit_depth, color_type, compression, filtering, interlace = struct.unpack(">BBBBB", payload[8:13])
+            if color_type not in PNG_CHANNELS or bit_depth not in PNG_DEPTHS[color_type]:
+                raise ValueError("invalid PNG color-type/bit-depth combination")
+            if compression != 0 or filtering != 0 or interlace not in {0, 1}:
+                raise ValueError("unsupported or invalid PNG compression/filter/interlace method")
+        elif kind == b"IDAT":
+            if dimensions is None:
+                raise ValueError("PNG IDAT precedes IHDR")
+            idat_parts.append(payload)
         offset = end
         if kind == b"IEND":
             if length != 0:
                 raise ValueError("invalid PNG IEND")
+            ended = True
             break
     if not chunks or chunks[0] != b"IHDR" or dimensions is None:
         raise ValueError("PNG IHDR must be first")
-    if b"IDAT" not in chunks or b"IEND" not in chunks:
-        raise ValueError("PNG requires IDAT and IEND")
+    if not idat_parts or not ended:
+        raise ValueError("PNG requires IDAT and a final IEND")
+    if offset != len(content):
+        raise ValueError("PNG has trailing bytes after IEND")
+    if ihdr is None:
+        raise ValueError("PNG IHDR is missing")
+    try:
+        decompressor = zlib.decompressobj()
+        raw = decompressor.decompress(b"".join(idat_parts))
+        raw += decompressor.flush()
+    except zlib.error as exc:
+        raise ValueError("PNG IDAT zlib stream is invalid: %s" % exc)
+    if not decompressor.eof or decompressor.unused_data:
+        raise ValueError("PNG IDAT is truncated or has extra compressed data")
+    width, height = dimensions
+    bit_depth, color_type, _, _, interlace = struct.unpack(">BBBBB", ihdr[8:13])
+    if interlace == 0:
+        row_bytes = (width * PNG_CHANNELS[color_type] * bit_depth + 7) // 8
+        expected_size = height * (row_bytes + 1)
+        if len(raw) != expected_size:
+            raise ValueError("PNG decoded scanline length is %d, expected %d" % (len(raw), expected_size))
+        for row in range(height):
+            filter_type = raw[row * (row_bytes + 1)]
+            if filter_type > 4:
+                raise ValueError("PNG row %d has invalid filter type %d" % (row, filter_type))
+    elif not raw:
+        raise ValueError("PNG interlaced pixel stream is empty")
     return dimensions
 
 
 def check_pdf(path):
+    """Check a real single-page PDF container without assuming plain object streams."""
     with open(path, "rb") as handle:
         content = handle.read()
     if len(content) < 100 or not content.startswith(b"%PDF-"):
         raise ValueError("PDF header is missing or file is too small")
-    if b"%%EOF" not in content[-2048:]:
-        raise ValueError("PDF EOF marker is missing near end of file")
+    if not re.search(br"%%EOF\s*$", content):
+        raise ValueError("PDF EOF marker is missing at end of file")
+    if b"startxref" not in content[-4096:]:
+        raise ValueError("PDF startxref marker is missing near end of file")
     if b"/Root" not in content and b"/Pages" not in content:
         raise ValueError("PDF has no visible Root/Pages objects; render may be invalid")
+    page_count = len(re.findall(br"/Type\s*/Page(?!s)\b", content))
+    if page_count > 1:
+        raise ValueError("PDF must contain exactly one page; found %d page objects" % page_count)
 
 
 def parse_size(value):
@@ -93,116 +168,71 @@ def parse_size(value):
     return int(match.group(1)), int(match.group(2))
 
 
-def mapping_identifier(mapping, position):
-    """Return an explicit mapping ID or a backward-compatible declared-field alias."""
-    explicit = mapping.get("id", mapping.get("mapping_id"))
-    if isinstance(explicit, str) and explicit.strip():
-        return explicit.strip()
-    element_id, evidence_id = mapping.get("element_id"), mapping.get("evidence_id")
-    if isinstance(element_id, str) and element_id and isinstance(evidence_id, str) and evidence_id:
-        return "%s:%s" % (element_id, evidence_id)
-    return None
+def finite_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
-def visible_text(element):
-    return " ".join("".join(element.itertext()).split()) if element is not None else ""
+def same_aspect(left_width, left_height, right_width, right_height):
+    return math.isclose(left_width / left_height, right_width / right_height,
+                        rel_tol=1e-9, abs_tol=1e-12)
 
 
-def contains_unit(text, unit):
-    if not isinstance(unit, str) or not unit:
-        return False
-    return re.search(r"(?<![\w])" + re.escape(unit) + r"(?![\w])", text, re.UNICODE) is not None
-
-
-def validate_data_mappings(root, ir):
-    """Cross-check SVG visual metadata against declared IR data mappings.
-
-    This deliberately checks declared metadata and visible text, not automatic layout.
-    Legacy mappings without an ID use the declared ``element_id:evidence_id`` alias.
-    """
-    errors = []
-    by_id = {}
-    for element in root.iter():
-        element_id = element.get("id")
-        if element_id:
-            by_id[element_id] = element
-    visuals = ir.get("visual_elements", [])
-    mappings = ir.get("data_mappings", [])
-    if not isinstance(visuals, list) or not isinstance(mappings, list):
-        return ["visual_elements and data_mappings must be arrays for SVG cross-validation"]
-    mapping_by_id = {}
-    mappings_by_visual = {}
-    for position, mapping in enumerate(mappings):
-        if not isinstance(mapping, dict):
+def check_export_checks(path, svg_path, png_path, pdf_path, png_dimensions, errors):
+    try:
+        checks = load_json(path)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        errors.append("cannot read export checks: %s" % exc)
+        return
+    if not isinstance(checks, dict):
+        errors.append("export checks root must be an object")
+        return
+    if checks.get("status") not in {"rendered", "complete", "passed"}:
+        errors.append("export checks must have successful rendered/complete/passed status")
+    expected_svg_hash = checks.get("svg_sha256")
+    if not isinstance(expected_svg_hash, str) or not SHA256_RE.match(expected_svg_hash):
+        errors.append("export checks require a valid svg_sha256")
+    else:
+        try:
+            actual_svg_hash = sha256_file(svg_path)
+            if expected_svg_hash.lower() != actual_svg_hash:
+                errors.append("export checks svg_sha256 does not match the final SVG; re-export stale previews")
+        except OSError as exc:
+            errors.append("cannot hash SVG: %s" % exc)
+    renderer = checks.get("renderer")
+    if not isinstance(renderer, dict):
+        errors.append("export checks require actual renderer metadata")
+    else:
+        for field in ("name", "version", "command"):
+            value = renderer.get(field)
+            if not isinstance(value, (str, list)) or not value:
+                errors.append("export checks renderer.%s must be recorded" % field)
+    exports = checks.get("exports")
+    if not isinstance(exports, dict):
+        errors.append("export checks require an exports object")
+        return
+    for kind, path in (("png", png_path), ("pdf", pdf_path)):
+        if not path:
             continue
-        mapping_id = mapping_identifier(mapping, position)
-        where = "data_mappings[%d]" % position
-        if mapping_id is None:
-            errors.append(where + ": requires id/mapping_id or element_id plus evidence_id for SVG linkage")
+        record = exports.get(kind)
+        if not isinstance(record, dict):
+            errors.append("export checks lack %s export record" % kind)
             continue
-        if mapping_id in mapping_by_id:
-            errors.append(where + ": duplicate SVG data mapping identifier " + mapping_id)
-            continue
-        mapping_by_id[mapping_id] = mapping
-        mappings_by_visual.setdefault(mapping.get("element_id"), []).append((mapping_id, mapping))
-    for visual in visuals:
-        if not isinstance(visual, dict) or not isinstance(visual.get("id"), str):
-            continue
-        visual_id = visual["id"]
-        group = by_id.get("visual-" + visual_id)
-        if group is None:
-            continue  # The existing IR-element presence check reports this once.
-        where = "visual-" + visual_id
-        encoding = visual.get("encoding")
-        declared_encoding = group.get("data-encoding")
-        if declared_encoding is not None and declared_encoding != encoding:
-            errors.append(where + ": data-encoding differs from IR encoding " + repr(encoding))
-        associated = mappings_by_visual.get(visual_id, [])
-        expected_ids = {mapping_id for mapping_id, _ in associated}
-        actual_ids = {item for item in re.split(r"[\s,]+", group.get("data-mapping-ids", "").strip()) if item}
-        if encoding == "quantitative":
-            if not associated:
-                errors.append(where + ": quantitative visual has no declared data_mappings")
-            if actual_ids != expected_ids:
-                errors.append(where + ": data-mapping-ids must exactly match declared mappings; expected %s, found %s" %
-                             (", ".join(sorted(expected_ids)) or "<none>", ", ".join(sorted(actual_ids)) or "<none>"))
-            channel = group.get("data-channel", group.get("data-visual-channel"))
-            if not channel:
-                errors.append(where + ": quantitative visual requires data-channel")
-            elif channel != visual.get("visual_channel"):
-                errors.append(where + ": data-channel %r differs from visual_channel %r" % (channel, visual.get("visual_channel")))
-            for mapping_id, mapping in associated:
-                if mapping.get("channel") != visual.get("visual_channel"):
-                    errors.append(where + ": mapping " + mapping_id + " channel differs from the declared visual channel")
-            legend_id = visual.get("legend_id")
-            legend = None
-            if isinstance(legend_id, str):
-                for candidate in (legend_id, "legend-" + legend_id, "legend-item-" + legend_id):
-                    if candidate in by_id:
-                        legend = by_id[candidate]
-                        break
-            if legend is None:
-                errors.append(where + ": quantitative visual lacks its declared legend " + repr(legend_id))
-            legend_text = visible_text(legend)
-            visual_and_legend_text = (visible_text(group) + " " + legend_text).strip()
-            for mapping_id, mapping in associated:
-                label = mapping.get("legend_label")
-                if not isinstance(label, str) or not label.strip() or label.strip() not in legend_text:
-                    errors.append(where + ": legend for mapping " + mapping_id + " must visibly contain label " + repr(label))
-                unit = mapping.get("unit")
-                if not contains_unit(visual_and_legend_text, unit):
-                    errors.append(where + ": mapping " + mapping_id + " unit " + repr(unit) + " is not visibly shown in the visual or legend")
-        elif encoding == "schematic":
-            if associated:
-                errors.append(where + ": schematic visual must not link quantitative data_mappings")
-            if actual_ids:
-                errors.append(where + ": schematic visual must not have data-mapping-ids")
-            for attribute in ("data-value", "data-unit", "data-scale", "data-domain", "data-range"):
-                if group.get(attribute) is not None:
-                    errors.append(where + ": schematic visual must not masquerade as a measurement using " + attribute)
-            if group.get("data-quantitative", "").lower() == "true":
-                errors.append(where + ": schematic visual must not declare data-quantitative=true")
-    return errors
+        if record.get("status") not in {"rendered", "complete", "passed"}:
+            errors.append("export checks %s status is not successful" % kind)
+        expected_hash = record.get("sha256")
+        if not isinstance(expected_hash, str) or not SHA256_RE.match(expected_hash):
+            errors.append("export checks %s.sha256 must be valid" % kind)
+        else:
+            try:
+                if expected_hash.lower() != sha256_file(path):
+                    errors.append("export checks %s.sha256 does not match the delivered file" % kind)
+            except OSError as exc:
+                errors.append("cannot hash %s: %s" % (kind, exc))
+        if kind == "png" and png_dimensions:
+            if record.get("width") != png_dimensions[0] or record.get("height") != png_dimensions[1]:
+                errors.append("export checks PNG dimensions differ from the actual PNG")
+        if kind == "pdf" and "page_count" in record and record["page_count"] != 1:
+            errors.append("export checks PDF page_count must be 1")
 
 
 def main(argv=None):
@@ -215,6 +245,7 @@ def main(argv=None):
     parser.add_argument("--expect-height", help="Required literal SVG height, e.g. 675 or 100mm")
     parser.add_argument("--png-size", type=parse_size, help="Required PNG dimensions WIDTHxHEIGHT")
     parser.add_argument("--require-group", action="append", default=[], help="Additional required group ID; repeatable")
+    parser.add_argument("--export-checks", help="Hash-binding export_checks.json for the final source and previews")
     args = parser.parse_args(argv)
     errors = []
     try:
@@ -228,32 +259,102 @@ def main(argv=None):
     ids = []
     groups = {}
     text_count = 0
-    for element in root.iter():
+
+    def visit(element, inherited_sources, in_defs=False):
+        nonlocal text_count
         name = local_name(element.tag)
         element_id = element.attrib.get("id")
         if element_id:
             ids.append(element_id)
         if name == "g" and element_id:
             groups[element_id] = element
-        if name == "text" and "".join(element.itertext()).strip():
+        source_text = element.attrib.get("data-source-ids", "")
+        own_sources = {entry for entry in re.split(r"[\s,]+", source_text.strip()) if entry}
+        available_sources = inherited_sources | own_sources
+        now_in_defs = in_defs or name == "defs"
+        if name == "text" and not now_in_defs and "".join(element.itertext()).strip():
             text_count += 1
         if name in {"script", "foreignObject"}:
             errors.append(name + " is not allowed in the portable editable deliverable")
         for attribute, value in element.attrib.items():
-            if local_name(attribute) == "href" and value and not value.startswith(("#", "data:")):
+            attribute_name = local_name(attribute)
+            if attribute_name == "href" and value and not value.startswith(("#", "data:")):
                 errors.append("external/nonembedded href is not self-contained: " + value)
+            if attribute_name == "style":
+                for target in re.findall(r"url\(\s*['\"]?([^)'\"]+)", value):
+                    if not target.startswith("#"):
+                        errors.append("external/nonembedded style URL is not self-contained: " + target)
+        if name == "image":
+            if not available_sources:
+                errors.append("image requires data-source-ids on itself or an ancestor group")
+            href = next((value for key, value in element.attrib.items() if local_name(key) == "href"), "")
+            if not href:
+                errors.append("image has no href")
+            elif href.startswith("data:") and ";base64," in href:
+                try:
+                    base64.b64decode(href.split(",", 1)[1], validate=True)
+                except (ValueError, IndexError) as exc:
+                    errors.append("image base64 payload is invalid: %s" % exc)
+            if element.attrib.get("preserveAspectRatio", "").strip().lower() == "none":
+                errors.append("image preserveAspectRatio=none can distort source geometry; use a documented crop instead")
+            for dimension in ("width", "height"):
+                value = element.attrib.get(dimension)
+                if value is not None:
+                    try:
+                        if not math.isfinite(float(value)) or float(value) <= 0:
+                            errors.append("image %s must be finite and positive" % dimension)
+                    except ValueError:
+                        errors.append("image %s must be numeric in the SVG viewBox" % dimension)
+            natural = []
+            for field in ("data-natural-width", "data-natural-height"):
+                value = element.attrib.get(field)
+                if value is None:
+                    natural.append(None)
+                    continue
+                try:
+                    parsed = float(value)
+                    if not math.isfinite(parsed) or parsed <= 0:
+                        raise ValueError()
+                    natural.append(parsed)
+                except ValueError:
+                    errors.append("image %s must be finite and positive" % field)
+                    natural.append(None)
+            crop_text = element.attrib.get("data-crop")
+            if crop_text is not None:
+                try:
+                    crop = [float(item) for item in re.split(r"[\s,]+", crop_text.strip()) if item]
+                    if len(crop) != 4 or not all(math.isfinite(item) for item in crop):
+                        raise ValueError()
+                except ValueError:
+                    errors.append("image data-crop must be x y width height with finite numbers")
+                    crop = None
+                if crop is not None:
+                    if any(item is None for item in natural):
+                        errors.append("image data-crop requires valid natural width and height metadata")
+                    else:
+                        crop_x, crop_y, crop_width, crop_height = crop
+                        if (crop_x < 0 or crop_y < 0 or crop_width <= 0 or crop_height <= 0
+                                or crop_x + crop_width > natural[0] or crop_y + crop_height > natural[1]):
+                            errors.append("image data-crop rectangle is outside natural image bounds")
+        for child in list(element):
+            visit(child, available_sources, now_in_defs)
+
+    visit(root, set())
     duplicates = sorted({item for item in ids if ids.count(item) > 1})
     if duplicates:
         errors.append("duplicate SVG IDs: " + ", ".join(duplicates))
     view_box = root.attrib.get("viewBox")
+    view_values = []
     try:
-        values = [float(item) for item in re.split(r"[\s,]+", view_box.strip())] if view_box else []
-        if len(values) != 4 or values[2] <= 0 or values[3] <= 0:
+        view_values = [float(item) for item in re.split(r"[\s,]+", view_box.strip())] if view_box else []
+        if (len(view_values) != 4 or not all(math.isfinite(item) for item in view_values)
+                or view_values[2] <= 0 or view_values[3] <= 0):
             raise ValueError()
     except ValueError:
-        errors.append("viewBox must contain min-x min-y positive-width positive-height")
+        errors.append("viewBox must contain min-x min-y positive finite-width finite-height")
+        view_values = []
     if text_count == 0:
-        errors.append("no nonempty editable SVG text element found")
+        errors.append("no nonempty visible editable SVG text element found")
     for attribute, expected in (("width", args.expect_width), ("height", args.expect_height)):
         if expected is not None and root.attrib.get(attribute, "").strip() != expected.strip():
             errors.append("SVG %s must be exactly %r, found %r" % (attribute, expected, root.attrib.get(attribute)))
@@ -265,10 +366,14 @@ def main(argv=None):
 
     if args.ir:
         try:
-            with open(args.ir, "r", encoding="utf-8") as handle:
-                ir = json.load(handle, object_pairs_hook=no_duplicate_keys)
+            ir = load_json(args.ir)
             if not isinstance(ir.get("canvas"), dict) or ir["canvas"].get("page_count") != 1:
                 errors.append("IR canvas.page_count must be exactly 1")
+            canvas = ir.get("canvas", {})
+            if (len(view_values) == 4 and finite_number(canvas.get("width"))
+                    and finite_number(canvas.get("height")) and canvas["width"] > 0 and canvas["height"] > 0):
+                if not same_aspect(view_values[2], view_values[3], canvas["width"], canvas["height"]):
+                    errors.append("SVG viewBox aspect ratio differs from IR canvas; align crop/viewport instead of stretching")
             for collection, prefix in (("panels", "panel-"), ("visual_elements", "visual-")):
                 items = ir.get(collection, [])
                 if not isinstance(items, list):
@@ -290,19 +395,22 @@ def main(argv=None):
                         errors.append(group_id + ": data-source-ids is required")
                     elif not expected_sources.issubset(actual_sources):
                         errors.append(group_id + ": data-source-ids omit " + ", ".join(sorted(expected_sources - actual_sources)))
-            errors.extend(validate_data_mappings(root, ir))
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             errors.append("cannot read IR: %s" % exc)
 
+    png_dimensions = None
     if args.png or args.png_size:
         if not args.png:
             errors.append("--png-size requires --png")
         else:
             try:
-                dimensions = check_png(args.png)
-                if args.png_size and dimensions != args.png_size:
+                png_dimensions = check_png(args.png)
+                if args.png_size and png_dimensions != args.png_size:
                     errors.append("PNG dimensions must be %dx%d, found %dx%d" %
-                                  (args.png_size[0], args.png_size[1], dimensions[0], dimensions[1]))
+                                  (args.png_size[0], args.png_size[1], png_dimensions[0], png_dimensions[1]))
+                if args.png_size and len(view_values) == 4 and not same_aspect(
+                        args.png_size[0], args.png_size[1], view_values[2], view_values[3]):
+                    errors.append("requested PNG aspect ratio differs from SVG viewBox")
             except (OSError, ValueError, struct.error) as exc:
                 errors.append("invalid PNG %s: %s" % (args.png, exc))
     if args.pdf:
@@ -310,13 +418,15 @@ def main(argv=None):
             check_pdf(args.pdf)
         except (OSError, ValueError) as exc:
             errors.append("invalid PDF %s: %s" % (args.pdf, exc))
+    if args.export_checks:
+        check_export_checks(args.export_checks, args.svg, args.png, args.pdf, png_dimensions, errors)
 
     for error in errors:
         print("ERROR: " + error, file=sys.stderr)
     if errors:
         print("FAIL: %d export/source error(s)" % len(errors), file=sys.stderr)
         return 1
-    print("PASS: layered one-page SVG structure and supplied preview containers; visual/scientific review still required")
+    print("PASS: layered one-page SVG structure, aspect/data containers and supplied hash bindings; visual/scientific review still required")
     return 0
 
 

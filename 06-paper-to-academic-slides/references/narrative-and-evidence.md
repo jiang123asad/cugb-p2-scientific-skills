@@ -13,7 +13,7 @@ A source record contains:
 - `access`: `readable`, `encrypted`, `scanned`, `partial`, or `unreadable`.
 - `extraction`: tool/version actually used and any OCR/page-label caveats.
 
-An assertion record contains the exact source span, one-based PDF page, printed page if different, section heading, original object number and caption, attribution (`this_work`, `prior_work`, or `unclear`), evidence kind, strength and qualifiers, conditions, limitations, and extraction provenance. Preserve signs, decimal precision, ranges, intervals, units, and mathematical relations as literal strings before any layout rewriting.
+An assertion record contains the exact source span, one-based PDF page, printed page if different, section heading, original object number and caption, plus `panel` (for example `Fig. 2b`), `table_cell`/`table_range`, and `paragraph` locators whenever those narrower mappings apply. Keep unknown or parser-limited locators explicitly unresolved rather than guessing. Record attribution (`this_work`, `prior_work`, or `unclear`), evidence kind, strength and qualifiers, conditions, limitations, and extraction provenance. Preserve signs, decimal precision, ranges, intervals, units, and mathematical relations as literal strings before any layout rewriting.
 
 Evidence labels describe the source, not the auditor’s belief:
 
@@ -76,6 +76,9 @@ Use the table to detect duplicate claims, unsupported transitions, evidence-poor
           "printed_page": "optional distinct printed label",
           "section": "actual heading",
           "object": "Fig. 2 / Table 1 / Eq. 4 / section locator",
+          "panel": "optional original panel label, such as b",
+          "table_cell": "optional original cell or range, such as B2:B4",
+          "paragraph": "optional body paragraph identifier or exact text locator",
           "verbatim": "short exact source excerpt supporting the claim",
           "evidence_kind": "experiment|observation|simulation|derivation|review|schematic|prior_work|author_interpretation|metadata",
           "strength": "source qualifiers, scope, and uncertainty",
@@ -118,6 +121,12 @@ The example values above describe shape only; they are not scientific content to
 5. For every numeric statement, perform a two-way check: source → ledger → slide and slide → ledger → exact source span. Check units and axis labels on images visually.
 6. For every visual, record original object number, caption, asset/crop, whether it is schematic or data, and editability. Never use a figure because it is attractive if it does not support the slide claim.
 7. Notes form spoken links: `transition` refers to the preceding logic, `emphasis` tells the speaker what matters, and `backup` gives a source-bounded detail or caveat. Repeating slide text in a different order is insufficient.
+
+## Independent evidence matrix
+
+After the resolved plan and PPTX exist, run `scripts/evidence_matrix.py` with `$SKILL_DIR` as shown in `SKILL.md`. Its JSON and optional CSV expose each slide's claim, timing, evidence support, PDF/printed page, section, original object, optional panel/cell/paragraph, exact verbatim span, numeric literal results, and source-text status. Visual rows bind original asset hashes, crop bounds, dimensions, and builder aspect-ratio evidence.
+
+The tool verifies source file hashes and byte sizes, checks known PDF page bounds, compares exact literals in both directions, and checks timing/density. PDF parser absence, encryption, scanned pages, or unknown page count yield warnings and `partial`; they are not silently treated as either success or deterministic scientific errors. A known out-of-range page, missing slide literal, changed asset hash, or invalid crop is an error. Source-text mismatches require inspection because PDF extraction can alter spacing and symbols. Neither `pass` nor `partial` certifies scientific interpretation.
 
 ## Review that mechanics cannot automate
 

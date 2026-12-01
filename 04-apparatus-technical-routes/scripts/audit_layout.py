@@ -3,12 +3,10 @@
 
 Checks that declared semantics have plausible geometry: integral-membrane
 entities span a membrane, contained entities sit inside their compartment,
-edge/flow endpoints land on declared entities, apparatus endpoints land on
-declared ports when port IDs exist, flows keep their direction, panels follow a
-spatial reading order, the result panel is dominant, and units are visible.
-Errors flag likely geometry mistakes; warnings cover unverifiable geometry or
-judgement calls. Missing port anchors never fall back to entity boxes. This
-audit does not certify scientific truth.
+edge/flow endpoints land on the declared entities, flows keep their direction,
+panels follow a spatial reading order, the result panel is dominant, and units
+are visible. Errors flag likely geometry mistakes; warnings cover unverifiable
+geometry or judgement calls. This audit does not certify scientific truth.
 
 Exit 0: no errors (warnings allowed unless --strict); 1: errors (or warnings
 with --strict); 2: input/usage error.
@@ -135,6 +133,56 @@ def overlap_area(a, b):
     return width * height
 
 
+def point_distance(a, b):
+    return math.hypot(a[0] - b[0], a[1] - b[1])
+
+
+def distance_to_boundary(point, box):
+    if point[0] < box[0] or point[0] > box[2] or point[1] < box[1] or point[1] > box[3]:
+        return distance_to_box(point, box)
+    return min(abs(point[0] - box[0]), abs(point[0] - box[2]),
+               abs(point[1] - box[1]), abs(point[1] - box[3]))
+
+
+def orientation(a, b, c):
+    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+
+def on_segment(a, b, point, tol=1e-7):
+    return (abs(orientation(a, b, point)) <= tol
+            and min(a[0], b[0]) - tol <= point[0] <= max(a[0], b[0]) + tol
+            and min(a[1], b[1]) - tol <= point[1] <= max(a[1], b[1]) + tol)
+
+
+def segments_intersect(a, b, c, d):
+    o1, o2 = orientation(a, b, c), orientation(a, b, d)
+    o3, o4 = orientation(c, d, a), orientation(c, d, b)
+    if ((o1 > 0 and o2 < 0) or (o1 < 0 and o2 > 0)) and ((o3 > 0 and o4 < 0) or (o3 < 0 and o4 > 0)):
+        return True
+    return (on_segment(a, b, c) or on_segment(a, b, d)
+            or on_segment(c, d, a) or on_segment(c, d, b))
+
+
+def segment_intersects_box(a, b, box):
+    if all(box[0] < point[0] < box[2] and box[1] < point[1] < box[3] for point in (a, b)):
+        return True
+    corners = [(box[0], box[1]), (box[2], box[1]), (box[2], box[3]), (box[0], box[3])]
+    if any(on_segment(a, b, point) for point in corners):
+        return True
+    return any(segments_intersect(a, b, corners[index], corners[(index + 1) % 4])
+               for index in range(4))
+
+
+def polyline_intersects_box(points, box):
+    return any(segment_intersects_box(points[index], points[index + 1], box)
+               for index in range(len(points) - 1))
+
+
+def polylines_intersect(first, second):
+    return any(segments_intersect(first[i], first[i + 1], second[j], second[j + 1])
+               for i in range(len(first) - 1) for j in range(len(second) - 1))
+
+
 def shape_points(element):
     tag = local(element.tag)
     value = lambda name, default=0.0: float(element.get(name, default) or default)
@@ -161,8 +209,8 @@ def shape_points(element):
 PATH_TOKEN_RE = re.compile(r"[A-Za-z]|" + NUMBER_RE.pattern)
 
 
-def path_endpoints(element, warnings=None):
-    """Read only simple move/line paths; never infer endpoints for curves/arcs."""
+def simple_path_points(element, warnings=None):
+    """Read move/line paths into points; never infer geometry for curves/arcs."""
     data = element.get("d", "")
 
     def warn(message):
@@ -192,6 +240,7 @@ def path_endpoints(element, warnings=None):
     command = None
     start = None
     current = None
+    points = []
 
     def take(count):
         nonlocal index
@@ -216,6 +265,7 @@ def path_endpoints(element, warnings=None):
                 warn(f"path on {element.get('id')!r} closes before moveto; endpoint assertions skipped")
                 return None
             current = start
+            points.append(current)
             command = None
             continue
         if command in "Mm":
@@ -231,6 +281,7 @@ def path_endpoints(element, warnings=None):
                 x, y = current[0] + x, current[1] + y
             current = (x, y)
             start = current
+            points.append(current)
             command = "L" if command == "M" else "l"
             continue
         if command in "Ll":
@@ -240,6 +291,7 @@ def path_endpoints(element, warnings=None):
                 return None
             x, y = values
             current = (current[0] + x, current[1] + y) if command == "l" else (x, y)
+            points.append(current)
             continue
         if command in "HhVv":
             values = take(1)
@@ -251,13 +303,19 @@ def path_endpoints(element, warnings=None):
                 current = (current[0] + value if command == "h" else value, current[1])
             else:
                 current = (current[0], current[1] + value if command == "v" else value)
+            points.append(current)
             continue
         warn(f"path on {element.get('id')!r} has unsupported endpoint syntax; endpoint assertions skipped")
         return None
     if start is None or current is None:
         warn(f"path on {element.get('id')!r} has no endpoints; endpoint assertions skipped")
         return None
-    return start, current
+    return points
+
+
+def path_endpoints(element, warnings=None):
+    points = simple_path_points(element, warnings)
+    return (points[0], points[-1]) if points else None
 
 
 class SvgGeometry:
@@ -265,46 +323,21 @@ class SvgGeometry:
         self.root = root
         self.matrices = {}
         self.groups = {}
-        self.hidden = set()
-        self.paint = {}
+        self.parents = {}
         self.warnings = []
-        self._walk(root, (1.0, 0.0, 0.0, 1.0, 0.0, 0.0), False, (None, None))
+        self._walk(root, (1.0, 0.0, 0.0, 1.0, 0.0, 0.0))
 
-    @staticmethod
-    def presentation(element, name):
-        """Read a presentation attribute or a simple inline-style declaration."""
-        if element.get(name) is not None:
-            return element.get(name).strip()
-        for declaration in element.get("style", "").split(";"):
-            property_name, separator, value = declaration.partition(":")
-            if separator and property_name.strip() == name:
-                return value.strip()
-        return None
-
-    def _walk(self, element, parent_matrix, parent_hidden, parent_paint):
+    def _walk(self, element, parent_matrix):
         matrix = multiply(parent_matrix, parse_transform(element.get("transform")))
         self.matrices[element] = matrix
-        display = self.presentation(element, "display")
-        visibility = self.presentation(element, "visibility")
-        opacity = self.presentation(element, "opacity")
-        try:
-            transparent = opacity is not None and float(opacity) <= 0
-        except ValueError:
-            transparent = False
-        hidden = (parent_hidden or display == "none"
-                  or visibility in {"hidden", "collapse"} or transparent)
-        if hidden:
-            self.hidden.add(element)
-        fill = self.presentation(element, "fill") or parent_paint[0]
-        stroke = self.presentation(element, "stroke") or parent_paint[1]
-        self.paint[element] = (fill, stroke)
         element_id = element.get("id")
         if element_id is not None and local(element.tag) == "g":
             self.groups[element_id] = element
         for child in element:
-            self._walk(child, matrix, hidden, (fill, stroke))
+            self.parents[child] = element
+            self._walk(child, matrix)
 
-    def bbox(self, element):
+    def bbox(self, element, exclude_ports=False):
         declared_box = None
         declared = element.get("data-bbox")
         if declared:
@@ -315,6 +348,8 @@ class SvgGeometry:
                 self.warnings.append(f"invalid data-bbox on {element.get('id')!r}")
         box = None
         for child in element.iter():
+            if exclude_ports and self.inside_port(child):
+                continue
             tag = local(child.tag)
             if tag not in SHAPE_TAGS:
                 continue
@@ -331,77 +366,72 @@ class SvgGeometry:
             ])
         return union(declared_box, box)
 
-    def visible_bbox(self, element):
-        """Return actual shape geometry, excluding hidden descendants.
+    def inside_port(self, element):
+        current = element
+        while current is not None and current is not self.root:
+            if local(current.tag) == "g" and (current.get("id") or "").startswith("port-"):
+                return True
+            current = self.parents.get(current)
+        return False
 
-        This is deliberately a small visibility check, not CSS layout. In
-        particular, data-bbox metadata alone is not a visible port anchor.
-        """
-        box = None
-        for child in element.iter():
+    def port_anchor(self, group):
+        raw_x, raw_y = group.get("data-anchor-x"), group.get("data-anchor-y")
+        if raw_x is not None and raw_y is not None:
+            try:
+                return apply(self.matrices[group], float(raw_x), float(raw_y))
+            except ValueError:
+                self.warnings.append(f"invalid port data-anchor on {group.get('id')!r}")
+                return None
+        for child in group.iter():
             tag = local(child.tag)
-            if child in self.hidden or tag not in SHAPE_TAGS:
-                continue
-            fill, stroke = self.paint[child]
-            fill_visible = fill is None or fill.lower() != "none"
-            stroke_visible = stroke is not None and stroke.lower() != "none"
-            if (tag == "line" and not stroke_visible) or (tag != "line" and not (fill_visible or stroke_visible)):
-                continue
-            points = [apply(self.matrices[child], x, y) for x, y in shape_points(child)]
-            if points:
-                box = union(box, bbox_of(points))
-        return box
+            if tag == "circle":
+                try:
+                    return apply(self.matrices[child], float(child.get("cx", 0) or 0),
+                                 float(child.get("cy", 0) or 0))
+                except ValueError:
+                    return None
+            if tag in {"rect", "ellipse"}:
+                points = [apply(self.matrices[child], x, y) for x, y in shape_points(child)]
+                if points:
+                    box = bbox_of(points)
+                    return ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
+        return None
 
-    def port_box(self, entity_id, port_id):
-        """Resolve a declared port without falling back to its entity bbox.
-
-        A port may use data-port-id="PORT" (optionally with data-entity-id),
-        id="port-PORT", or id="port-ENTITY-PORT". Multiple candidates are
-        ambiguous rather than an invitation to choose one heuristically.
-        """
-        stable_ids = {f"port-{port_id}", f"port-{entity_id}-{port_id}"}
-        candidates = []
-        for element in self.root.iter():
-            element_id = element.get("id")
-            declared_port = (element.get("data-port-id") or "").strip()
-            declared_entity = (element.get("data-entity-id") or "").strip()
-            data_match = (declared_port == port_id
-                          and (not declared_entity or declared_entity == entity_id))
-            if data_match or element_id in stable_ids:
-                candidates.append(element)
-        if not candidates:
-            return None, "missing"
-        if len(candidates) > 1:
-            return None, "ambiguous"
-        element = candidates[0]
-        if element in self.hidden:
-            return None, "not_visible"
-        box = self.visible_bbox(element)
-        if box is None:
-            return None, "geometry_missing"
-        return box, None
-
-    def connector_with_element(self, group, allow_unsupported=False):
+    def connector_details(self, group):
         for child in group.iter():
             tag = local(child.tag)
             if tag == "line":
                 start = (float(child.get("x1", 0) or 0), float(child.get("y1", 0) or 0))
                 end = (float(child.get("x2", 0) or 0), float(child.get("y2", 0) or 0))
                 matrix = self.matrices[child]
-                ends = apply(matrix, *start), apply(matrix, *end)
-                return child, ends
+                return apply(matrix, *start), apply(matrix, *end), child
             if tag == "path":
                 ends = path_endpoints(child, self.warnings)
                 if ends:
                     matrix = self.matrices[child]
-                    points = apply(matrix, *ends[0]), apply(matrix, *ends[1])
-                    return child, points
-                if allow_unsupported:
-                    return child, None
-        return None, None
+                    return apply(matrix, *ends[0]), apply(matrix, *ends[1]), child
+        return None
 
     def connector(self, group):
-        return self.connector_with_element(group)[1]
+        details = self.connector_details(group)
+        return details[:2] if details is not None else None
+
+    def connector_polyline(self, group):
+        for child in group.iter():
+            tag = local(child.tag)
+            matrix = self.matrices[child]
+            if tag == "line":
+                return [apply(matrix, float(child.get("x1", 0) or 0), float(child.get("y1", 0) or 0)),
+                        apply(matrix, float(child.get("x2", 0) or 0), float(child.get("y2", 0) or 0))]
+            if tag in {"polyline", "path"}:
+                if tag == "polyline":
+                    values = numbers(child.get("points", ""))
+                    points = list(zip(values[0::2], values[1::2]))
+                else:
+                    points = simple_path_points(child, self.warnings)
+                if points and len(points) >= 2:
+                    return [apply(matrix, *point) for point in points]
+        return None
 
 
 def load_json(path, label):
@@ -531,94 +561,197 @@ def check_pathway(audit, geometry, ir, tol):
             audit.warning("entity_outside_canvas", entity_id, "entity geometry extends outside the canvas")
 
 
-def apparatus_endpoint_box(audit, geometry, boxes, endpoint, owner_id, label):
-    """Resolve one endpoint to its declared port, or to an entity only if no port is declared."""
-    entity_id = endpoint.get("entity_id")
-    port_id = endpoint.get("port_id")
-    if not port_id:
-        return boxes.get(entity_id)
-    target = f"{owner_id}.{label} ({entity_id}/{port_id})"
-    box, reason = geometry.port_box(entity_id, port_id)
-    if reason == "missing":
-        audit.warning("port_anchor_missing", target,
-                      "declared port lacks a visible SVG anchor with data-port-id or a stable port-* ID; entity bbox is not substituted")
-    elif reason == "ambiguous":
-        audit.warning("port_anchor_ambiguous", target,
-                      "multiple SVG anchors declare this port; endpoint geometry is not guessed")
-    elif reason == "not_visible":
-        audit.warning("port_anchor_not_visible", target,
-                      "declared port anchor is hidden or transparent; endpoint geometry is not guessed")
-    elif reason == "geometry_missing":
-        audit.warning("port_geometry_missing", target,
-                      "port anchor has no visible auditable shape geometry; metadata alone is insufficient")
-    return box
-
-
 def check_apparatus(audit, geometry, ir, tol):
     entities = {item.get("id"): item for item in ir.get("entities", []) if isinstance(item, dict)}
     boxes = {}
-    for entity_id in entities:
+    anchors = {}
+    port_records = {}
+    # Port attachment needs a much tighter tolerance than general box overlap.
+    port_tol = max(0.5, min(2.0, tol * 0.05))
+    for entity_id, entity in entities.items():
         group = geometry.groups.get(f"entity-{entity_id}")
-        boxes[entity_id] = geometry.bbox(group) if group is not None else None
+        boxes[entity_id] = geometry.bbox(group, exclude_ports=True) if group is not None else None
         if group is None:
             audit.warning("entity_group_missing", entity_id, "entity group is missing")
         elif boxes[entity_id] is None:
-            audit.warning("entity_geometry_missing", entity_id, "entity has no auditable shape geometry")
+            audit.warning("entity_geometry_missing", entity_id, "entity has no auditable body geometry")
+        for port in entity.get("ports", []):
+            if not isinstance(port, dict):
+                continue
+            port_id = port.get("id")
+            key = (entity_id, port_id)
+            port_records[key] = port
+            port_group = geometry.groups.get(f"port-{port_id}")
+            if port_group is None:
+                audit.error("port_group_missing", str(port_id), "named boundary port group is missing")
+                continue
+            if group is not None:
+                current = port_group
+                nested = False
+                while current is not None:
+                    if current is group:
+                        nested = True
+                        break
+                    current = geometry.parents.get(current)
+                if not nested:
+                    audit.error("port_wrong_owner", str(port_id), "port group is not nested in its declaring entity")
+            anchor = geometry.port_anchor(port_group)
+            anchors[key] = anchor
+            if anchor is None:
+                audit.error("port_anchor_missing", str(port_id), "port needs data-anchor-x/y or a circle/rect/ellipse anchor")
+                continue
+            if boxes[entity_id] is not None and distance_to_boundary(anchor, boxes[entity_id]) > port_tol:
+                audit.error("port_not_on_boundary", str(port_id), "port anchor is not on the owning entity boundary")
+            position = port.get("position")
+            if isinstance(position, list) and len(position) == 2:
+                try:
+                    if point_distance(anchor, (float(position[0]), float(position[1]))) > max(0.5, port_tol * 0.1):
+                        audit.error("port_coordinate_mismatch", str(port_id),
+                                    "SVG port anchor differs from IR position in SVG viewBox coordinates")
+                except (TypeError, ValueError):
+                    audit.error("port_position_invalid", str(port_id), "IR port position is not numeric")
+
+    connection_paths = {}
     for connection in ir.get("connections", []):
         if not isinstance(connection, dict):
             continue
         connection_id = connection.get("id")
-        endpoints = [item for item in connection.get("endpoints", []) if isinstance(item, dict)]
+        endpoints = connection.get("endpoints", [])
         group = geometry.groups.get(f"connection-{connection_id}")
         if group is None:
             audit.warning("connection_group_missing", connection_id, "connection group is missing")
             continue
-        ends = geometry.connector(group)
-        if ends is None:
+        details = geometry.connector_details(group)
+        if details is None:
             audit.warning("connection_geometry_missing", connection_id, "connection has no line/path geometry")
             continue
+        start, end, _ = details
+        points = geometry.connector_polyline(group)
+        if points is not None:
+            connection_paths[connection_id] = (connection, points)
         if len(endpoints) < 2:
-            audit.warning("connection_endpoints_unknown", connection_id, "connection has fewer than two entity endpoints")
+            audit.warning("connection_endpoints_unknown", connection_id, "connection has fewer than two endpoints")
             continue
-        first = apparatus_endpoint_box(audit, geometry, boxes, endpoints[0], connection_id, "endpoints[0]")
-        second = apparatus_endpoint_box(audit, geometry, boxes, endpoints[1], connection_id, "endpoints[1]")
-        if first is None or second is None:
-            if not endpoints[0].get("port_id") and not endpoints[1].get("port_id"):
-                audit.warning("connection_geometry_unverifiable", connection_id, "endpoint geometry is unavailable")
-            continue
-        start, end = ends
-        direct = distance_to_box(start, first) <= tol and distance_to_box(end, second) <= tol
-        reverse = distance_to_box(start, second) <= tol and distance_to_box(end, first) <= tol
-        if not (direct or reverse):
-            audit.error("connection_endpoint_mismatch", connection_id,
-                        "connection endpoints are not attached to their declared ports (or entities when no port is declared)")
+        first = (endpoints[0].get("entity_id"), endpoints[0].get("port_id"))
+        second = (endpoints[1].get("entity_id"), endpoints[1].get("port_id"))
+        if anchors.get(first) is not None and anchors.get(second) is not None:
+            direct = point_distance(start, anchors[first]) <= port_tol and point_distance(end, anchors[second]) <= port_tol
+            reverse = point_distance(start, anchors[second]) <= port_tol and point_distance(end, anchors[first]) <= port_tol
+            if not (direct or reverse):
+                audit.error("connection_port_mismatch", connection_id,
+                            "connection endpoints do not coincide with their named source/target ports")
+        else:
+            audit.error("connection_ports_unverifiable", connection_id, "named port anchors are required for endpoint verification")
+        if points is not None:
+            endpoint_entities = {ref[0] for ref in (first, second)}
+            for entity_id, box in boxes.items():
+                if entity_id not in endpoint_entities and box is not None and polyline_intersects_box(points, box):
+                    audit.error("connection_crosses_unrelated_entity", connection_id,
+                                f"route crosses unrelated entity {entity_id}; use explicit source-bound waypoints")
+
+    channels = []
     for flow in ir.get("flows", []):
         if not isinstance(flow, dict):
             continue
         flow_id = flow.get("id")
-        from_ref = flow.get("from") or {}
-        to_ref = flow.get("to") or {}
+        from_ref = ((flow.get("from") or {}).get("entity_id"), (flow.get("from") or {}).get("port_id"))
+        to_ref = ((flow.get("to") or {}).get("entity_id"), (flow.get("to") or {}).get("port_id"))
+        channel = {
+            "flow_id": flow_id,
+            "connection_id": flow.get("connection_id"),
+            "forward": f"{from_ref[0]}.{from_ref[1]} -> {to_ref[0]}.{to_ref[1]}",
+            "reverse_readback": f"{to_ref[0]}.{to_ref[1]} <- {from_ref[0]}.{from_ref[1]}",
+            "medium": flow.get("medium"), "channel": flow.get("channel", "unspecified"),
+            "role": flow.get("role"), "condition": flow.get("condition"),
+            "geometry_status": "unverified", "marker_status": "unverified",
+        }
+        channels.append(channel)
         group = geometry.groups.get(f"flow-{flow_id}")
         if group is None:
             audit.warning("flow_group_missing", flow_id, "flow group is missing")
             continue
-        ends = geometry.connector(group)
-        if ends is None:
+        details = geometry.connector_details(group)
+        if details is None:
             audit.warning("flow_geometry_missing", flow_id, "flow has no line/path geometry")
             continue
-        from_box = apparatus_endpoint_box(audit, geometry, boxes, from_ref, flow_id, "from")
-        to_box = apparatus_endpoint_box(audit, geometry, boxes, to_ref, flow_id, "to")
-        if from_box is None or to_box is None:
-            if not from_ref.get("port_id") and not to_ref.get("port_id"):
-                audit.warning("flow_geometry_unverifiable", flow_id, "flow endpoint geometry is unavailable")
-            continue
-        start, end = ends
-        if distance_to_box(start, from_box) <= tol and distance_to_box(end, to_box) <= tol:
-            continue
-        if distance_to_box(start, to_box) <= tol and distance_to_box(end, from_box) <= tol:
-            audit.error("flow_direction_reversed", flow_id, "flow arrow runs opposite to its declared from/to ports")
+        start, end, connector = details
+        flow_points = geometry.connector_polyline(group)
+        marker_end = connector.get("marker-end", "").strip()
+        marker_start = connector.get("marker-start", "").strip()
+        if marker_start:
+            channel["marker_status"] = "fail"
+            audit.error("flow_marker_start_unexpected", flow_id,
+                        "a directed from/to path must not use marker-start; put exactly one arrowhead at marker-end")
+        match = re.fullmatch(r"url\(\s*['\"]?#([A-Za-z_][A-Za-z0-9_.-]*)['\"]?\s*\)", marker_end)
+        if not match:
+            channel["marker_status"] = "fail"
+            audit.error("flow_marker_end_missing", flow_id, "directed flow needs one local marker-end arrowhead")
         else:
-            audit.error("flow_endpoint_far", flow_id, "flow arrow is not attached to its declared from/to ports")
+            marker = next((element for element in geometry.root.iter()
+                           if local(element.tag) == "marker" and element.get("id") == match.group(1)), None)
+            if marker is None:
+                channel["marker_status"] = "fail"
+                audit.error("flow_marker_unresolved", flow_id, "marker-end references a missing local marker")
+            else:
+                orient = marker.get("orient", "0").strip()
+                if orient not in {"auto", "auto-start-reverse"}:
+                    try:
+                        segment_start, segment_end = start, end
+                        if flow_points:
+                            for index in range(len(flow_points) - 2, -1, -1):
+                                if point_distance(flow_points[index], flow_points[index + 1]) > 1e-9:
+                                    segment_start, segment_end = flow_points[index], flow_points[index + 1]
+                                    break
+                        expected = math.degrees(math.atan2(segment_end[1] - segment_start[1],
+                                                          segment_end[0] - segment_start[0]))
+                        actual = float(orient)
+                        difference = (actual - expected + 180) % 360 - 180
+                        if abs(difference) > 1.0:
+                            audit.error("flow_marker_orientation_mismatch", flow_id,
+                                        "fixed marker orient does not match the final path direction")
+                            channel["marker_status"] = "fail"
+                    except ValueError:
+                        audit.error("flow_marker_orientation_invalid", flow_id, "marker orient is not auto or numeric")
+                        channel["marker_status"] = "fail"
+                if channel["marker_status"] == "unverified":
+                    channel["marker_status"] = "pass"
+        if anchors.get(from_ref) is not None and anchors.get(to_ref) is not None:
+            direct = point_distance(start, anchors[from_ref]) <= port_tol and point_distance(end, anchors[to_ref]) <= port_tol
+            reverse = point_distance(start, anchors[to_ref]) <= port_tol and point_distance(end, anchors[from_ref]) <= port_tol
+            if direct:
+                channel["geometry_status"] = "pass"
+            elif reverse:
+                audit.error("flow_direction_reversed", flow_id, "flow path runs opposite to its declared from/to ports")
+                channel["geometry_status"] = "fail"
+            else:
+                audit.error("flow_port_mismatch", flow_id, "flow endpoints do not coincide with declared from/to ports")
+                channel["geometry_status"] = "fail"
+        else:
+            audit.error("flow_ports_unverifiable", flow_id, "named port anchors are required for direction verification")
+            channel["geometry_status"] = "fail"
+        points = flow_points
+        if points is not None:
+            for entity_id, box in boxes.items():
+                if entity_id not in {from_ref[0], to_ref[0]} and box is not None and polyline_intersects_box(points, box):
+                    audit.error("flow_crosses_unrelated_entity", flow_id,
+                                f"route crosses unrelated entity {entity_id}; use explicit source-bound waypoints")
+
+    crossings = []
+    path_items = sorted(connection_paths.items())
+    for index, (first_id, (first, first_points)) in enumerate(path_items):
+        first_endpoints = {(item.get("entity_id"), item.get("port_id"))
+                           for item in first.get("endpoints", []) if isinstance(item, dict)}
+        for second_id, (second, second_points) in path_items[index + 1:]:
+            second_endpoints = {(item.get("entity_id"), item.get("port_id"))
+                                for item in second.get("endpoints", []) if isinstance(item, dict)}
+            if first_endpoints & second_endpoints:
+                continue  # An explicit shared named port is a real junction.
+            if polylines_intersect(first_points, second_points):
+                crossings.append({"connections": [first_id, second_id], "connected": False,
+                                  "reason": "no shared IR entity/port endpoint"})
+                audit.warning("nonjunction_crossing", f"{first_id},{second_id}",
+                              "crossing remains non-connected in IR; verify no junction dot implies a branch")
+
     for step in ir.get("steps", []):
         if not isinstance(step, dict):
             continue
@@ -627,28 +760,21 @@ def check_apparatus(audit, geometry, ir, tol):
         if group is None:
             audit.warning("step_group_missing", step_id, "step group is missing")
             continue
+        text = " ".join("".join(group.itertext()).split())
         number = step.get("number")
-        if number is None:
-            continue
-        expected = str(number)
-        declared = [element.get("data-step-number", "").strip() for element in group.iter()
-                    if element.get("data-step-number") is not None and element not in geometry.hidden]
-        if declared:
-            exact = all(value == expected for value in declared)
-        else:
-            # Without structured metadata, only a standalone text badge counts.
-            # Substring search would incorrectly satisfy step 1 with "10".
-            exact = any(
-                "".join(element.itertext()).strip() == expected
-                for element in group.iter()
-                if local(element.tag) == "text" and element not in geometry.hidden
-            )
-        if not exact:
-            audit.warning("step_number_not_visible", step_id,
-                          f"step number {number!r} lacks an exact data-step-number or standalone text badge")
+        if number is not None and not re.search(r"(?<![0-9])" + re.escape(str(number)) + r"(?![0-9])", text):
+            audit.warning("step_number_not_visible", step_id, f"exact step number {number!r} is not visible in the step group")
+        condition = step.get("condition")
+        if condition and condition not in text:
+            audit.error("step_condition_not_visible", step_id, "decision/conditional step text omits its exact IR condition")
+        for target in step.get("on_failure", []):
+            if target not in text:
+                audit.warning("failure_target_not_visible", step_id,
+                              f"failure route target {target!r} is not named in the step group; inspect its route")
     for entity_id, box in boxes.items():
         if box and not inside(box, audit.canvas, tol):
             audit.warning("entity_outside_canvas", entity_id, "entity geometry extends outside the canvas")
+    return {"channels": channels, "crossings": crossings, "port_tolerance": round(port_tol, 3)}
 
 
 def check_abstract(audit, geometry, ir, tol, root):
@@ -721,17 +847,18 @@ def main(argv=None):
         tol = max(4.0, 0.02 * math.hypot(canvas[2] - canvas[0], canvas[3] - canvas[1]))
         geometry = SvgGeometry(root)
         audit = Audit(kind, canvas)
+        apparatus_readback = None
         if kind == "pathway":
             check_pathway(audit, geometry, ir, tol)
         elif kind == "apparatus":
-            check_apparatus(audit, geometry, ir, tol)
+            apparatus_readback = check_apparatus(audit, geometry, ir, tol)
         else:
             check_abstract(audit, geometry, ir, tol, root)
         for warning in dict.fromkeys(geometry.warnings):
             audit.warning("geometry_unverifiable", "svg", warning)
         errors, warnings, status = audit.summary()
         report = {
-            "schema_version": "1.0",
+            "schema_version": "1.1",
             "kind": kind,
             "svg": str(args.svg),
             "ir": str(args.ir),
@@ -740,8 +867,10 @@ def main(argv=None):
             "status": status,
             "issue_counts": {"error": errors, "warning": warnings},
             "issues": audit.issues,
-            "scope": "advisory geometry checks only; scientific correctness still requires human/agent review",
+            "scope": "advisory geometry and channel-readback checks only; scientific correctness still requires human/agent review",
         }
+        if apparatus_readback is not None:
+            report.update(apparatus_readback)
         if args.report:
             args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         for issue in audit.issues:

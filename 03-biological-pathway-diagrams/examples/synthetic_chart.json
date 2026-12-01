@@ -1,0 +1,19 @@
+{
+  "kind": "line",
+  "x": "time_s",
+  "y": "response",
+  "title": "SYNTHETIC source-data line chart — NOT REAL DATA",
+  "x_label": "Synthetic time (s)",
+  "y_label": "Synthetic response (unitless)",
+  "source_locator": "SYNTHETIC example only: examples/synthetic_chart.csv, explicitly named columns and physical CSV rows",
+  "group": "series",
+  "error": "symmetric_error",
+  "error_label": "SYNTHETIC source-provided symmetric error",
+  "y_limits": [0, 3],
+  "missing": "skip",
+  "x_unit": "s",
+  "y_unit": "unitless",
+  "error_unit": "unitless",
+  "synthetic": true,
+  "example_notice": "SYNTHETIC EXAMPLE ONLY — all values, groups, errors, labels, and locators are fictional interface data, not biological evidence or an official result."
+}

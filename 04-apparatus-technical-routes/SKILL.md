@@ -41,11 +41,14 @@ Extract the task's canvas, export formats, pixel size or physical dimensions, re
 
 ### 2. Build and validate the IR before layout
 
+First inventory **physical setup** separately from **operating workflow**. In the setup, classify each evidenced object as `instrument`, `sample`, `environment`, `control`, `junction`, or `other`; in the workflow, use `process`, `route_stage`, `decision`, `failure`, or `terminator`. Record `subsystem` when routes cross subsystem boundaries. Do not force workflow stages to have physical ports.
+
 Create `/app/work/ir.json` using the entity-port-connection-step-flow model specified in the method reference:
 
-- **Entities** are evidenced apparatus units, junctions, or route stages; ports belong to entities and declare direction and cardinality.
-- **Connections** are physical/logical endpoint pairs. **Flows** separately assert direction and medium, allowing recycle and counterflows without rewriting the connection.
-- **Steps** carry source-aligned or explicitly generated numbering and dependencies. Split/merge behavior and recycle edges must be explicit.
+- **Entities** are evidenced apparatus units, junctions, samples, environments, controls, or route stages. Physical ports have stable IDs, labels, direction, cardinality, and `position:[x,y]` in final SVG viewBox coordinates.
+- **Connections** are physical/logical endpoint pairs between named source/target ports. Set `crosses_subsystem:true` when the endpoint subsystems differ. A geometric crossing without a shared declared port is **not** a junction.
+- **Flows** separately assert direction and medium. Use `channel` (`bulk`, `pressure`, `signal`, `beam`, `mechanical`, `temporal`, `other`) and an exact visible `label`; retain `condition` where applicable. Pressure/signal/beam/temporal channels do not by themselves assert bulk transport. Multiple evidenced flows may share one connection for counterflow or distinct media.
+- **Steps** carry source-aligned or explicitly generated numbering and dependencies. Use `kind` for operation/decision/branch/merge/terminal/failure, exact `condition` text for decisions, and `on_failure` step IDs for failure routes; do not disguise a failure/retry route as an ordered `depends_on` edge.
 - Every entity, port, connection, flow, step, and visual/data mapping has per-element source locators. Quantities retain value, unit, and evidence; visual channels are mapped rather than implied by decoration.
 
 Run:
@@ -58,9 +61,7 @@ Treat every error as a drawing blocker. Resolve it from evidence or record an ho
 
 ### 3. Lay out a real editable source
 
-Generate SVG with a declared `viewBox` and requested canvas. Keep text as `<text>`/`<tspan>`, not outlined glyphs or a raster screenshot. Use stable IDs and named groups: `layer-entities`, `layer-connections`, `layer-steps`, `layer-labels`, and, when needed, `layer-legend`. Each IR object has a corresponding `entity-*`, `connection-*`, `flow-*`, or `step-*` group with `data-source-ids`. Keep arrowheads, line styles, colors, and legends consistent with the IR.
-
-For every endpoint that declares `port_id`, draw a dedicated visible shape at the port and identify it with `data-port-id="PORT_ID"` (optionally `data-entity-id`) or a stable `id="port-PORT_ID"` / `id="port-ENTITY_ID-PORT_ID"`. A port label or `data-bbox` alone is not a visible anchor. Route the connector endpoint to that anchor, not merely to the entity bounding box. If the anchor is missing, hidden, ambiguous, or has no auditable shape, record a warning and leave its endpoint geometry unresolved; never substitute the entity box or guess a port location. Mark numbered badges with exact `data-step-number="N"` where possible; otherwise use an independent `<text>N</text>` badge. A larger number containing N as a substring does not satisfy the check.
+Generate SVG with a declared `viewBox` and requested canvas. Keep text as `<text>`/`<tspan>`, not outlined glyphs or a raster screenshot. Use stable IDs and named groups: `layer-entities`, `layer-connections`, `layer-steps`, `layer-labels`, and, when needed, `layer-legend`. Each IR object has a corresponding `entity-*`, `connection-*`, `flow-*`, or `step-*` group in its designated layer with `data-source-ids` and exact visible IR labels. Nest every `port-PORT_ID` group inside its owning entity, give it `data-source-ids` plus `data-anchor-x`/`data-anchor-y` (or a circle/rect/ellipse anchor), and place the anchor on the body boundary at the IR `position`. Mark cross-subsystem connection groups with `data-crosses-subsystem="true"`. Keep arrowheads, line styles, colors, and legends consistent with the IR.
 
 Optional structural glyphs: [assets/symbols.svg](assets/symbols.svg) provides neutral unit, pump, vessel, valve, junction, flow, recycle, step-badge and port symbols; usage and styling rules are in [references/symbol-library.md](references/symbol-library.md). Reference them with `<use href="#sym-…">` and inline only the used definitions so the delivered SVG stays self-contained:
 
@@ -74,13 +75,29 @@ The library supplies equipment/route grammar only; source evidence and task styl
 
 For an edit task, copy the supplied source to `/app/work` and edit that copy. Preserve original IDs, groups, embedded assets, styles, and unaffected geometry; place revisions in named groups and log before/after values. Do not flatten a source, replace it with a screenshot, or redraw unaffected content unnecessarily. A raster-only original cannot be represented as a genuinely layered source: provide only evidence-backed vector additions and disclose the limitation.
 
-Use a deterministic left-to-right or task-specified main sequence, explicit junctions for split/merge, and visibly closed recycle paths. Route connectors to their declared ports. Do not infer a missing pipe merely to make the layout neat.
+For targeted native SVG edits, list leaf objects and apply an expected-old-value plan to a fresh revision. Every operation selects one leaf by ID or numeric child path, names `field`, exact `expected`, `value`, evidence and reason. Any mismatch aborts the whole edit before output replacement; never update the supplied source in place:
+
+```bash
+python "$SKILL_DIR/scripts/edit_svg.py" /app/work/source.svg --list > /app/work/svg-objects.json
+python "$SKILL_DIR/scripts/edit_svg.py" /app/work/source.svg /app/work/edit-plan.json \
+  /app/output/figure.svg --change-log /app/output/change_log.json
+```
+
+Reopen the revised SVG and actual preview; check requested changes, neighboring labels/ports/arrows, and CSS precedence. The editor performs no automatic layout.
+
+Use a deterministic left-to-right or task-specified main sequence, explicit junctions for split/merge, and visibly closed recycle paths. Route each connector exactly to its declared port anchors, with source-bound explicit waypoints for cross-subsystem routes; never pass through an unrelated entity. Each directed flow path runs from `from` to `to` and has exactly one local `marker-end` arrowhead (not `marker-start`); use `orient="auto"`/`auto-start-reverse` or a numeric angle matching the final segment. Do not infer a missing pipe merely to make the layout neat.
 
 ### 4. Render and inspect actual exports
 
 Use only renderers listed or actually available through `environment/resources.yaml`; do not install dependencies. Produce real PNG and PDF renders from the final SVG when requested. Match the task's canvas, aspect ratio, pixel dimensions/DPI, color settings, and filenames. Open and visually inspect the rendered PNG and rendered PDF pages for clipping, overlap, font substitution/tofu, arrowheads, line direction, legends, labels, and source-edit fidelity. Basic file signatures are not visual inspection.
 
-Record actual renderer command/version, return status, dimensions, fonts/fallbacks, color observations, hashes, and remaining defects in `export_checks.json`. If a renderer is absent or fails, preserve the SVG and logs, omit the nonexistent preview, and mark `partial`/`failed` honestly.
+Record actual renderer command/version, return status, dimensions, fonts/fallbacks, color observations, hashes, and remaining defects in `export_checks.json`. Bind the manifest to the final source with `svg`, `svg_sha256`, and an `exports` array; each export records relative `path`, `format`, `sha256`, the same `source_sha256`, actual `renderer` `{name,version,command,returncode}`, optional PNG `pixel_size`, and `visual_readback` `{status,notes}`. Then run:
+
+```bash
+python "$SKILL_DIR/scripts/verify_exports.py" /app/output/export_checks.json --require-visual
+```
+
+This detects stale exports after a source edit; it does not turn an unexamined container into visual inspection. If a renderer is absent or fails, preserve the SVG and logs, omit the nonexistent preview, and mark `partial`/`failed` honestly.
 
 ### 5. Validate, version, and deliver
 
@@ -104,11 +121,20 @@ python "$SKILL_DIR/scripts/check_result.py" --case /input/case.json \
   --require figure.svg
 ```
 
-The layout audit is advisory: errors flag likely geometry mistakes (a connection or flow endpoint not attached to its declared port/entity, or a flow arrow reversed relative to its from/to); warnings cover unverifiable geometry, including missing/invisible/ambiguous port anchors, and step-number visibility. Declared ports never fall back to entity-box checks. Fix errors or record why the composition intentionally differs; `--strict` makes warnings fail. It does not certify apparatus correctness.
+For incremental result updates, merge a top-level JSON patch only after the same contract/artifact audit. An invalid patch leaves the prior result unchanged; `--initialize` is only for the first honest partial result:
+
+```bash
+python "$SKILL_DIR/scripts/update_result.py" --case /input/case.json \
+  --result /app/output/result.json --patch /app/work/final-fields.json \
+  --artifact-dir /app/output --require figure.svg \
+  --contract-snapshot /app/work/output_contract.snapshot.json
+```
+
+The layout audit is advisory: errors flag missing/off-boundary/mismatched named ports, detached connections, reversed flows, missing/misoriented arrow markers, routes through unrelated entities, and omitted decision conditions; warnings cover unverifiable geometry, nonjunction crossings and step/failure-label visibility. Its report includes forward and reverse readback of every flow channel. Fix errors or record why the composition intentionally differs; `--strict` makes warnings fail. It does not certify apparatus correctness.
 
 Add one `--require` per artifact the task actually requests (for example a requested `figure.png`/`figure.pdf`, the IR when the contract requests it, or an edited source). A nonzero exit means fix the named result/artifact or keep the correct partial status; this audit does not certify apparatus correctness.
 
-Set `REQUESTED_WIDTH` and `REQUESTED_HEIGHT` to the exact literal values parsed from `task.md` (for example `1200` or `180mm`); never substitute defaults. Omit preview arguments for previews that were not requested or could not be rendered; document that omission. Use `--png-size WIDTHxHEIGHT` when pixel dimensions are specified. Add `--require-group ID` for task-specific layers. The validator returns nonzero on malformed XML/IR references, duplicate IDs, missing layers or source IDs, absent editable text, invalid canvas expectations, external dependencies, or invalid PNG/PDF containers. For each directed IR flow it also requires a local `url(#id)` `marker-end` on the connector, rejects an unexpected `marker-start`, and, when endpoint geometry is auditable, checks that the marked path agrees with `from`/`to`. It does **not** prove scientific correctness or visual fidelity; unsupported curves and unavailable port geometry remain advisory layout-audit territory rather than guessed coordinates.
+Set `REQUESTED_WIDTH` and `REQUESTED_HEIGHT` to the exact literal values parsed from `task.md` (for example `1200` or `180mm`); never substitute defaults. Omit preview arguments for previews that were not requested or could not be rendered; document that omission. Use `--png-size WIDTHxHEIGHT` when pixel dimensions are specified. Add `--require-group ID` for task-specific layers. The validator returns nonzero on malformed XML/IR references, duplicate IDs, missing layers or source IDs, absent editable text, invalid canvas expectations, external dependencies, or invalid PNG/PDF containers. It does **not** prove scientific correctness or visual fidelity.
 
 Deliver at least the applicable contract outputs: final `figure.svg`, real `figure.png`/`figure.pdf`, `ir.json`, `data_visual_map.json` (or the equivalent IR section), `source_map.json`, `versions.json`, `change_log.json`, `export_checks.json`, an advisory `layout_audit.json`, a passing `check_result.py` contract audit, and updated `result.json`. Include source/case identifiers, artifact hashes, parent version, per-element edits, uncertainty, and human-confirmation needs. Ensure `result.json` points only to existing final artifacts and retains every original contract field.
 
@@ -154,4 +180,4 @@ python "$SKILL_DIR/scripts/audit_layout.py" \
 python -m unittest discover -s "$SKILL_DIR/tests" -v
 ```
 
-Both validator commands return 0 for the bundled synthetic pair and the layout audit reports no errors; the unittest suite adds negative mutations (orphan flow reference, missing layer, missing source IDs, reversed or port-detached flow, detached connection, missing/hidden port anchors, inexact step badges, missing/start/reversed markers, and missing/external symbol references). The hand-authored SVG example retains explicit port anchors; split/merge/recycle semantics remain in the IR rather than being replaced by a generated layout.
+Both validator commands return 0 for the bundled synthetic pair and the layout audit reports no errors; the unittest suite adds negative mutations (orphan flow reference, missing layer/source IDs, detached or off-boundary ports, reversed/missing markers, routes through unrelated units, pressure-as-bulk semantics, stale exports), plus native-edit expected-old-value and result/export rollback tests.

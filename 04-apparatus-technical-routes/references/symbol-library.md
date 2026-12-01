@@ -27,6 +27,6 @@ python "$SKILL_DIR/scripts/inline_symbols.py" \
 ```
 
 3. Re-run `validate_svg.py`. External references are rejected; existing customized symbols are preserved.
-4. Connections and flows are separate concepts: a physical connection can exist without a directed flow only when the IR says so.
+4. Connections and flows are separate concepts: a physical connection can exist without a directed flow only when the IR says so. A `sym-port` instance still needs a stable outer `port-PORT_ID` group, source IDs and an explicit boundary anchor matching the IR position. A flow symbol or marker points along the declared from/to path; never rotate a glyph merely to compensate for reversed endpoint data.
 
 The library is synthetic scaffolding, not an official case, result, or experimental evidence.

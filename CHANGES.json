@@ -5,6 +5,10 @@
     "baseline_attempt_id": 128376,
     "baseline_score": 76.0,
     "modified": [
+      "SKILL.md",
+      "examples/synthetic/ir.json",
+      "references/composition-patterns.md",
+      "references/ir-and-audit.md",
       "scripts/schematic_tool.py",
       "tests/test_schematic_tool.py"
     ],
@@ -18,8 +22,10 @@
     "baseline_score": 80.3333,
     "modified": [
       "SKILL.md",
+      "references/method.md",
       "scripts/chart_tool.py",
       "scripts/validate_artifacts.py",
+      "scripts/validate_mapping.py",
       "tests/test_chart_tool.py"
     ],
     "added": [],
@@ -32,13 +38,25 @@
     "baseline_score": 66.3333,
     "modified": [
       "SKILL.md",
+      "examples/synthetic_minimal.svg",
+      "references/method.md",
       "scripts/validate_svg.py"
     ],
     "added": [
-      "GITHUB_URL.txt",
-      "tests/test_validators.py"
+      "examples/synthetic_chart.csv",
+      "examples/synthetic_chart.json",
+      "examples/synthetic_edit_plan.json",
+      "references/layout-recipes.md",
+      "scripts/chart_tool.py",
+      "scripts/edit_svg.py",
+      "scripts/export_svg.py",
+      "tests/test_chart_tool.py",
+      "tests/test_export_and_edit.py",
+      "tests/test_pathway_validators.py"
     ],
-    "removed": []
+    "removed": [
+      "tests/test_validators.py"
+    ]
   },
   {
     "challenge_id": "challenge-9034312d",
@@ -47,15 +65,24 @@
     "baseline_score": 76.6667,
     "modified": [
       "SKILL.md",
+      "examples/synthetic_minimal.json",
       "examples/synthetic_minimal.svg",
       "references/composition-patterns.md",
       "references/method.md",
+      "references/symbol-library.md",
       "scripts/audit_layout.py",
+      "scripts/check_result.py",
+      "scripts/validate_ir.py",
       "scripts/validate_svg.py",
       "tests/test_symbols_and_layout.py",
       "tests/test_validators.py"
     ],
-    "added": [],
+    "added": [
+      "scripts/edit_svg.py",
+      "scripts/update_result.py",
+      "scripts/verify_exports.py",
+      "tests/test_routes_and_edits.py"
+    ],
     "removed": []
   },
   {
@@ -71,10 +98,17 @@
       "scripts/validate_svg.py"
     ],
     "added": [
-      "GITHUB_URL.txt",
-      "tests/test_validators.py"
+      "scripts/export_svg.py",
+      "scripts/render_scene.py",
+      "scripts/result_contract.py",
+      "tests/test_result_contract.py",
+      "tests/test_scene_export.py",
+      "tests/test_validate_ir.py",
+      "tests/test_validate_svg.py"
     ],
-    "removed": []
+    "removed": [
+      "tests/test_validators.py"
+    ]
   },
   {
     "challenge_id": "ppt-c7b80f0d",
@@ -82,22 +116,38 @@
     "baseline_attempt_id": 128381,
     "baseline_score": 74.0,
     "modified": [
+      "SKILL.md",
+      "examples/minimal-invocation.md",
+      "references/narrative-and-evidence.md",
+      "references/production-and-qa.md",
+      "references/runtime-and-result.md",
       "scripts/audit_presentation.py",
       "scripts/build_deck.py",
+      "scripts/quality_gate.py",
+      "scripts/render_deck.py",
       "scripts/result_bootstrap.py",
       "scripts/test_synthetic.py"
     ],
-    "added": [],
+    "added": [
+      "scripts/evidence_matrix.py"
+    ],
     "removed": []
   },
   {
     "challenge_id": "ppt-6ad93034",
     "directory": "07-academic-slide-editor",
-    "baseline_attempt_id": 128382,
-    "baseline_score": 75.3333,
+    "baseline_attempt_id": 129984,
+    "baseline_score": 76.0,
     "modified": [
+      "SKILL.md",
+      "examples/minimal-invocation.md",
+      "references/local-editing-and-versions.md",
+      "references/production-and-rendering.md",
+      "references/runtime-and-result.md",
+      "scripts/audit_presentation.py",
       "scripts/build_deck.py",
-      "scripts/result_bootstrap.py",
+      "scripts/pptx_diff.py",
+      "scripts/render_deck.py",
       "scripts/scoped_edit.py",
       "scripts/test_synthetic.py"
     ],
@@ -111,10 +161,13 @@
     "baseline_score": 77.0,
     "modified": [
       "SKILL.md",
+      "examples/synthetic_minimal.md",
       "references/delivery.md",
       "references/method.md",
       "references/talk-patterns.md",
       "scripts/audit_talk.py",
+      "scripts/build_talk.py",
+      "scripts/render_talk.py",
       "tests/test_production.py"
     ],
     "added": [],
@@ -126,11 +179,18 @@
     "baseline_attempt_id": 128384,
     "baseline_score": 73.6667,
     "modified": [
+      "SKILL.md",
+      "examples/synthetic_minimal.md",
+      "references/pptx_inheritance.md",
+      "references/quality_gates.md",
       "scripts/apply_template.py",
       "scripts/audit_deck.py",
+      "scripts/render_deck.py",
       "tests/test_production.py"
     ],
-    "added": [],
+    "added": [
+      "tests/test_regressions.py"
+    ],
     "removed": []
   }
 ]

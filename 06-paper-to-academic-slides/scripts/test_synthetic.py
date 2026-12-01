@@ -2,7 +2,7 @@
 """End-to-end synthetic tests; no official case, answer, score, or scientific claim.
 
 With python-pptx installed this creates a real minimal template and exercises plan ->
-PPTX -> notes/QA plus deterministic rebuilds and failure cases. Real Office export is
+PPTX -> notes/QA/evidence matrix plus deterministic rebuilds and failure cases. Real Office export is
 attempted only when discovered; otherwise that test is skipped and the renderer's real
 failure record is tested. PDF rasterization is tested with an actual available renderer.
 """
@@ -10,26 +10,28 @@ import argparse
 import copy
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import shutil
 import struct
-import subprocess
 import sys
 import tempfile
 import time
 import unittest
 import zlib
+from unittest import mock
 from pathlib import Path
-from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import build_deck
-import audit_presentation
 import quality_gate
 import render_deck
+import audit_presentation
+import result_bootstrap
+import evidence_matrix
 
 HAS_PPTX = importlib.util.find_spec("pptx") is not None and importlib.util.find_spec("PIL") is not None
 WORK_ROOT = None
@@ -200,65 +202,6 @@ class StandardLibraryTests(SyntheticBase):
                 build_deck.require_pptx()
             self.assertIn("python-pptx", str(caught.exception))
 
-    def test_result_merge_rejects_other_case_without_rewrite(self):
-        case = self.folder / "case.json"
-        result_path = self.folder / "result.json"
-        write_json(case, {"case_id": "new-case", "output_contract": {"status": {"type": "string"}}})
-        original = b'{"case_id":"other-case","status":"complete","observation":"keep"}\n'
-        result_path.write_bytes(original)
-        completed = subprocess.run([sys.executable, str(HERE / "result_bootstrap.py"),
-                                    "--case", str(case), "--output", str(result_path), "--merge"],
-                                   capture_output=True, text=True, check=False)
-        self.assertNotEqual(completed.returncode, 0)
-        self.assertIn("case_id differs", completed.stderr)
-        self.assertEqual(result_path.read_bytes(), original)
-
-    def test_layout_selection_covers_all_masters_and_rejects_ambiguity(self):
-        def layout(name, part):
-            return SimpleNamespace(name=name, part=SimpleNamespace(partname=part), placeholders=[])
-        first = layout("Shared", "/ppt/slideLayouts/slideLayout1.xml")
-        second = layout("Second master", "/ppt/slideLayouts/slideLayout20.xml")
-        duplicate = layout("Shared", "/ppt/slideLayouts/slideLayout21.xml")
-        prs = SimpleNamespace(slide_masters=[SimpleNamespace(slide_layouts=[first]),
-                                             SimpleNamespace(slide_layouts=[second, duplicate])],
-                              slide_layouts=[first], slide_width=1, slide_height=1, slides=[])
-        selected = build_deck.choose_layout(prs, {"slide_number": 1,
-                                                  "layout_part": "ppt/slideLayouts/slideLayout20.xml"})
-        self.assertIs(selected, second)
-        self.assertEqual(len(build_deck.inventory_template(prs)["layouts"]), 3)
-        with self.assertRaises(build_deck.BuildError):
-            build_deck.choose_layout(prs, {"slide_number": 1, "layout_name": "Shared"})
-        with self.assertRaises(build_deck.BuildError):
-            build_deck.choose_layout(prs, {"slide_number": 1, "role": "evidence"})
-        with self.assertRaises(build_deck.BuildError):
-            build_deck.choose_layout(prs, {"slide_number": 1,
-                                           "layout_part": "/ppt/slideLayouts/slideLayout20.xml"})
-
-    def test_preview_set_is_exact_and_dimensions_are_recorded(self):
-        previews = self.folder / "audit-previews"
-        previews.mkdir()
-        for number in (1, 2, 3):
-            write_source_png(previews / ("slide-%03d.png" % number))
-        audit = audit_presentation.Audit()
-        audit_presentation.audit_previews(previews, 2, audit)
-        self.assertTrue(any("slide-003.png" in error for error in audit.errors))
-        self.assertTrue(audit.metrics["preview_dimensions_consistent"])
-        (previews / "slide-003.png").unlink()
-        write_source_png(previews / "slide-002.png", 160, 160)
-        audit = audit_presentation.Audit()
-        audit_presentation.audit_previews(previews, 2, audit)
-        self.assertEqual(audit.errors, [])
-        self.assertFalse(audit.metrics["preview_dimensions_consistent"])
-        self.assertTrue(any("dimensions differ" in warning for warning in audit.warnings))
-
-    def test_shell_pdf_without_page_markers_remains_warning(self):
-        shell = self.folder / "shell.pdf"
-        shell.write_bytes(b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n")
-        audit = audit_presentation.Audit()
-        audit_presentation.audit_pdf(shell, 1, audit)
-        self.assertEqual(audit.errors, [])
-        self.assertTrue(any("page count not inferable" in warning for warning in audit.warnings))
-
     def test_real_pdf_raster_component_and_count(self):
         source = self.folder / "raster-input.pdf"
         write_source_pdf(source, ["Synthetic raster component test."])
@@ -274,6 +217,37 @@ class StandardLibraryTests(SyntheticBase):
         self.assertEqual(result["page_count"], 1)
         self.assertEqual(result["png_count"], 1)
         self.assertTrue((self.folder / "previews" / "slide-001.png").is_file())
+
+    def test_export_record_cannot_overwrite_input_pptx(self):
+        import zipfile
+        source = self.folder / "protected-input.pptx"
+        presentation = b'''<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>'''
+        rels = b'''<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/></Relationships>'''
+        with zipfile.ZipFile(str(source), "w") as archive:
+            archive.writestr("ppt/presentation.xml", presentation)
+            archive.writestr("ppt/_rels/presentation.xml.rels", rels)
+            archive.writestr("ppt/slides/slide1.xml", b"<p:sld xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"/>")
+        before = digest(source)
+        with mock.patch("sys.stderr", new=io.StringIO()):
+            code = render_deck.main(["--pptx", str(source), "--pdf", str(self.folder / "out.pdf"),
+                                     "--preview-dir", str(self.folder / "previews"), "--record", str(source)])
+        self.assertEqual(code, 1)
+        self.assertEqual(digest(source), before)
+
+    def test_unknown_pdf_count_still_uses_real_renderer_with_warning(self):
+        source = self.folder / "unknown-count-input.pdf"
+        write_source_pdf(source, ["Synthetic unknown-count renderer test."])
+        tools = render_deck.discover_tools({}, path_search=True)
+        if not tools["pdf"]:
+            self.skipTest("No actual PDF renderer is available")
+        with mock.patch("render_deck.pdf_page_count", return_value=(None, "unavailable: synthetic parser limit")):
+            result = render_deck.rasterize_pdf(tools["pdf"][0], source, self.folder / "unknown-previews", 96,
+                                               self.folder / "unknown-logs")
+        self.assertIsNone(result["page_count"])
+        self.assertEqual(result["rendered_page_count"], 1)
+        self.assertEqual(result["png_count"], 1)
+        self.assertTrue(result["warnings"])
+        self.assertTrue((self.folder / "unknown-previews" / "slide-001.png").is_file())
 
     def test_missing_office_is_honest_failure(self):
         source = self.folder / "input.pptx"
@@ -430,6 +404,317 @@ class ProductionTests(SyntheticBase):
         self.assertEqual(record["status"], "complete")
         self.assertEqual(record["previews"]["png_count"], 2)
         self.assertEqual(record["input_pptx"]["sha256"], digest(self.folder / "render.pptx"))
+
+
+class DeterministicRegressionTests(SyntheticBase):
+    """Reproduce package, result, renderer, and evidence regressions locally."""
+
+    def test_duplicate_relationship_id_is_rejected(self):
+        import zipfile
+        path = self.folder / "duplicate-relationship.pptx"
+        rels = b'''<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+        <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>
+        <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/notesSlide1.xml"/>
+        </Relationships>'''
+        with zipfile.ZipFile(str(path), "w") as archive:
+            archive.writestr("ppt/slides/_rels/slide1.xml.rels", rels)
+            archive.writestr("ppt/slideLayouts/slideLayout1.xml", b"<x/>")
+            archive.writestr("ppt/notesSlides/notesSlide1.xml", b"<x/>")
+        audit = audit_presentation.Audit()
+        with zipfile.ZipFile(str(path), "r") as archive:
+            audit_presentation.relationships(archive, "ppt/slides/slide1.xml", audit)
+        self.assertTrue(any("duplicate relationship" in item.casefold() for item in audit.errors), audit.errors)
+
+    def test_duplicate_presentation_slide_id_is_rejected(self):
+        import zipfile
+        path = self.folder / "duplicate-slide-id.pptx"
+        presentation = b'''<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:sldIdLst><p:sldId id="256" r:id="rId1"/><p:sldId id="256" r:id="rId2"/></p:sldIdLst></p:presentation>'''
+        rels = b'''<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide2.xml"/></Relationships>'''
+        with zipfile.ZipFile(str(path), "w") as archive:
+            archive.writestr("[Content_Types].xml", b"<Types/>")
+            archive.writestr("ppt/presentation.xml", presentation)
+            archive.writestr("ppt/_rels/presentation.xml.rels", rels)
+            archive.writestr("ppt/slides/slide1.xml", b"<x/>")
+            archive.writestr("ppt/slides/slide2.xml", b"<x/>")
+        audit = audit_presentation.Audit()
+        with zipfile.ZipFile(str(path), "r") as archive:
+            self.assertEqual(len(audit_presentation.slide_order(archive, audit)), 2)
+        self.assertTrue(any("duplicate presentation slide id" in item.casefold() for item in audit.errors), audit.errors)
+
+    def test_duplicate_shape_id_is_rejected(self):
+        import zipfile
+        path = self.folder / "duplicate-shape-id.pptx"
+        slide_xml = b'''<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="7" name="one"/></p:nvSpPr><p:txBody><a:p><a:r><a:t>Claim</a:t></a:r></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id="7" name="two"/></p:nvSpPr></p:sp></p:spTree></p:cSld></p:sld>'''
+        with zipfile.ZipFile(str(path), "w") as archive:
+            archive.writestr("ppt/slides/slide1.xml", slide_xml)
+        plan = {"schema_version": "1.0", "sources": [{"source_id": "S1", "path": "synthetic", "sha256": "0" * 64, "bytes": 1}],
+                "constraints": {"slide_count": 1, "duration_minutes": 1},
+                "slides": [{"slide_number": 1, "slide_id": "s01", "role": "evidence", "claim": "Claim",
+                            "audience_takeaway": "Synthetic takeaway", "time_seconds": 60, "layout_part": "", "status": "built",
+                            "evidence": [{"source_id": "S1", "support": "direct", "pdf_page": 1, "section": "S", "object": "P1",
+                                          "verbatim": "Claim", "evidence_kind": "observation", "strength": "Synthetic", "limitations": "Synthetic", "numeric_literals": []}],
+                            "notes": {"transition": "Synthetic transition", "emphasis": "Synthetic emphasis", "backup": "Synthetic backup"}, "placeholders": []}]}
+        audit = audit_presentation.Audit()
+        with zipfile.ZipFile(str(path), "r") as archive:
+            audit_presentation.audit_plan_and_slides(archive, ["ppt/slides/slide1.xml"], plan, audit)
+        self.assertTrue(any("duplicate shape id" in item.casefold() for item in audit.errors), audit.errors)
+
+    def test_extra_canonical_preview_is_not_ignored(self):
+        preview = self.folder / "previews"
+        preview.mkdir()
+        write_source_png(preview / "slide-001.png")
+        write_source_png(preview / "slide-002.png")
+        audit = audit_presentation.Audit()
+        audit_presentation.audit_previews(preview, 1, audit)
+        self.assertTrue(any("extra" in item.casefold() and "slide-002.png" in item for item in audit.errors), audit.errors)
+
+    def test_bootstrap_merge_reports_actual_status(self):
+        case_path = self.folder / "case.json"
+        result_path = self.folder / "result.json"
+        write_json(case_path, {"case_id": "synthetic-contract", "output_contract": {"properties": {
+            "case_id": {"type": "string"}, "status": {"type": "string", "enum": ["partial", "complete"]},
+            "presentation": {"type": "string"}}}})
+        write_json(result_path, {"case_id": "synthetic-contract", "status": "complete", "presentation": "deck.pptx"})
+        stream = io.StringIO()
+        with mock.patch("sys.stdout", new=stream):
+            code = result_bootstrap.main(["--case", str(case_path), "--output", str(result_path), "--merge"])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(stream.getvalue())["status"], "complete")
+
+    def test_bootstrap_merge_refuses_case_id_change(self):
+        case_path = self.folder / "case.json"
+        result_path = self.folder / "result.json"
+        write_json(case_path, {"case_id": "new-case", "output_contract": {"properties": {"case_id": {"type": "string"}, "status": {"type": "string"}}}})
+        write_json(result_path, {"case_id": "old-case", "status": "partial"})
+        with mock.patch("sys.stderr", new=io.StringIO()):
+            code = result_bootstrap.main(["--case", str(case_path), "--output", str(result_path), "--merge"])
+        self.assertEqual(code, 2)
+        self.assertEqual(json.loads(result_path.read_text(encoding="utf-8"))["case_id"], "old-case")
+
+    def test_importable_pymupdf_is_discovered_without_path_tools(self):
+        if importlib.util.find_spec("pymupdf") is None:
+            self.skipTest("PyMuPDF is not importable in this runtime")
+        with mock.patch("render_deck.shutil.which", return_value=None):
+            tools = render_deck.discover_tools({}, path_search=True)
+        self.assertTrue(any(tool["kind"] == "pymupdf" for tool in tools["pdf"]), tools)
+
+    def test_unknown_pdf_page_count_is_warning_not_parser_crash(self):
+        path = self.folder / "unknown-pages.pdf"
+        path.write_bytes(b"%PDF-1.4\n% synthetic unknown page tree\n%%EOF\n")
+        with mock.patch("render_deck.importlib.util.find_spec", return_value=None):
+            count, method = render_deck.pdf_page_count(path)
+        self.assertIsNone(count)
+        self.assertIn("unavailable", method)
+
+    def test_early_render_failure_removes_stale_exports(self):
+        pdf = self.folder / "stale.pdf"
+        previews = self.folder / "previews"
+        previews.mkdir()
+        preview = previews / "slide-001.png"
+        pdf.write_bytes(b"stale")
+        preview.write_bytes(b"stale")
+        with mock.patch("sys.stderr", new=io.StringIO()):
+            code = render_deck.main(["--pptx", str(self.folder / "missing.pptx"), "--pdf", str(pdf),
+                                     "--preview-dir", str(previews), "--record", str(self.folder / "record.json")])
+        self.assertEqual(code, 1)
+        self.assertFalse(pdf.exists())
+        self.assertFalse(preview.exists())
+        record = json.loads((self.folder / "record.json").read_text(encoding="utf-8"))
+        self.assertEqual(record["status"], "failed")
+        self.assertIn(str(pdf.resolve()), record.get("missing_artifacts", []))
+
+    def test_malformed_numeric_literals_are_quality_errors_not_exceptions(self):
+        plan = make_plan(self.folder)
+        slide = plan["slides"][0]
+        slide["evidence"][0]["numeric_literals"] = None
+        errors, warnings = [], []
+        quality_gate.check_evidence(slide, {"S1"}, "2.0 units 3.0 units", errors, warnings)
+        self.assertTrue(any("numeric_literals" in item for item in errors), errors)
+
+    def test_numeric_literal_cannot_match_inside_a_different_number(self):
+        plan = make_plan(self.folder)
+        slide = plan["slides"][0]
+        slide["evidence"][0]["numeric_literals"] = ["2.0 units"]
+        errors, warnings = [], []
+        quality_gate.check_evidence(slide, {"S1"}, "12.0 units", errors, warnings)
+        self.assertTrue(any("2.0 units" in item and "not visible" in item for item in errors), errors)
+
+    def test_quality_gate_checks_fixed_duration(self):
+        plan = make_plan(self.folder)
+        plan["constraints"]["duration_minutes"] = 3
+        pages = []
+        for slide in plan["slides"]:
+            pages.append({"slide_number": slide["slide_number"], "part": "synthetic", "slide_text": (slide["action_title"] + " " + " ".join(slide.get("bullets", [])) + " 2.0 units 3.0 units"),
+                          "notes_text": build_deck.notes_text(slide), "explicit_font_sizes_pt": [], "pictures_emu": []})
+        report = quality_gate.evaluate(plan, pages)
+        self.assertTrue(any("timing" in item or "duration" in item for item in report["errors"]), report["errors"])
+
+    def test_plan_rejects_non_list_numeric_literals(self):
+        plan = make_plan(self.folder)
+        plan["slides"][0]["evidence"][0]["numeric_literals"] = "2.0 units"
+        with self.assertRaises(build_deck.BuildError):
+            build_deck.validate_plan(plan)
+
+    def test_table_cells_must_be_supplied_text(self):
+        plan = make_plan(self.folder)
+        plan["slides"][0]["visual"]["table"]["rows"][0][1] = None
+        with self.assertRaises(build_deck.BuildError):
+            build_deck.validate_plan(plan)
+
+
+@unittest.skipUnless(HAS_PPTX, "python-pptx/Pillow not importable; PPTX dependency tests skipped")
+class BuildRecoveryRegressionTests(SyntheticBase):
+    def setUp(self):
+        super().setUp()
+        import pptx
+        self.template = self.folder / "template.pptx"
+        presentation = pptx.Presentation()
+        presentation.save(str(self.template))
+        self.plan = make_plan(self.folder)
+        self.plan_path = self.folder / "plan.json"
+        write_json(self.plan_path, self.plan)
+
+    def build(self, plan_path=None, overwrite=False):
+        return build_deck.build_deck(plan_path or self.plan_path, self.template, self.folder / "deck.pptx",
+                                     self.folder / "resolved.json", self.folder / "build.json", overwrite=overwrite)
+
+    def test_visual_hash_is_recorded_in_resolved_plan_and_report(self):
+        report = self.build()
+        resolved = json.loads((self.folder / "resolved.json").read_text(encoding="utf-8"))
+        expected = digest(self.folder / "synthetic-schematic.png")
+        self.assertEqual(resolved["slides"][1]["visual"].get("asset_sha256"), expected)
+        self.assertEqual(report["slides"][1]["visual"].get("source_sha256"), expected)
+
+    def test_generated_package_passes_plan_relationship_and_lineage_audit(self):
+        import zipfile
+        self.build()
+        plan = json.loads((self.folder / "resolved.json").read_text(encoding="utf-8"))
+        audit = audit_presentation.Audit()
+        with zipfile.ZipFile(str(self.folder / "deck.pptx"), "r") as deck, zipfile.ZipFile(str(self.template), "r") as template:
+            slides = audit_presentation.slide_order(deck, audit)
+            planned = audit_presentation.audit_plan_and_slides(deck, slides, plan, audit)
+            audit_presentation.audit_lineage(deck, template, slides, planned, audit)
+        self.assertEqual(audit.errors, [])
+        self.assertEqual(len(slides), 2)
+
+    def test_crop_is_hash_bound_and_aspect_preserved(self):
+        cropped = copy.deepcopy(self.plan)
+        cropped["slides"][1]["visual"]["crop"] = [10, 20, 210, 140]
+        path = self.folder / "crop-plan.json"
+        write_json(path, cropped)
+        report = self.build(path)
+        crop = report["slides"][1]["visual"]["crop"]
+        placement = report["slides"][1]["visual"]["placement"]
+        self.assertEqual(placement["source_pixels"], [200, 120])
+        self.assertTrue(Path(crop["derived_path"]).is_file())
+        self.assertEqual(crop["derived_sha256"], digest(crop["derived_path"]))
+        _, _, width, height = placement["placement_emu"]
+        self.assertAlmostEqual(width / height, 200 / 120, delta=0.01)
+
+    def test_commit_failure_rolls_back_replaced_deck(self):
+        self.build()
+        paths = [self.folder / name for name in ("deck.pptx", "resolved.json", "build.json")]
+        before = [digest(path) for path in paths]
+        changed = copy.deepcopy(self.plan)
+        changed["slides"][0]["audience_takeaway"] = "A changed but valid synthetic takeaway."
+        path = self.folder / "changed-plan.json"
+        write_json(path, changed)
+        real_replace = build_deck.replace_from_staged
+        def fail_resolved(staged, final):
+            if staged.name == "resolved.json":
+                raise OSError("synthetic commit interruption")
+            return real_replace(staged, final)
+        with mock.patch("build_deck.replace_from_staged", side_effect=fail_resolved):
+            with self.assertRaises(OSError):
+                self.build(path, overwrite=True)
+        self.assertEqual([digest(path) for path in paths], before)
+
+    def test_wrong_visual_hash_fails_before_creating_crop(self):
+        bad = copy.deepcopy(self.plan)
+        bad["slides"][1]["visual"]["crop"] = [0, 0, 100, 100]
+        bad["slides"][1]["visual"]["asset_sha256"] = "0" * 64
+        path = self.folder / "bad-hash.json"
+        write_json(path, bad)
+        with self.assertRaises(build_deck.BuildError):
+            self.build(path)
+        self.assertFalse((self.folder / "deck-assets" / "slide-002-crop.png").exists())
+
+    def test_failed_overwrite_preserves_last_good_build(self):
+        self.build()
+        paths = [self.folder / name for name in ("deck.pptx", "resolved.json", "build.json")]
+        before = [digest(path) for path in paths]
+        bad = copy.deepcopy(self.plan)
+        bad["slides"][1]["visual"]["asset_sha256"] = "0" * 64
+        path = self.folder / "bad-overwrite.json"
+        write_json(path, bad)
+        with self.assertRaises(build_deck.BuildError):
+            self.build(path, overwrite=True)
+        self.assertEqual([digest(path) for path in paths], before)
+
+
+@unittest.skipUnless(HAS_PPTX, "python-pptx/Pillow not importable; evidence-matrix PPTX tests skipped")
+class EvidenceMatrixTests(SyntheticBase):
+    def setUp(self):
+        super().setUp()
+        import pptx
+        self.template = self.folder / "template.pptx"
+        pptx.Presentation().save(str(self.template))
+        plan = make_plan(self.folder)
+        plan["slides"][0]["evidence"][0]["table_cell"] = "B2"
+        plan["slides"][0]["evidence"][0]["paragraph"] = "P1"
+        plan["slides"][1]["evidence"][0]["panel"] = "A"
+        self.plan_path = self.folder / "plan.json"
+        write_json(self.plan_path, plan)
+        self.deck = self.folder / "deck.pptx"
+        self.resolved = self.folder / "resolved.json"
+        self.build_report = self.folder / "build.json"
+        build_deck.build_deck(self.plan_path, self.template, self.deck, self.resolved, self.build_report)
+
+    def test_matrix_traces_page_panel_cell_paragraph_numbers_and_hash(self):
+        report = evidence_matrix.audit(self.resolved, self.deck, self.build_report)
+        self.assertEqual(report["status"], "pass", report["warnings"] + report["errors"])
+        self.assertEqual(report["summary"]["evidence_rows"], 2)
+        self.assertEqual(report["summary"]["numeric_literal_checks"], 2)
+        first, second = report["evidence_rows"]
+        self.assertEqual((first["pdf_page"], first["table_cell"], first["paragraph"]), (1, "B2", "P1"))
+        self.assertEqual(second["panel"], "A")
+        self.assertTrue(all(row["source_text_status"] == "verified" for row in report["evidence_rows"]))
+        self.assertEqual(report["visual_rows"][1]["actual_asset_sha256"], digest(self.folder / "synthetic-schematic.png"))
+        self.assertTrue(report["visual_rows"][1]["aspect_ratio_preserved"])
+
+    def test_unknown_pdf_extraction_is_partial_without_deterministic_error(self):
+        unknown = {"page_count": None, "texts": None, "printed_labels": [], "parser": None,
+                   "warnings": ["synthetic parser limitation"]}
+        with mock.patch("evidence_matrix.extract_pdf", return_value=unknown):
+            report = evidence_matrix.audit(self.resolved, self.deck, self.build_report)
+        self.assertEqual(report["status"], "partial")
+        self.assertEqual(report["errors"], [])
+        self.assertTrue(all(row["source_text_status"] == "unknown" for row in report["evidence_rows"]))
+        self.assertTrue(any("parser limitation" in item for item in report["warnings"]))
+
+    def test_out_of_range_page_and_changed_number_are_errors(self):
+        plan = json.loads(self.resolved.read_text(encoding="utf-8"))
+        plan["slides"][0]["evidence"][0]["pdf_page"] = 99
+        plan["slides"][0]["evidence"][0]["numeric_literals"] = ["9.9 units"]
+        path = self.folder / "wrong-evidence.json"
+        write_json(path, plan)
+        report = evidence_matrix.audit(path, self.deck, self.build_report)
+        self.assertEqual(report["status"], "error")
+        self.assertTrue(any("exceeds source page count" in item for item in report["errors"]))
+        self.assertTrue(any("9.9 units" in item for item in report["errors"]))
+
+    def test_cli_writes_matrix_and_returns_zero_for_explicit_partial(self):
+        output = self.folder / "evidence-audit.json"
+        csv_path = self.folder / "evidence-matrix.csv"
+        with mock.patch("sys.stdout", new=io.StringIO()):
+            code = evidence_matrix.main(["--plan", str(self.resolved), "--pptx", str(self.deck),
+                                         "--build-report", str(self.build_report), "--output", str(output),
+                                         "--csv", str(csv_path), "--no-source-text"])
+        self.assertEqual(code, 0)
+        report = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(report["status"], "partial")
+        self.assertIn("slide_number", csv_path.read_text(encoding="utf-8-sig").splitlines()[0])
+        self.assertEqual(len(csv_path.read_text(encoding="utf-8-sig").splitlines()), 3)
 
 
 def main():

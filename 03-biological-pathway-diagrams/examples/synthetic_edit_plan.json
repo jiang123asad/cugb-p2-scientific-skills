@@ -1,0 +1,26 @@
+{
+  "example_notice": "SYNTHETIC INTERFACE EXAMPLE ONLY — no scientific inference, claim, or result.",
+  "operations": [
+    {
+      "id": "label-receptor-a",
+      "field": "text",
+      "expected": "SYNTH_RECEPTOR_A",
+      "value": "SYNTH_RECEPTOR_A_EDITED",
+      "reason": "Demonstrate an expected-value-checked visible synthetic label edit; no biological identity is inferred."
+    },
+    {
+      "id": "entity-receptor-a",
+      "field": "data-label",
+      "expected": "SYNTH_RECEPTOR_A",
+      "value": "SYNTH_RECEPTOR_A_EDITED",
+      "reason": "Keep the synthetic group metadata synchronized with the visible label edit."
+    },
+    {
+      "id": "shape-receptor-a",
+      "field": "fill",
+      "expected": "#fca5a5",
+      "value": "#fecaca",
+      "reason": "Demonstrate a controlled visible synthetic style edit on the addressed shape."
+    }
+  ]
+}

@@ -82,6 +82,10 @@ def initial_value(spec: Any) -> Any:
         return []
     if kind == "object":
         return {}
+    if kind == "boolean":
+        return False
+    if kind in {"integer", "number"}:
+        return 0
     return None
 
 
@@ -179,12 +183,49 @@ def relationships(package: zipfile.ZipFile, source: str) -> dict[str, dict[str, 
     root = xml_root(package, path)
     result = {}
     for rel in root.findall(f"{{{REL_NS}}}Relationship"):
-        result[rel.get("Id", "")] = {
+        rel_id = rel.get("Id", "")
+        if not rel_id:
+            raise InputError(f"relationship without Id in {path}")
+        if rel_id in result:
+            raise InputError(f"duplicate relationship Id {rel_id} in {path}")
+        result[rel_id] = {
             "target": rel.get("Target", ""),
             "type": rel.get("Type", ""),
             "mode": rel.get("TargetMode", "Internal"),
         }
     return result
+
+
+def source_for_rels_path(path: str) -> str:
+    rels = PurePosixPath(path)
+    if rels.parent.name != "_rels" or not rels.name.endswith(".rels"):
+        raise InputError(f"invalid relationship part path {path}")
+    source_name = rels.name[:-5]
+    if not source_name:
+        return ""
+    return str(rels.parent.parent / source_name)
+
+
+def validate_package_relationships(package: zipfile.ZipFile) -> list[str]:
+    """Check every internal target and every r:* reference, not only pictures."""
+    errors: list[str] = []
+    names = set(package.namelist())
+    for rels_part in sorted(name for name in names if name.endswith(".rels")):
+        source = source_for_rels_path(rels_part)
+        for rel_id, rel in relationships(package, source).items():
+            if rel["mode"] == "External":
+                continue
+            target = resolve_part(source, rel["target"])
+            if target not in names:
+                errors.append(f"{rels_part} relationship {rel_id} points to missing part {target}")
+    for part in sorted(name for name in names if name.endswith((".xml", ".vml")) and not name.endswith(".rels")):
+        root = xml_root(package, part)
+        rels = relationships(package, part)
+        for node in root.iter():
+            for attribute, rel_id in node.attrib.items():
+                if attribute.startswith("{" + R_NS + "}") and rel_id and rel_id not in rels:
+                    errors.append(f"{part} references missing relationship {rel_id}")
+    return sorted(set(errors))
 
 
 def one_internal_target(
@@ -246,18 +287,44 @@ def placeholder_info(shape: ET.Element, kind: str) -> dict[str, Any] | None:
     return {"type": placeholder.get("type", "body"), "idx": idx}
 
 
-def placeholder_types_compatible(slide_type: str, layout_type: str) -> bool:
-    if slide_type == layout_type:
-        return True
-    # Only the two explicit title semantics may interoperate; equal idx alone
-    # never makes body/title/other placeholders interchangeable.
-    return {slide_type, layout_type} == {"title", "ctrTitle"}
+def shape_nonvisual(shape: ET.Element, kind: str) -> ET.Element | None:
+    capital = kind[0].upper() + kind[1:]
+    return shape.find(f"p:nv{capital}Pr/p:cNvPr", NS)
 
 
 def shape_name(shape: ET.Element, kind: str) -> str:
-    capital = kind[0].upper() + kind[1:]
-    node = shape.find(f"p:nv{capital}Pr/p:cNvPr", NS)
+    node = shape_nonvisual(shape, kind)
     return node.get("name", "") if node is not None else ""
+
+
+def shape_id(shape: ET.Element, kind: str) -> int | None:
+    node = shape_nonvisual(shape, kind)
+    if node is None:
+        return None
+    try:
+        return int(node.get("id", ""))
+    except ValueError:
+        return None
+
+
+def shape_id_errors(root: ET.Element, label: str) -> list[str]:
+    errors: list[str] = []
+    seen: dict[int, str] = {}
+    for node in root.findall(".//p:cNvPr", NS):
+        raw = node.get("id", "")
+        name = node.get("name", "")
+        try:
+            value = int(raw)
+        except ValueError:
+            errors.append(f"{label} shape {name!r} has non-integer cNvPr ID {raw!r}")
+            continue
+        if value < 1:
+            errors.append(f"{label} shape {name!r} has nonpositive cNvPr ID {value}")
+        if value in seen:
+            errors.append(f"{label} has duplicate cNvPr shape ID {value} ({seen[value]!r} and {name!r})")
+        else:
+            seen[value] = name
+    return errors
 
 
 def text_details(shape: ET.Element) -> dict[str, Any]:
@@ -316,9 +383,16 @@ def parse_shapes(root: ET.Element) -> tuple[list[dict[str, Any]], list[dict[str,
         for shape in tree.findall(f"p:{kind}", NS):
             record = {
                 "kind": kind, "name": shape_name(shape, kind),
+                "shape_id": shape_id(shape, kind),
                 "placeholder": placeholder_info(shape, kind),
                 "geometry_emu": shape_geometry(shape, kind),
+                "relationship_ids": sorted({value for node in shape.iter() for key, value in node.attrib.items() if key.startswith("{" + R_NS + "}")}),
             }
+            if kind == "graphicFrame":
+                graphic_data = shape.find(".//a:graphicData", NS)
+                uri = graphic_data.get("uri", "") if graphic_data is not None else ""
+                record["graphic_uri"] = uri
+                record["graphic_kind"] = next((name for name in ("chart", "table", "diagram", "ole") if uri.endswith("/" + name)), "other")
             record.update(text_details(shape))
             shapes.append(record)
             if kind == "pic":
@@ -414,6 +488,10 @@ def inspect_pptx(path: Path) -> dict[str, Any]:
         bad = package.testzip()
         if bad:
             raise InputError(f"PPTX CRC failure in {bad}")
+        names = package.namelist()
+        for duplicate in sorted({name for name in names if names.count(name) > 1}):
+            errors.append(f"duplicate ZIP package part name {duplicate}")
+        errors.extend(validate_package_relationships(package))
         presentation_part = "ppt/presentation.xml"
         presentation = xml_root(package, presentation_part)
         pres_rels = relationships(package, presentation_part)
@@ -444,6 +522,7 @@ def inspect_pptx(path: Path) -> dict[str, Any]:
                 errors.append(f"missing slide master {master_part}")
                 continue
             master_root = xml_root(package, master_part)
+            errors.extend(shape_id_errors(master_root, f"master {master_part}"))
             master_shapes, _ = parse_shapes(master_root)
             theme_part = one_internal_target(package, master_part, "/theme", required=False)
             if theme_part is None:
@@ -467,6 +546,7 @@ def inspect_pptx(path: Path) -> dict[str, Any]:
                     errors.append(f"master {master_part} points to missing layout {layout_part}")
                     continue
                 layout_root = xml_root(package, layout_part)
+                errors.extend(shape_id_errors(layout_root, f"layout {layout_part}"))
                 layout_shapes, _ = parse_shapes(layout_root)
                 c_sld = layout_root.find("p:cSld", NS)
                 owner = one_internal_target(package, layout_part, "/slideMaster", required=False)
@@ -493,6 +573,7 @@ def inspect_pptx(path: Path) -> dict[str, Any]:
                 errors.append(f"missing slide part {slide_part}")
                 continue
             slide_root = xml_root(package, slide_part)
+            errors.extend(shape_id_errors(slide_root, f"slide {number}"))
             layout_part = one_internal_target(package, slide_part, "/slideLayout", required=False)
             if layout_part is None:
                 errors.append(f"slide {number} has no layout relationship")
@@ -503,19 +584,47 @@ def inspect_pptx(path: Path) -> dict[str, Any]:
             shapes, pictures = parse_shapes(slide_root)
             for shape in shapes:
                 placeholder = shape["placeholder"]
+                geometry = shape["geometry_emu"]
+                shape["effective_geometry_emu"] = geometry
+                shape["geometry_source"] = "slide" if geometry else "unknown"
                 if placeholder and layout:
                     matches = [
                         item for item in layout["shapes"] if item["placeholder"]
                         and item["placeholder"]["idx"] == placeholder["idx"]
-                        and placeholder_types_compatible(placeholder["type"], item["placeholder"]["type"])
                     ]
                     if not matches:
-                        errors.append(f"slide {number} placeholder {placeholder} has no layout match with compatible idx and semantic type")
-                geometry = shape["geometry_emu"]
-                if geometry:
-                    if geometry["cx"] < 0 or geometry["cy"] < 0:
+                        errors.append(f"slide {number} placeholder {placeholder} has no layout match")
+                    else:
+                        type_matches = [item for item in matches if item["placeholder"]["type"] == placeholder["type"]]
+                        if not type_matches:
+                            errors.append(
+                                f"slide {number} placeholder idx {placeholder['idx']} type {placeholder['type']!r} "
+                                f"does not match layout type(s) {[item['placeholder']['type'] for item in matches]}"
+                            )
+                        layout_match = type_matches[0] if type_matches else matches[0]
+                        shape["layout_placeholder"] = {
+                            "shape_id": layout_match.get("shape_id"),
+                            "type": layout_match["placeholder"]["type"],
+                            "idx": layout_match["placeholder"]["idx"],
+                        }
+                        if geometry is None and layout_match.get("geometry_emu") is not None:
+                            shape["effective_geometry_emu"] = layout_match["geometry_emu"]
+                            shape["geometry_source"] = "layout"
+                        elif geometry is None:
+                            master_matches = [
+                                item for item in master.get("shapes", []) if item.get("placeholder")
+                                and item["placeholder"]["idx"] == placeholder["idx"]
+                                and item["placeholder"]["type"] == placeholder["type"]
+                            ]
+                            if master_matches and master_matches[0].get("geometry_emu") is not None:
+                                shape["effective_geometry_emu"] = master_matches[0]["geometry_emu"]
+                                shape["geometry_source"] = "master"
+                                shape["master_placeholder_shape_id"] = master_matches[0].get("shape_id")
+                effective_geometry = shape["effective_geometry_emu"]
+                if effective_geometry:
+                    if effective_geometry["cx"] < 0 or effective_geometry["cy"] < 0:
                         errors.append(f"slide {number} shape {shape['name']!r} has negative extent")
-                    if geometry["x"] < 0 or geometry["y"] < 0 or geometry["x"] + geometry["cx"] > slide_size["cx"] or geometry["y"] + geometry["cy"] > slide_size["cy"]:
+                    if effective_geometry["x"] < 0 or effective_geometry["y"] < 0 or effective_geometry["x"] + effective_geometry["cx"] > slide_size["cx"] or effective_geometry["y"] + effective_geometry["cy"] > slide_size["cy"]:
                         errors.append(f"slide {number} shape {shape['name']!r} exceeds slide bounds")
                 if shape["kind"] == "grpSp":
                     warnings.append(f"slide {number} grouped-object geometry/text requires visual review")
@@ -566,6 +675,11 @@ def inspect_pptx(path: Path) -> dict[str, Any]:
             notes_text = ""
             if notes_part:
                 notes_root = xml_root(package, notes_part)
+                notes_owner = one_internal_target(package, notes_part, "/slide", required=False)
+                if notes_owner != slide_part:
+                    errors.append(f"slide {number} notes part {notes_part} points back to {notes_owner!r}, not {slide_part}")
+                if one_internal_target(package, notes_part, "/notesMaster", required=False) is None:
+                    warnings.append(f"slide {number} notes part {notes_part} has no notesMaster relationship")
                 body_texts = []
                 for shape in notes_root.findall(".//p:sp", NS):
                     placeholder = shape.find("./p:nvSpPr/p:nvPr/p:ph", NS)
@@ -699,6 +813,80 @@ def missing_contract_paths(current: Any, required: Any, prefix: str = "") -> lis
     return missing
 
 
+def json_type_name(value: Any) -> str:
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, str):
+        return "string"
+    if isinstance(value, list):
+        return "array"
+    if isinstance(value, dict):
+        return "object"
+    if isinstance(value, int):
+        return "integer"
+    if isinstance(value, float):
+        return "number"
+    return type(value).__name__
+
+
+def matches_json_type(value: Any, expected: str) -> bool:
+    if expected == "number":
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if expected == "integer":
+        return isinstance(value, int) and not isinstance(value, bool)
+    if expected == "string":
+        return isinstance(value, str)
+    if expected == "array":
+        return isinstance(value, list)
+    if expected == "object":
+        return isinstance(value, dict)
+    if expected == "boolean":
+        return isinstance(value, bool)
+    if expected == "null":
+        return value is None
+    return True
+
+
+def check_contract_value(value: Any, spec: Any, path: str, errors: list[str]) -> None:
+    if not isinstance(spec, dict):
+        return
+    expected = spec.get("type")
+    expected_types = expected if isinstance(expected, list) else [expected] if isinstance(expected, str) else []
+    if expected_types and not any(matches_json_type(value, item) for item in expected_types):
+        errors.append(f"{path} must have output_contract type {' or '.join(expected_types)}; got {json_type_name(value)}")
+        return
+    properties = spec.get("properties") if isinstance(spec.get("properties"), dict) else spec.get("fields") if isinstance(spec.get("fields"), dict) else {}
+    if isinstance(value, dict):
+        for key, child in properties.items():
+            child_path = f"{path}.{key}"
+            if key in value:
+                check_contract_value(value[key], child, child_path, errors)
+    if isinstance(value, list) and isinstance(spec.get("items"), dict):
+        for index, item in enumerate(value):
+            check_contract_value(item, spec["items"], f"{path}[{index}]", errors)
+
+
+def check_contract_types(result: dict[str, Any], contract: Any, errors: list[str]) -> None:
+    if isinstance(contract, list):
+        fields = {}
+        for item in contract:
+            if isinstance(item, str):
+                fields[item] = {}
+            elif isinstance(item, dict):
+                name = item.get("name", item.get("field"))
+                if isinstance(name, str):
+                    fields[name] = item
+    elif isinstance(contract, dict):
+        fields = contract["properties"] if isinstance(contract.get("properties"), dict) else contract
+    else:
+        return
+    for key, spec in fields.items():
+        if key in result:
+            check_contract_value(result[key], spec, f"result.{key}", errors)
+
+
 def check_sources(output: Path, errors: list[str]) -> set[str]:
     inventory = require_object(read_json(output / "source_inventory.json"), "source_inventory", errors)
     entries = require_array(inventory.get("sources"), "source_inventory.sources", errors)
@@ -813,6 +1001,7 @@ def command_audit(args: argparse.Namespace) -> int:
         errors.append("result.case_id does not exactly match case.json")
     for path in missing_contract_paths(result, required):
         errors.append(f"missing output_contract field {path}")
+    check_contract_types(result, case["output_contract"], errors)
 
     required_files = [
         "presentation.pptx", "presentation.pdf", "source_inventory.json", "deck_plan.json",

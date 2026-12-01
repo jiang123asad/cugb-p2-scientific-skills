@@ -11,12 +11,12 @@ Use `/app/work` for extracted text, page images, ledgers, build copies, logs, an
 `scripts/result_bootstrap.py` reads `case_id` and `output_contract`, creates missing contract fields without inventing values, and adds operational status/source/uncertainty/change fields. It supports common JSON-Schema-like `properties`, `fields` maps/lists, and direct field maps. Because organizers may use another valid contract representation, always inspect the actual case and reconcile ambiguous constructs manually.
 
 ```bash
-python scripts/result_bootstrap.py --case /input/case.json --output /app/output/result.json
+python "$SKILL_DIR/scripts/result_bootstrap.py" --case /input/case.json --output /app/output/result.json
 # Deliberate resume: fill missing fields and preserve existing work
-python scripts/result_bootstrap.py --case /input/case.json --output /app/output/result.json --merge
+python "$SKILL_DIR/scripts/result_bootstrap.py" --case /input/case.json --output /app/output/result.json --merge
 ```
 
-The command exits `0` on success, `2` on invocation/input/contract errors, and refuses accidental overwrite without `--merge`. It never fills scientific claims, paths to nonexistent artifacts, or success states. If `case_id` or `output_contract` is absent, stop and report the malformed runtime input rather than inventing either.
+The command exits `0` on success, `2` on invocation/input/contract errors, and refuses accidental overwrite without `--merge`. Deliberate resume refuses to change a different existing `case_id`, fills only missing fields, preserves an existing truthful status, and reports that actual status in its JSON summary. It never fills scientific claims, paths to nonexistent artifacts, or success states. If `case_id` or `output_contract` is absent, stop and report the malformed runtime input rather than inventing either.
 
 The initial status is `partial`; initial uncertainty explicitly says no scientific validation has occurred. Keep the original field types and required nesting. If the contract forbids additional properties, put operational data only in its declared fields and record the adaptation in the work log; do not violate the schema merely to use the helper’s default operational fields.
 

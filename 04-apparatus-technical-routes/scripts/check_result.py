@@ -43,13 +43,22 @@ SUPPORTED_KEYS = {
 SCHEMA_TYPES = {"object", "array", "string", "integer", "number", "boolean", "null"}
 
 
+def no_duplicate_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON key: " + key)
+        result[key] = value
+    return result
+
+
 def load_json(path, label):
     try:
         with open(path, encoding="utf-8") as handle:
-            return json.load(handle)
+            return json.load(handle, object_pairs_hook=no_duplicate_keys)
     except OSError as exc:
         raise AuditError(f"cannot read {label}: {exc}")
-    except json.JSONDecodeError as exc:
+    except (json.JSONDecodeError, ValueError) as exc:
         raise AuditError(f"{label} is not valid JSON: {exc}")
 
 
@@ -235,6 +244,44 @@ def resolve_required_artifact(item, artifact_dir):
     return resolved
 
 
+def audit_result(case, result, artifact_dir, required=()):
+    """Return contract/artifact errors without writing or terminating the process."""
+    if not isinstance(case, dict):
+        raise AuditError("case file must contain a JSON object")
+    if "case_id" not in case:
+        raise AuditError("case file has no case_id")
+    if not isinstance(result, dict):
+        raise AuditError("result must be a JSON object")
+    errors = []
+    if result.get("case_id") != case["case_id"]:
+        errors.append(
+            f"result.case_id must exactly equal {case['case_id']!r}, "
+            f"found {result.get('case_id')!r}"
+        )
+    status_key, status_value = None, None
+    for key in ("status", "state"):
+        if key in result:
+            status_key = key
+            status_value = result.get(key)
+            break
+    if status_key is None:
+        errors.append("result has no status/state field")
+    elif not isinstance(status_value, str) or not status_value.strip():
+        errors.append(f"result.{status_key} must be a non-empty string")
+    check_schema(contract_schema(case.get("output_contract")), result, "result", errors)
+    for item in required:
+        try:
+            path = resolve_required_artifact(item, artifact_dir)
+        except (OSError, ValueError) as exc:
+            errors.append(f"invalid required artifact path {item!r}: {exc}")
+            continue
+        if not path.is_file():
+            errors.append(f"required final artifact missing: {path}")
+        elif path.stat().st_size == 0:
+            errors.append(f"required final artifact is empty: {path}")
+    return errors
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", type=Path, required=True, help="case.json with case_id and output_contract")
@@ -246,45 +293,8 @@ def main(argv=None):
     try:
         case = load_json(args.case, "case file")
         result = load_json(args.result, "result file")
-        if not isinstance(case, dict):
-            raise AuditError("case file must contain a JSON object")
-        if "case_id" not in case:
-            raise AuditError("case file has no case_id")
-        if not isinstance(result, dict):
-            raise AuditError("result must be a JSON object")
-
-        errors = []
-        if result.get("case_id") != case["case_id"]:
-            errors.append(
-                f"result.case_id must exactly equal {case['case_id']!r}, "
-                f"found {result.get('case_id')!r}"
-            )
-
-        status_key, status_value = None, None
-        for key in ("status", "state"):
-            if key in result:
-                status_key = key
-                status_value = result.get(key)
-                break
-        if status_key is None:
-            errors.append("result has no status/state field")
-        elif not isinstance(status_value, str) or not status_value.strip():
-            errors.append(f"result.{status_key} must be a non-empty string")
-
-        check_schema(contract_schema(case.get("output_contract")), result, "result", errors)
-
         artifact_dir = args.artifact_dir if args.artifact_dir is not None else args.result.parent
-        for item in args.require:
-            try:
-                path = resolve_required_artifact(item, artifact_dir)
-            except (OSError, ValueError) as exc:
-                errors.append(f"invalid required artifact path {item!r}: {exc}")
-                continue
-            if not path.is_file():
-                errors.append(f"required final artifact missing: {path}")
-            elif path.stat().st_size == 0:
-                errors.append(f"required final artifact is empty: {path}")
-
+        errors = audit_result(case, result, artifact_dir, args.require)
         for message in errors:
             print("ERROR: " + message, file=sys.stderr)
         if errors:

@@ -12,7 +12,9 @@ Use stable IDs (`E1`, `E2`, …) that never depend on slide order. An evidence i
 | `speculative` | A hypothesis or future direction, not a result. | “We hypothesize…”; never use as a demonstrated conclusion. |
 | `not_applicable` | Title/agenda/administrative page with no scientific claim. | No scientific claim is permitted on that page. |
 
-Every substantive claim needs at least one evidence item even when its strength is inferred or speculative. A citation to an entire paper is not a sufficient locator. Keep PDF file page index, printed page, section, figure/table/panel, and source quotation where available. For supplied slides or spreadsheets, use slide number or sheet/cell range. For images without embedded text, identify the file and region/caption source.
+Every substantive claim needs at least one evidence item even when its strength is inferred or speculative. A citation to an entire paper is not a sufficient locator. Keep PDF file page index, printed page, section, figure/table/panel, and source quotation where available. For supplied slides or spreadsheets, use slide number or sheet/cell range. For images without embedded text, identify the file and region/caption source. A slide visual must bind to the same ledger item and exact locator used by that page; do not let a nearby figure lend false support to an unrelated headline.
+
+For each decisive quantitative statement, transcribe a `key_numbers` item with exact `display`, finite numeric `value`, `unit`, denominator/conditions, and the most specific locator available. Preserve the display string verbatim in visible slide text and check it against the source. Mark only values that must survive editorial compression; this is not a requirement to copy every statistic. If a key number is omitted, the check names its ID and slide rather than issuing a generic “quality” failure.
 
 ## Narrative design
 
@@ -24,31 +26,6 @@ Every substantive claim needs at least one evidence item even when its strength 
 
 Useful narrative moves include problem → failed assumption → new approach → decisive evidence → boundary; observed anomaly → competing explanations → discriminating result → residual ambiguity; or current progress → evidence → risk → next decision. Select one because it fits the inputs, not because it is a universal template.
 
-## Internal talk brief and Assertion–Evidence practice
-
-Before page prose, add this internal editorial brief to `talk_plan.json` (the existing `constraints` remain authoritative for fixed values):
-
-```json
-{
-  "talk_brief": {
-    "audience": "Named audience, prior knowledge, interests, and likely challenges",
-    "goal": "Observable understanding, decision, or evaluation after the talk",
-    "key_messages": ["One to three source-bounded take-home messages"],
-    "time_priorities": [
-      "Must retain: decisive evidence and limitation",
-      "Can compress: background",
-      "Can move to backup: secondary analysis"
-    ]
-  }
-}
-```
-
-The `key_messages` array must contain 1–3 distinct, nonempty messages. Time priorities should identify what receives the fixed seconds first, what can be compressed, and what moves to notes/Q&A/backup; they never authorize exceeding the fixed count/time. Repeat key messages in the opening, evidence chain, and conclusion only where repetition improves orientation rather than adding filler.
-
-Follow the [Assertion–Evidence approach](https://assertion-evidence.com): use a succinct sentence headline that communicates the page's assertion and support it with visual evidence rather than a topic phrase plus an unrelated bullet list. On result and discussion/interpretation pages, the `action_title` is a complete, source-bounded conclusion sentence. A direct visual is the actual source figure/table/data reconstruction that supports that conclusion, with a precise `visual.locator`; decorative imagery, a citation without a visual, and a nearby unrelated chart do not qualify. Covers, agendas, and administrative dividers are exempt from the long-title guidance.
-
-The [UNH oral presentation guide](https://unh.edu/undergrad-research/sites/default/files/media/2022-07/oral-presentation-guide.pdf) independently emphasizes purpose, audience, one to three key points, prioritizing topics and allocating time, transitions, explicit conclusions, and preparation for the ten most likely questions. These are editorial checks, not proof that a deck will communicate successfully.
-
 ## Page contract
 
 A page plan contains:
@@ -57,20 +34,21 @@ A page plan contains:
 {
   "slide": 4,
   "kind": "evidence",
-  "role": "result",
-  "action_title": "The treatment reduced loss under the tested conditions",
+  "story_role": "result",
   "claim": "One source-bounded sentence",
   "audience_reason": "Why this audience needs it here",
   "evidence_ids": ["E7"],
   "evidence_strength": "direct",
-  "visual": {"path": "/input/figure3b.png", "source_id": "paper", "locator": "PDF p. 8, Fig. 3b", "use": "crop panel without altering data"},
+  "visual": {"source_id": "paper", "locator": "PDF p. 8, Fig. 3b", "use": "crop panel without altering data"},
   "planned_seconds": 75,
   "transition": "The next limitation qualifies this result",
-  "notes": "Conclusion: restate the bounded takeaway. Evidence reading: identify the compared traces, axes, denominator, and caveat while pointing to them. Transition: connect this result to the next question."
+  "notes": "Delivery, caveat, and pointer guidance"
 }
 ```
 
-Administrative pages use `kind: "administrative"`, `claim: null`, `evidence_ids: []`, and `evidence_strength: "not_applicable"`. All other pages must have one primary claim. Secondary facts belong in the evidence map and notes; if they introduce a separate conclusion, revise the page or the plan.
+Administrative pages use `kind: "administrative"`, `claim: null`, `evidence_ids: []`, and `evidence_strength: "not_applicable"`. All other pages must have one primary claim and a `story_role`. Read the role-labelled headlines in order as problem → gap → method → result → limitation → conclusion; this is an evidence-chain diagnostic, not a requirement to mimic paper sections. Use `story_gaps` to explain a genuinely unavailable/inapplicable role, especially for nonexperimental reviews. The helper reports seconds by role so the fixed time budget can be checked against narrative priorities.
+
+Secondary facts belong in the evidence map and notes; if they introduce a separate conclusion, revise the page or the plan. `evidence_matrix.json` exposes the forward page→source bindings and reverse source→main-page/Q&A/backup/editorial disposition. Every used source item needs an inclusion decision; every unused item needs an exclusion. An item used only in Q&A is still used and must not be marked excluded.
 
 ## Inclusion/exclusion review
 
@@ -78,7 +56,7 @@ Record candidate content before deleting it from the working outline. For each d
 
 ## Q&A stress test
 
-Cover at least the challenges suggested by the actual evidence: causal/mechanistic alternatives, dataset and preprocessing, controls/baselines, statistical uncertainty and sample size, robustness/generalization, reproducibility, and limitations. Select at most the ten most likely questions for this audience and goal; do not generate irrelevant generic questions merely to fill categories or pad the list. Each answer distinguishes:
+Cover at least the challenges suggested by the actual evidence: causal/mechanistic alternatives, dataset and preprocessing, controls/baselines, statistical uncertainty and sample size, robustness/generalization, reproducibility, and limitations. Do not generate irrelevant generic questions merely to fill categories. Each answer distinguishes:
 
 - **Answerable:** concise source-bound response and locator.
 - **Partially answerable:** what is known, what inference is permitted, and residual uncertainty.
@@ -88,4 +66,4 @@ A backup slide is a targeted evidence view, not a dumping ground. Give it a ques
 
 ## Human review after automation
 
-Read each slide headline in sequence without the paper: it should form the intended argument. Then read each note while timing aloud. On key pages verify that the notes explicitly cover the page conclusion, how to read/point to the evidence, and the transition; their presence alone is not evidence of a successful delivery. Finally challenge every quantitative statement and every verb implying causality, superiority, significance, or generality against its evidence item. Record corrections as a new version and rerun rendering and audit.
+Read each slide headline in sequence without the paper: it should form the intended argument. Then read each note while timing aloud. Finally challenge every quantitative statement and every verb implying causality, superiority, significance, or generality against its evidence item. Record corrections as a new version and rerun rendering and audit.

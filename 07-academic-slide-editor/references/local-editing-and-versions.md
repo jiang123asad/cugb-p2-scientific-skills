@@ -64,12 +64,12 @@ Generation starts from the template and still records versions/diffs between can
 Resolve the installed Skill directory from its actual runtime location, then run:
 
 ```bash
-: "${ACADEMIC_EDITOR_SKILL_DIR:?Set to the installed 07-academic-slide-editor directory}"
-python "$ACADEMIC_EDITOR_SKILL_DIR/scripts/scoped_edit.py" \
+: "${SKILL_DIR:?Set to the installed 07-academic-slide-editor directory}"
+python "$SKILL_DIR/scripts/scoped_edit.py" \
   --baseline /input/starting_deck.pptx --operations /app/work/v001.operations.json \
   --work-root /app/work/editor --output-root /app/output
 # A later version names the actual previous candidate:
-python "$ACADEMIC_EDITOR_SKILL_DIR/scripts/scoped_edit.py" \
+python "$SKILL_DIR/scripts/scoped_edit.py" \
   --baseline /input/starting_deck.pptx --parent /app/work/editor/versions/v001/candidate.pptx \
   --operations /app/work/v002.operations.json --work-root /app/work/editor --output-root /app/output
 ```
@@ -104,20 +104,20 @@ Supported operations:
 - `replace_text`: requires the parent shape text fingerprint; edits only the matching run range and preserves unrelated runs/properties. `whole_shape: true` requires the exact full old text and retains existing runs rather than constructing a new shape.
 - `edit_notes`: targets the notes part related to the selected slide and requires `target.notes_fingerprint`. Supply `notes.transition`, `notes.emphasis`, and `notes.backup`; recognized evidence/limitation suffix sections are preserved. Complete `text` is also accepted after token checks. A missing notes part is rejected honestly rather than triggering a destructive package round-trip.
 - `move_shape`: uses integer EMU `dx`/`dy` or absolute `left`/`top`, with optional `width`/`height`; rejects negative/out-of-slide bounds and group transforms.
-- `replace_sourced_image`: targets a picture with stable identity, requires evidence (`source_id`, one-based `pdf_page`, `verbatim`), verifies optional asset hash, adds a unique media part/relationship, contain-fits within the original picture box, and leaves shared/original media intact. PNG/JPEG are supported without imaging dependencies.
+- `replace_sourced_image`: targets a picture with stable identity, requires evidence (`source_id`, one-based `pdf_page`, `verbatim`), verifies optional asset hash, adds a unique media part/relationship, contain-fits within the original picture box, and leaves shared/original media intact. PNG/JPEG are supported without imaging dependencies. An omitted `crop` deliberately removes the old asset's `srcRect` and shows the full replacement; an explicit integer-pixel `crop: [left, top, right, bottom]` (or equivalent edge-key object) is converted to `srcRect` and aspect fitting uses the cropped pixels. Existing media names with different bytes are never reused.
 
 Numbers/units, figure/table/equation numbers, bracket citations, and DOIs are protected. If a correction changes them, set `authorized_scientific_change: true` and provide evidence on that operation; the record still says independent source review is required. This is an authorization gate, not automated scientific verification.
 
-The editor copies every parent ZIP member and metadata, replaces only authorized XML parts/additions, invokes the unchanged sibling `pptx_diff.py` with enforced slide scope, and appends `versions/index.json` plus `change_record.json`. Rejections preserve an unchanged candidate, real diff, version record, and error. Success means `status: candidate`; rendering, scientific review, acceptance, and final selection are separate.
+The editor copies every parent ZIP member and metadata, replaces only authorized XML parts/additions, invokes the sibling `pptx_diff.py` with enforced slide scope, and appends `versions/index.json` plus `change_record.json`. Rejections preserve an unchanged candidate, real diff, version record, and error. Success means `status: candidate`; rendering, scientific review, acceptance, and final selection are separate.
 
 ## Deterministic diff helper
 
 ```bash
-python scripts/pptx_diff.py --before parent.pptx --after candidate.pptx \
+python "$SKILL_DIR/scripts/pptx_diff.py" --before parent.pptx --after candidate.pptx \
   --output diff.json --expect-slide 3 --allow-part docProps/core.xml --enforce-scope
 ```
 
-The helper compares every ZIP member by SHA-256; parses presentation slide order; emits per-slide and per-notes visible text diffs; classifies added/removed/changed XML, relationships, media, embedded objects, and metadata; and checks master/layout/theme preservation. Repeated `--expect-slide N` declares the only slides allowed to differ under `--enforce-scope`. Repeated `--allow-part NAME` permits explicit non-slide exceptions such as a real modified timestamp; it does not permit masters/layouts/themes or unrelated scientific media without separate manual review.
+The helper compares every ZIP member by SHA-256; parses presentation slide order; emits per-slide and per-notes visible text diffs; classifies added/removed/changed XML, relationships, media, embedded objects, and metadata; and checks master/layout/theme preservation. It inventories broken internal relationship targets, duplicate relationship/shape IDs, connector endpoint references, and chart external-data/workbook links. `--enforce-scope` rejects only newly introduced integrity regressions (pre-existing damage remains disclosed in `before_integrity`/`after_integrity`), even if the damaged part was named by `--allow-part`. Repeated `--expect-slide N` declares the only slides allowed to differ under `--enforce-scope`. Repeated `--allow-part NAME` permits explicit non-slide exceptions such as a real modified timestamp; it does not permit masters/layouts/themes or unrelated scientific media without separate manual review.
 
 Exit `0` means the requested mechanical scope rule passed, not that the edit is desirable or scientifically correct. Exit `1` identifies out-of-scope changes or package violations. Exit `2` means invalid invocation/input. Without `--enforce-scope`, the command only reports and never approves scope.
 

@@ -2,6 +2,16 @@
 
 These are reviewed starting points, not evidence. Choose a pattern from the source structure; never force a source into a pattern.
 
+## Source-view brief before choosing a pattern
+
+Read the primary drawing, caption, and workorder together. Record the question, source page/panel/region, viewpoint (plan/section/perspective/exploded/data-flow/other), entity order and geometry that must be preserved, actual connector endpoints, and verbatim labels/units/panel IDs. Mark unsupported or occluded features as unknown. List every intentional simplification and its affected element IDs; declare the result not to scale unless the source supports proportions.
+
+- Choose **geometry-led** composition when spatial arrangement, silhouette, viewing direction, containment, or relative size carries meaning. Review explicit positions against the source and keep the same view; automatic topology layout is not a valid substitute.
+- Choose **topology-led** composition only when entity identity and connections carry the meaning and source coordinates do not. Automatic layout is optional, never mandatory.
+- Preserve the native source for an in-place edit. Set an expected old value for the requested target, change only that target, and compare all other elements before exporting.
+
+Review the exported result at the requested reference/final size and at full size. At reference size, check reading order, legibility, label/legend agreement, and connection tracing. At full size, check clipping, detached ports, marker shape, layer/text editability, and source-region correspondence. Container validation alone is not visual review.
+
 ## Pattern A — containment map
 Use when the source states whole–part or compartment membership. Draw a closed parent boundary, place every child fully inside, and label the boundary. Do not add flow arrows between parent and child. Keep sibling groups aligned. Use a legend only when color/shape carries a category.
 

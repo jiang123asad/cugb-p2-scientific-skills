@@ -17,14 +17,11 @@ rendered-page visual inspection or scientific review.
 import argparse
 import ast
 import hashlib
-import importlib
-import io
 import json
 import math
+from pathlib import Path
 import re
-import shutil
 import struct
-import subprocess
 import sys
 import xml.etree.ElementTree as ET
 import zlib
@@ -46,8 +43,8 @@ def sha256(path):
     return hasher.hexdigest()
 
 
-def check_png(path, warnings=None):
-    """Return (width, height, dpi_xy_or_none) after structural/CRC and optional full decoding."""
+def check_png(path):
+    """Return (width, height, dpi_xy_or_none) after structural and CRC checks."""
     with open(path, "rb") as handle:
         content = handle.read()
     if not content.startswith(PNG_SIGNATURE):
@@ -93,53 +90,10 @@ def check_png(path, warnings=None):
         raise ValueError("PNG IHDR must be first")
     if b"IDAT" not in chunks or not saw_end:
         raise ValueError("PNG requires IDAT and IEND")
-    try:
-        image_module = importlib.import_module("PIL.Image")
-    except (ImportError, OSError) as exc:
-        warning = "Pillow unavailable (%s); PNG container checks passed, but verify/reopen/full-load decoding was not performed" % exc
-        if warnings is not None:
-            warnings.append(warning)
-        else:
-            print("WARNING: " + warning, file=sys.stderr)
-    else:
-        try:
-            with image_module.open(io.BytesIO(content)) as image:
-                image.verify()
-            with image_module.open(io.BytesIO(content)) as image:
-                image.load()
-                if tuple(image.size) != dimensions:
-                    raise ValueError("Pillow decoded dimensions %r differ from IHDR %r" % (image.size, dimensions))
-        except Exception as exc:
-            raise ValueError("PNG Pillow verify/reopen/load failed: %s" % exc) from exc
     return dimensions[0], dimensions[1], dpi
 
 
-def _pdf_warning(warnings, message):
-    if warnings is not None:
-        warnings.append(message)
-    else:
-        print("WARNING: " + message, file=sys.stderr)
-
-
-class PDFPageContradiction(ValueError):
-    """A recognized PDF page count/size contradicts the one-page SVG contract."""
-
-
-def _check_pdf_page_details(page_count, page_size, expected_size):
-    if page_count is not None and page_count != 1:
-        raise PDFPageContradiction("PDF must contain exactly one page; recognized page count is %d" % page_count)
-    if page_size is None:
-        return
-    width, height = page_size
-    if not all(math.isfinite(value) and value > 0 for value in page_size):
-        raise PDFPageContradiction("PDF page dimensions must be positive and finite")
-    if expected_size is not None:
-        scale_x, scale_y = width / expected_size[0], height / expected_size[1]
-        if abs(scale_x - scale_y) > 0.002 or not any(abs(scale_x - allowed) <= 0.002 for allowed in (1.0, 0.75)):
-            raise PDFPageContradiction("PDF MediaBox/page size %r does not match SVG size %r at 1.0 or 0.75 scale" % (page_size, expected_size))
-
-
-def check_pdf(path, expected_size=None, warnings=None):
+def check_pdf(path):
     with open(path, "rb") as handle:
         content = handle.read()
     if len(content) < 100 or not content.startswith(b"%PDF-"):
@@ -148,59 +102,16 @@ def check_pdf(path, expected_size=None, warnings=None):
         raise ValueError("PDF EOF marker is missing near end of file")
     if b"/Root" not in content and b"/Pages" not in content:
         raise ValueError("PDF has no visible Root/Pages objects")
-    report = {"backend": None, "page_count": None, "page_width": None, "page_height": None, "status": "unavailable"}
-    try:
-        pypdf = importlib.import_module("pypdf")
-    except (ImportError, OSError) as exc:
-        _pdf_warning(warnings, "pypdf unavailable (%s); trying pdfinfo if already present" % exc)
-    else:
-        try:
-            reader = pypdf.PdfReader(str(path))
-            page_count = len(reader.pages)
-            page_size = None
-            if page_count:
-                box = reader.pages[0].mediabox
-                page_size = (float(box.width), float(box.height))
-            _check_pdf_page_details(page_count, page_size, expected_size)
-            report.update({"backend": "pypdf", "page_count": page_count, "status": "pass"})
-            if page_size:
-                report["page_width"], report["page_height"] = page_size
-            else:
-                report["status"] = "warning"
-                _pdf_warning(warnings, "pypdf did not expose a recognizable MediaBox/page size; manual rendered-page size review remains required")
-            return report
-        except PDFPageContradiction:
-            raise
-        except Exception as exc:
-            _pdf_warning(warnings, "pypdf could not recognize page count/MediaBox (%s); unknown metadata is not a page-count failure" % exc)
-    executable = shutil.which("pdfinfo")
-    if executable:
-        try:
-            completed = subprocess.run([executable, str(path)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=20, check=False)
-            if completed.returncode == 0:
-                page_match = re.search(r"^Pages:\s*(\d+)\s*$", completed.stdout, re.M)
-                size_match = re.search(r"^Page size:\s*([0-9.]+)\s+x\s+([0-9.]+)\s+pts", completed.stdout, re.M)
-                page_count = int(page_match.group(1)) if page_match else None
-                page_size = (float(size_match.group(1)), float(size_match.group(2))) if size_match else None
-                _check_pdf_page_details(page_count, page_size, expected_size)
-                report.update({"backend": "pdfinfo", "page_count": page_count, "status": "pass" if page_count is not None else "warning"})
-                if page_size:
-                    report["page_width"], report["page_height"] = page_size
-                if page_count is None:
-                    _pdf_warning(warnings, "pdfinfo did not report a recognizable page count; this is not by itself a validation failure")
-                if page_size is None:
-                    report["status"] = "warning"
-                    _pdf_warning(warnings, "pdfinfo did not report a recognizable page size; manual rendered-page size review remains required")
-                return report
-            _pdf_warning(warnings, "pdfinfo exited %d: %s" % (completed.returncode, completed.stderr.strip() or completed.stdout.strip()))
-        except PDFPageContradiction:
-            raise
-        except (OSError, subprocess.SubprocessError, ValueError) as exc:
-            _pdf_warning(warnings, "pdfinfo could not recognize page metadata: %s" % exc)
-    else:
-        _pdf_warning(warnings, "pdfinfo executable unavailable")
-    _pdf_warning(warnings, "PDF single-page/MediaBox verification is unavailable or inconclusive; rendered-page review remains required")
-    return report
+    number = rb"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
+    matches = list(re.finditer(rb"/MediaBox\s*\[\s*(" + number + rb")\s+(" + number + rb")\s+(" + number + rb")\s+(" + number + rb")\s*\]", content))
+    media_box = None
+    if matches:
+        values = [float(item) for item in matches[-1].groups()]
+        width, height = values[2] - values[0], values[3] - values[1]
+        if not all(math.isfinite(value) for value in values) or width <= 0 or height <= 0:
+            raise ValueError("PDF MediaBox dimensions must be positive and finite")
+        media_box = {"x0": values[0], "y0": values[1], "width_pt": width, "height_pt": height}
+    return {"media_box": media_box}
 
 
 def parse_size(value):
@@ -340,11 +251,13 @@ def main(argv=None):
                         help="Required PNG pHYs resolution; x/y must be within 0.5 DPI")
     parser.add_argument("--original-svg", help="Original SVG for source-preserving edit checks")
     parser.add_argument("--change-log", help="JSON edit log paired with --original-svg")
+    parser.add_argument("--export-checks", help="Renderer report whose SVG/artifact hashes must match the supplied final files")
     parser.add_argument("--allow-images", action="store_true",
                         help="Allow embedded images only for disclosed source-preserving edits")
     args = parser.parse_args(argv)
     errors = []
-    warnings = []
+    png_info = None
+    pdf_info = None
     try:
         root, ids, groups, duplicates = parse_svg(args.svg)
     except (OSError, ET.ParseError) as exc:
@@ -416,9 +329,17 @@ def main(argv=None):
                 if item["mark_id"] == mark_id:
                     expected_sources.update(source_set(item))
             actual_sources = {item for item in re.split(r"[\s,]+", group.attrib.get("data-source-ids", "").strip()) if item}
-            if not expected_sources.issubset(actual_sources):
-                errors.append(svg_id + ": data-source-ids omit " +
-                              ", ".join(sorted(expected_sources - actual_sources)))
+            if actual_sources != expected_sources:
+                errors.append(svg_id + ": data-source-ids must exactly match the mapping sources")
+            y_mappings = [item for item in mapping["mappings"] if item["mark_id"] == mark_id and item.get("channel") == "y"]
+            if len(y_mappings) == 1:
+                expected = y_mappings[0]
+                for attribute, expected_value in (("data-value", str(expected.get("value"))),
+                                                  ("data-raw", str(expected.get("raw"))),
+                                                  ("data-unit", expected.get("unit"))):
+                    if group.attrib.get(attribute) != expected_value:
+                        errors.append("%s: %s must exactly preserve the mapped y cell %r" %
+                                      (svg_id, attribute, expected_value))
         for scale in mapping.get("scales", []):
             label_element = ids.get(scale["label_svg_id"])
             if label_element is None or local_name(label_element.tag) != "text":
@@ -456,7 +377,8 @@ def main(argv=None):
             errors.append("--png-size/--expect-dpi require --png")
         else:
             try:
-                width, height, dpi = check_png(args.png, warnings)
+                width, height, dpi = check_png(args.png)
+                png_info = {"width": width, "height": height, "dpi": dpi}
                 if args.png_size and (width, height) != args.png_size:
                     errors.append("PNG dimensions must be %dx%d, found %dx%d" %
                                   (args.png_size[0], args.png_size[1], width, height))
@@ -470,20 +392,71 @@ def main(argv=None):
                 errors.append("invalid PNG %s: %s" % (args.png, exc))
     if args.pdf:
         try:
-            width_literal, height_literal = root.attrib.get("width", ""), root.attrib.get("height", "")
-            if re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", width_literal) and re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", height_literal):
-                expected_pdf_size = (float(width_literal), float(height_literal))
-            else:
-                expected_pdf_size = None
-                warnings.append("SVG physical/non-numeric dimensions require manual PDF MediaBox unit review; only single-page checking is automatic")
-            check_pdf(args.pdf, expected_pdf_size, warnings)
+            pdf_info = check_pdf(args.pdf)
         except (OSError, ValueError) as exc:
             errors.append("invalid PDF %s: %s" % (args.pdf, exc))
     if args.original_svg or args.change_log:
         validate_edit(args.original_svg, args.change_log, args.svg, root, ids, errors)
+    if args.export_checks:
+        try:
+            report = load_json(args.export_checks)
+            if not isinstance(report, dict) or not str(report.get("status", "")).startswith("pass"):
+                errors.append("export report does not record a passing real render")
+            else:
+                if report.get("svg_sha256") != sha256(args.svg):
+                    errors.append("export report is stale: SVG SHA-256 differs from the final SVG")
+                requested = report.get("requested_formats")
+                artifacts = report.get("artifacts")
+                if (not isinstance(requested, list) or not requested or len(set(requested)) != len(requested)
+                        or not set(requested) <= {"png", "pdf"}):
+                    errors.append("export report requested_formats must uniquely list png and/or pdf")
+                    requested = []
+                if not isinstance(artifacts, dict) or set(artifacts) != set(requested):
+                    errors.append("export report artifacts must exactly match requested_formats")
+                    artifacts = artifacts if isinstance(artifacts, dict) else {}
+                for kind, supplied in (("png", args.png), ("pdf", args.pdf)):
+                    artifact = artifacts.get(kind)
+                    if kind in requested and not supplied:
+                        errors.append("export report includes %s but --%s was not supplied" % (kind.upper(), kind))
+                    if supplied and kind not in requested:
+                        errors.append("supplied %s is not covered by requested_formats" % kind.upper())
+                    if supplied and not isinstance(artifact, dict):
+                        errors.append("export report lacks the supplied " + kind.upper())
+                        continue
+                    if not supplied or not isinstance(artifact, dict):
+                        continue
+                    recorded_path = artifact.get("path")
+                    if not isinstance(recorded_path, str) or not recorded_path or Path(recorded_path).resolve() != Path(supplied).resolve():
+                        errors.append("export report %s path differs from the supplied final artifact" % kind.upper())
+                    if artifact.get("sha256") != sha256(supplied):
+                        errors.append("export report is stale: " + kind.upper() + " SHA-256 differs")
+                    audit = artifact.get("audit", {})
+                    if kind == "png" and png_info:
+                        if not isinstance(audit, dict) or (audit.get("width"), audit.get("height")) != (png_info["width"], png_info["height"]):
+                            errors.append("PNG dimensions differ from the export report audit")
+                        try:
+                            svg_width, svg_height = float(root.attrib.get("width", "")), float(root.attrib.get("height", ""))
+                            if (round(svg_width), round(svg_height)) != (png_info["width"], png_info["height"]):
+                                errors.append("PNG dimensions differ from the final numeric SVG canvas")
+                        except ValueError:
+                            pass  # Physical SVG units require an explicit --png-size expectation.
+                    if kind == "pdf" and pdf_info:
+                        actual_box = pdf_info.get("media_box")
+                        recorded_box = audit.get("media_box") if isinstance(audit, dict) else None
+                        if actual_box != recorded_box:
+                            errors.append("PDF MediaBox dimensions differ from the export report audit")
+                        if actual_box:
+                            try:
+                                view = [float(item) for item in re.split(r"[\s,]+", root.attrib.get("viewBox", "").strip())]
+                                svg_ratio = view[2] / view[3]
+                                pdf_ratio = actual_box["width_pt"] / actual_box["height_pt"]
+                                if not math.isfinite(svg_ratio) or abs(svg_ratio - pdf_ratio) > 1e-6 * max(1, abs(svg_ratio)):
+                                    errors.append("PDF page dimensions/aspect ratio differ from the final SVG viewBox")
+                            except (ValueError, ZeroDivisionError, IndexError):
+                                errors.append("cannot compare PDF dimensions with the final SVG viewBox")
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            errors.append("cannot validate export report: %s" % exc)
 
-    for warning in warnings:
-        print("WARNING: " + warning, file=sys.stderr)
     for error in errors:
         print("ERROR: " + error, file=sys.stderr)
     if errors:

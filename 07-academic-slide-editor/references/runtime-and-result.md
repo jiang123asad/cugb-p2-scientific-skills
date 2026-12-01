@@ -9,9 +9,9 @@ The bootstrap, diff, scoped package editor, renderer discovery/count checks, and
 ## Early result and schema preservation
 
 ```bash
-python scripts/result_bootstrap.py --case /input/case.json --output /app/output/result.json
+python "$SKILL_DIR/scripts/result_bootstrap.py" --case /input/case.json --output /app/output/result.json
 # Resume without discarding existing values:
-python scripts/result_bootstrap.py --case /input/case.json --output /app/output/result.json --merge
+python "$SKILL_DIR/scripts/result_bootstrap.py" --case /input/case.json --output /app/output/result.json --merge
 ```
 
 The helper requires a nonempty exact `case_id` and an actual `output_contract`. It recognizes common JSON-Schema `properties`, `fields` maps/lists, and direct field maps. It preserves all discovered fields, uses neutral values rather than scientific defaults, initializes `partial` status, and reports ambiguous constructs. It exits `0` on success and `2` on errors, refusing overwrite without `--merge`.
@@ -36,7 +36,7 @@ Initialize generic operational fields only when compatible:
 
 Write a temporary file in `/app/output`, flush, then replace `/app/output/result.json` after each stage: bootstrap; source access/extraction; plan; baseline freeze; every candidate edit and diff; PPTX acceptance; every export attempt; font inventory; scientific/visual review; finalization. On resume, parse existing JSON and merge only missing fields, preserving prior errors and accepted history.
 
-Each artifact reference must name an actual output-relative path only after the artifact exists. Include hashes where useful and ensure the final export record names the exact PPTX hash rendered. Update `uncertainties` by resolving named items rather than deleting history silently. Keep unsupported edits and missing inputs distinct from renderer failures.
+Each artifact reference must name an actual output-relative path only after the artifact exists. Include hashes where useful and ensure the final export record names the exact PPTX hash rendered. Before rendering a different PPTX hash, atomically mark `result.json` `partial` and mark prior PDF/PNG references as previous/rollback artifacts rather than current exports. After a failed pre-publication render, preserved files remain unverified for that new input; after success, update result references only after the complete export record and final hash audit are written. Update `uncertainties` by resolving named items rather than deleting history silently. Keep unsupported edits and missing inputs distinct from renderer failures.
 
 Statuses:
 

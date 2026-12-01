@@ -22,7 +22,7 @@ Do not use an `inferred` visual style to turn a guess into an asserted connectio
 
 ## Entity-port-connection-step-flow IR
 
-The root is an object with `schema_version`, exact `case_id`, `sources`, `entities`, `connections`, `flows`, `steps`, `visual_mappings`, and `uncertainties`. IDs matching `[A-Za-z_][A-Za-z0-9_.-]*` are stable across JSON and SVG.
+The root is an object with `schema_version`, exact `case_id`, `sources`, `entities`, `connections`, `flows`, `steps`, `visual_mappings`, and `uncertainties`. IDs matching `[A-Za-z_][A-Za-z0-9_.-]*` are stable across JSON and SVG. Keep a physical-setup inventory (instrument, sample, environment, control, junction) distinct from the operating-workflow inventory (process, route stage, decision, failure, terminator); use `object_role` and optional `subsystem` on entities. A route-stage entity may have `ports:[]`, while physical apparatus entities require named ports.
 
 ### Entities and ports
 
@@ -34,11 +34,11 @@ The root is an object with `schema_version`, exact `case_id`, `sources`, `entiti
 }
 ```
 
-`direction` is `in`, `out`, `bidirectional`, or `unknown`. An unknown-direction port cannot carry an asserted directed flow. `cardinality` is `one` or `many`; `many` is required for split/merge incidence greater than one. `required:true` makes an unused port a topology error. Use explicit junction/splitter/combiner entities where the evidence describes them; never create one solely to improve layout.
+`direction` is `in`, `out`, `bidirectional`, or `unknown`. An unknown-direction port cannot carry an asserted directed flow. `cardinality` is `one` or `many`; `many` is required when split/merge routes use multiple connections at one port, not merely for two opposite flows on the same connection. `required:true` makes an unused port a topology error. Add `position:[x,y]` in final SVG viewBox coordinates and a nested `<g id="port-PORT_ID" data-anchor-x="…" data-anchor-y="…">` (or a shape-center anchor) on the owning body boundary. Use explicit junction/splitter/combiner entities where the evidence describes them; never create one solely to improve layout.
 
 ### Connections and flows
 
-A connection has exactly two endpoints:
+A connection has exactly two named entity/port endpoints. If their entity `subsystem` values differ, set `crosses_subsystem:true` and mark the SVG connection group `data-crosses-subsystem="true"`; use explicit source-bound waypoints rather than routing through unrelated units. Lines that cross without a shared declared port remain non-connected: do not add a junction dot, branch, or merge from pixels alone.
 
 ```json
 {"id":"C1","kind":"pipe","flow_required":true,
@@ -55,7 +55,7 @@ A flow supplies direction and medium independently:
  "source_locators":[{"source_id":"S1","locator":"page 2, sentence 3"}]}
 ```
 
-`medium` is `material`, `energy`, `information`, or `other`; `role` is `main`, `recycle`, `waste`, `bypass`, or `other`. Flow endpoints must be the two declared connection endpoints. The outgoing port must be `out`/`bidirectional`, and the incoming port `in`/`bidirectional`. Use multiple evidenced flows on one connection for counterflow or multiple media. Set `flow_required:false` only for a structural/mechanical connection that legitimately carries no flow.
+`medium` is `material`, `energy`, `information`, or `other`; `role` is `main`, `recycle`, `waste`, `bypass`, or `other`. Add an exact visible `label`, optional `condition`, and `channel`: `bulk`, `pressure`, `signal`, `beam`, `mechanical`, `temporal`, or `other`. `bulk_transport` is boolean and defaults to true only for an unspecified/`bulk` channel. A pressure/signal/beam/temporal channel cannot set `bulk_transport:true`; in particular a pressure line is not evidence of main material flow. Flow endpoints must be the two declared connection endpoints. The outgoing port must be `out`/`bidirectional`, and the incoming port `in`/`bidirectional`. Use multiple evidenced flows on one connection for counterflow or multiple media. Set `flow_required:false` only for a structural/mechanical connection that legitimately carries no flow.
 
 ### Steps and numbering
 
@@ -65,15 +65,7 @@ A flow supplies direction and medium independently:
  "source_locators":[{"source_id":"S1","locator":"page 3, step 1"}]}
 ```
 
-`numbering` is `source` or `generated`. Generated numbers must be disclosed as layout metadata, not quoted as source wording. Numbers are unique positive integers. Dependencies must exist and point to an earlier number; do not encode recycle as a backward step dependency—use a recycle flow. Parallel steps can share prerequisites but not the same number. Preserve noncontiguous source numbers; if generating numbers, use a deterministic main-sequence order and explain branch numbering.
-
-### SVG port anchors, arrow direction, and exact step badges
-
-For each connection/flow endpoint with a `port_id`, add a dedicated visible shape such as a small circle at the port. Identify it with exact `data-port-id="P1"` (and optionally `data-entity-id="E1"`) or stable `id="port-P1"`; `id="port-E1-P1"` is also accepted. Keep the identifier unique. If both forms are present on the same shape they must agree. Route the line/path endpoint to this shape. `audit_layout.py` uses that port geometry instead of the entity bounding box. Missing, duplicate/ambiguous, hidden, or non-shape anchors produce warnings and no guessed fallback; a visible port label without shape geometry is insufficient.
-
-Every directed flow connector needs `marker-end="url(#existing_marker)"`; do not add `marker-start` unless the IR explicitly represents a separate reverse flow, in which case draw that flow separately. `validate_svg.py` checks the marker and compares supported line/path endpoint direction with `from`/`to` when port geometry is available. It deliberately does not infer endpoints for unsupported curves.
-
-For a step numbered `N`, use `data-step-number="N"` on its badge or step group, or a separate visible `<text>N</text>` badge. Matching is exact: step 1 is not satisfied by text `10`, and an incorrect structured value is not rescued by an unrelated substring elsewhere in the step group.
+`numbering` is `source` or `generated`. Generated numbers must be disclosed as layout metadata, not quoted as source wording. Numbers are unique positive integers. Dependencies must exist and point to an earlier number; do not encode recycle as a backward step dependency—use a recycle flow. Parallel steps can share prerequisites but not the same number. Preserve noncontiguous source numbers; if generating numbers, use a deterministic main-sequence order and explain branch numbering. Optional `kind` is `operation`, `decision`, `branch`, `merge`, `terminal`, or `failure`; decisions require exact source-bound `condition` text visible in the step group. `on_failure` is an array of existing step IDs for failure/recovery routes and is deliberately separate from chronological `depends_on`.
 
 ### Data/visual channels and uncertainty
 
@@ -99,11 +91,13 @@ The supplied validator checks:
 6. unique positive step numbers, valid dependencies, and dependency order;
 7. visual mappings to existing elements and source IDs.
 
-These checks are necessary, not sufficient. Also compare the graph against every relevant source passage. Check two-way and recycle flows visually, ensure no arrow terminates in empty canvas, and ensure labels and step numbers match the IR. A topologically valid but unsupported graph is still a failure.
+These checks are necessary, not sufficient. Also compare the graph against every relevant source passage. The SVG/layout checks require designated layer membership, exact labels, named boundary-port anchors, IR/SVG coordinate agreement, connector endpoints on those anchors, one correctly directed `marker-end`, and explicit conditions. Read every channel from source/supply to destination and in reverse; the layout report records both readings. Check two-way and recycle flows visually, ensure no arrow terminates in empty canvas or crosses an unrelated unit, and ensure labels and step numbers match the IR. Crossings without shared declared ports stay non-connected. A topologically valid but unsupported graph is still a failure.
 
 ## Source-preserving edits and version records
 
-Never modify `/input`. Hash and copy the source, then preserve existing groups, IDs, text, styles, viewBox, metadata, and embedded resources unless a requested change requires otherwise. Record runtime `versions.json` entries with actual `version`, `parent`, `file`, `sha256`, and `source_case_id`. Record runtime `change_log.json` entries with `element_id`, `operation`, `before`, `after`, `source_locators`, and `confirmation` (`not_required` or `required`). Do not fabricate timestamps, author names, human approval, or tool versions.
+Never modify `/input`. Hash and copy the source, then preserve existing groups, IDs, text, styles, viewBox, metadata, and embedded resources unless a requested change requires otherwise. `scripts/edit_svg.py --list` inventories native leaf objects by ID and numeric child path. Its edit plan requires the exact expected old value for every text/attribute change; all operations and complete replacement XML are checked before atomic output replacement, so a mismatch leaves an existing output untouched. The change log records actual before/after values. This is targeted local editing only: no automatic layout, CSS computation, or rendering is claimed, so revalidate effective styling and nearby objects in a real preview.
+
+Record runtime `versions.json` entries with actual `version`, `parent`, `file`, `sha256`, and `source_case_id`. Record runtime `change_log.json` entries with `element_id`, `operation`, `before`, `after`, `source_locators`, and `confirmation` (`not_required` or `required`). Do not fabricate timestamps, author names, human approval, or tool versions.
 
 For imported PDF/raster material, retain the original as evidence and distinguish visible observation from editable reconstruction. Do not claim recovery of layers that were never supplied.
 
@@ -117,6 +111,7 @@ Render the actual final SVG with an available renderer. Confirm:
 - fonts available/embedded or substitutions disclosed;
 - colors/line styles distinguishable in the actual preview, including grayscale when requested;
 - no clipping, overflow, unintended rasterization, or missing external resource;
-- source and preview hashes correspond to the same final version.
+- source and preview hashes correspond to the same final version; `scripts/verify_exports.py` checks `svg_sha256`, each export's `source_sha256`/own hash, actual renderer success fields, PNG/PDF containers and optional dimensions. Use `--require-visual` only with actual visual readback records.
+- `result.json` retains the original contract and current artifacts. `scripts/update_result.py` validates a complete merged result before atomic replacement; a failed patch leaves the previous result unchanged. Duplicate JSON keys are rejected.
 
 The validator's PNG/PDF checks detect malformed or placeholder-like containers only. Human/agent visual inspection and source comparison remain mandatory. Save honest partial outputs early and update `result.json` after every material improvement.

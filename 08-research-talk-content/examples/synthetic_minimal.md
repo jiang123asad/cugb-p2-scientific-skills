@@ -31,7 +31,8 @@ Prepare a two-slide, 120-second talk for methods collaborators. Goal: decide whe
 ## Synthetic working decisions
 
 - Audience: methods collaborators; no basic definition of randomization needed.
-- Narrative: comparison definition first, causal boundary second—not a section-by-section paper summary.
+- Narrative: comparison definition first (`story_role: "method"`), causal boundary second (`story_role: "limitation"`)—not a section-by-section paper summary.
+- The two-page note supplies no separate problem, gap, result, or conclusion passage; the plan records those four `story_gaps` with that reason rather than inventing a full-paper chain.
 - Inclusion: non-random assignment is included because it determines the goal.
 - Exclusion: invented background history is omitted as irrelevant; no historical claims are fabricated.
 - Time: slide 1 = 60 seconds, slide 2 = 60 seconds; Q&A is outside the slot.
@@ -53,9 +54,10 @@ The quoted sentences are fictitious example data, not scientific findings or off
 
 The run would create `presentation.pptx`, `presentation.pdf`, `previews/slide-001.png`, `previews/slide-002.png`, the evidence/plan/Q&A/version companions, and a `result.json` with exactly `presentation`, `evidence`, `status`, `uncertainty`, plus the required `case_id`. Q1 asks whether the comparison is causal, cites E2's locator, and links backup B1 showing the assignment limitation.
 
-Run these commands from the actual installed Skill root (the directory containing `SKILL.md`):
+Set `SKILL_DIR` to the actual installed Skill root (the directory containing `SKILL.md`), then run:
 
 ```bash
+cd "$SKILL_DIR"
 python scripts/audit_talk.py init-result --case /input/case.json --output /app/output/result.json
 python scripts/build_talk.py editorial-check --plan /app/output/talk_plan.json --ledger /app/output/evidence_ledger.json --qa /app/output/qa.json --report /app/output/editorial_report.json
 python scripts/build_talk.py build --plan /app/output/talk_plan.json --ledger /app/output/evidence_ledger.json --qa /app/output/qa.json --template /input/synthetic_template.pptx --output-dir /app/output

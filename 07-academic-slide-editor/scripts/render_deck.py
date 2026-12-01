@@ -528,6 +528,41 @@ def export_pdf(tool, pptx, pdf, work_dir, log_dir, timeout=300):
             "renderer_version": version, "attempts": attempts}
 
 
+def atomic_copy(source, destination):
+    """Copy bytes beside their destination, fsync, then atomically replace one file."""
+    source, destination = Path(source), Path(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=destination.name + ".", suffix=".tmp",
+                                     dir=str(destination.parent))
+    try:
+        with source.open("rb") as incoming, os.fdopen(fd, "wb") as outgoing:
+            shutil.copyfileobj(incoming, outgoing, length=1024 * 1024)
+            outgoing.flush()
+            os.fsync(outgoing.fileno())
+        os.replace(temporary, str(destination))
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def publish_rendered_outputs(exported, images, staged_pdf, staged_previews, pdf_target, preview_target):
+    """Publish only a fully counted export; never destroy prior outputs during rendering."""
+    pdf_target, preview_target = Path(pdf_target).resolve(), Path(preview_target).resolve()
+    staged_pdf, staged_previews = Path(staged_pdf).resolve(), Path(staged_previews).resolve()
+    atomic_copy(staged_pdf, pdf_target)
+    preview_target.mkdir(parents=True, exist_ok=True)
+    expected_names = ["slide-%03d.png" % index for index in range(1, images["png_count"] + 1)]
+    for name in expected_names:
+        atomic_copy(staged_previews / name, preview_target / name)
+    for stale in preview_target.glob("slide-*.png"):
+        if stale.name not in expected_names:
+            stale.unlink()
+    exported["path"] = str(pdf_target)
+    for item, name in zip(images["images"], expected_names):
+        item["path"] = str(preview_target / name)
+    return exported, images
+
+
 def render(pptx, resources_path, pdf, preview_dir, record_path, dpi=150,
            office_override=None, pdf_override=None, office_kind=None, pdf_kind=None,
            timeout=300):
@@ -538,12 +573,10 @@ def render(pptx, resources_path, pdf, preview_dir, record_path, dpi=150,
     pdf_target = Path(pdf).resolve()
     if pdf_target == pptx:
         raise RenderError("PDF destination must differ from input PPTX")
-    if pdf_target.exists():
-        pdf_target.unlink()  # prevent a stale export being mistaken for this input hash
     preview_target = Path(preview_dir).resolve()
-    if preview_target.is_dir():
-        for stale in preview_target.glob("slide-*.png"):
-            stale.unlink()
+    previous_artifacts = ([pdf_target] if pdf_target.is_file() else []) + (
+        sorted(preview_target.glob("slide-*.png")) if preview_target.is_dir() else [])
+    publication_started = False
     resources, resource_meta = load_resources(resources_path)
     discovery = discover_tools(resources, office_override, pdf_override, office_kind, pdf_kind)
     record = {
@@ -551,6 +584,7 @@ def render(pptx, resources_path, pdf, preview_dir, record_path, dpi=150,
         "input_pptx": {"path": str(pptx), "sha256": sha256_file(pptx), "slide_count": expected_slides},
         "requested_pdf": str(Path(pdf).resolve()), "requested_preview_dir": str(Path(preview_dir).resolve()),
         "resources": resource_meta, "discovery": discovery, "attempts": [],
+        "previous_artifacts_at_start": [str(path) for path in previous_artifacts],
         "limitations": ["One renderer does not establish cross-machine fidelity.",
                         "Structural PNG/PDF checks do not replace page-level visual inspection."]
     }
@@ -563,10 +597,12 @@ def render(pptx, resources_path, pdf, preview_dir, record_path, dpi=150,
         with tempfile.TemporaryDirectory(prefix="pptx-render-") as temporary:
             office = discovery["office"][0]
             raster = discovery["pdf"][0]
+            staged_pdf = Path(temporary) / "export.pdf"
+            staged_previews = Path(temporary) / "previews"
             record["selected_renderers"] = {"office": office, "pdf": raster}
-            exported = export_pdf(office, pptx, pdf, temporary, log_dir, timeout)
+            exported = export_pdf(office, pptx, staged_pdf, Path(temporary) / "office-work",
+                                  log_dir, timeout)
             record["attempts"].extend(exported.pop("attempts"))
-            record["pdf"] = exported
             if exported["page_count"] != expected_slides:
                 raise RenderError("PDF page count %d differs from PPTX slide count %d" %
                                   (exported["page_count"], expected_slides))
@@ -575,37 +611,38 @@ def render(pptx, resources_path, pdf, preview_dir, record_path, dpi=150,
                 record["attempts"].append({"purpose": "version_query", **version_attempt})
             if not raster["version"]:
                 raise RenderError("PDF renderer version could not be queried")
-            images = rasterize_pdf(raster, pdf, preview_dir, dpi, log_dir, timeout)
+            images = rasterize_pdf(raster, staged_pdf, staged_previews, dpi, log_dir, timeout)
             record["attempts"].extend(images.pop("attempts"))
-            record["previews"] = images
             if images["png_count"] != expected_slides:
                 raise RenderError("PNG count %d differs from PPTX slide count %d" %
                                   (images["png_count"], expected_slides))
+            publication_started = True
+            exported, images = publish_rendered_outputs(
+                exported, images, staged_pdf, staged_previews, pdf_target, preview_target)
+            record["pdf"] = exported
+            record["previews"] = images
         record["status"] = "complete"
         record["ended_utc"] = utc_now()
         atomic_json(record_path, record)
         return record
     except Exception as exc:
         record["attempts"].extend(getattr(exc, "attempts", []))
-        pdf_path = Path(pdf)
-        if pdf_path.is_file() and "pdf" not in record:
-            try:
-                partial_count, partial_method = pdf_page_count(pdf_path)
-                record["pdf"] = {"path": str(pdf_path.resolve()), "sha256": sha256_file(pdf_path),
-                                 "bytes": pdf_path.stat().st_size, "page_count": partial_count,
-                                 "page_count_method": partial_method,
-                                 "verification": "real output exists, but pipeline failed; not accepted as complete"}
-            except Exception as pdf_exc:
-                record["pdf_inspection_error"] = str(pdf_exc)
         record["status"] = "failed"
         record["error"] = str(exc)
         record["ended_utc"] = utc_now()
+        record["preserved_previous_artifacts"] = bool(previous_artifacts) and not publication_started
         record["missing_artifacts"] = []
-        if not Path(pdf).is_file():
-            record["missing_artifacts"].append(str(Path(pdf).resolve()))
-        expected_images = [Path(preview_dir) / ("slide-%03d.png" % index)
+        if not pdf_target.is_file():
+            record["missing_artifacts"].append(str(pdf_target))
+        expected_images = [preview_target / ("slide-%03d.png" % index)
                            for index in range(1, expected_slides + 1)]
-        record["missing_artifacts"].extend(str(path.resolve()) for path in expected_images if not path.is_file())
+        record["missing_artifacts"].extend(str(path) for path in expected_images if not path.is_file())
+        existing = ([str(pdf_target)] if pdf_target.is_file() else []) + \
+                   [str(path) for path in expected_images if path.is_file()]
+        if existing:
+            record["artifacts_not_verified_for_input"] = existing
+        if publication_started:
+            record["limitations"].append("Publication failed after verification; inspect all final paths before reuse.")
         atomic_json(record_path, record)
         if isinstance(exc, RenderError):
             raise

@@ -31,6 +31,7 @@ import quality_gate
 import render_deck
 import scoped_edit
 import pptx_diff
+import audit_presentation
 
 HAS_PPTX = importlib.util.find_spec("pptx") is not None and importlib.util.find_spec("PIL") is not None
 WORK_ROOT = None
@@ -79,6 +80,7 @@ def write_source_pdf(path, sentences):
         data.extend(("%010d 00000 n \n" % offset).encode("ascii"))
     data.extend(("trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" %
                  (len(objects) + 1, xref)).encode("ascii"))
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_bytes(bytes(data))
 
 
@@ -96,6 +98,7 @@ def write_source_png(path, width=320, height=160):
     data = (b"\x89PNG\r\n\x1a\n" +
             png_chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) +
             png_chunk(b"IDAT", zlib.compress(b"".join(rows), 9)) + png_chunk(b"IEND", b""))
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_bytes(data)
 
 
@@ -263,9 +266,11 @@ class StandardLibraryTests(SyntheticBase):
             archive.writestr("ppt/_rels/presentation.xml.rels", rels)
             archive.writestr("ppt/slides/slide1.xml", b"<p:sld xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"/>")
         old_path = os.environ.get("PATH", "")
-        (self.folder / "out.pdf").write_bytes(b"stale output that must not survive")
+        previous_pdf = b"previous restorable PDF bytes"
+        previous_png = b"previous restorable PNG bytes"
+        (self.folder / "out.pdf").write_bytes(previous_pdf)
         (self.folder / "out-previews").mkdir()
-        (self.folder / "out-previews" / "slide-001.png").write_bytes(b"stale preview")
+        (self.folder / "out-previews" / "slide-001.png").write_bytes(previous_png)
         try:
             os.environ["PATH"] = str(self.folder / "empty-path")
             with self.assertRaises(render_deck.RenderError):
@@ -275,9 +280,13 @@ class StandardLibraryTests(SyntheticBase):
             os.environ["PATH"] = old_path
         record = json.loads((self.folder / "export_record.json").read_text(encoding="utf-8"))
         self.assertEqual(record["status"], "failed")
-        self.assertFalse((self.folder / "out.pdf").exists())
-        self.assertFalse((self.folder / "out-previews" / "slide-001.png").exists())
-        self.assertEqual(len(record["missing_artifacts"]), 2)
+        # A failed new render must not destroy the previous restorable artifacts.
+        # The failed record and new input hash prevent them being mistaken for this run.
+        self.assertEqual((self.folder / "out.pdf").read_bytes(), previous_pdf)
+        self.assertEqual((self.folder / "out-previews" / "slide-001.png").read_bytes(), previous_png)
+        self.assertEqual(record["input_pptx"]["sha256"], digest(source))
+        self.assertEqual(record["preserved_previous_artifacts"], True)
+        self.assertEqual(record["missing_artifacts"], [])
         self.assertIn("no usable Office", record["error"])
     def test_failed_export_command_is_recorded_without_output(self):
         script = self.folder / "synthetic_failing_office.py"
@@ -292,6 +301,60 @@ class StandardLibraryTests(SyntheticBase):
         self.assertEqual(len(caught.exception.attempts), 2)
         self.assertEqual(caught.exception.attempts[-1]["exit_code"], 3)
         self.assertFalse((self.folder / "never.pdf").exists())
+
+    def test_export_record_binding_rejects_stale_pdf_and_previews(self):
+        pptx = self.folder / "final.pptx"
+        pdf = self.folder / "final.pdf"
+        preview = self.folder / "previews" / "slide-001.png"
+        pptx.write_bytes(b"synthetic final package identity")
+        write_source_pdf(pdf, ["Synthetic audit fixture only."])
+        write_source_png(preview, 32, 18)
+        record = {
+            "status": "complete",
+            "input_pptx": {"path": str(pptx.resolve()), "sha256": digest(pptx)},
+            "pdf": {"path": str(pdf.resolve()), "sha256": digest(pdf)},
+            "previews": {"png_count": 1, "images": [
+                {"path": str(preview.resolve()), "sha256": digest(preview)}
+            ]}
+        }
+        audit = audit_presentation.Audit()
+        audit_presentation.audit_export_record(record, pptx, pdf, self.folder / "previews", 1, audit)
+        self.assertEqual(audit.errors, [])
+        record["input_pptx"]["sha256"] = "0" * 64
+        record["previews"]["images"][0]["sha256"] = "1" * 64
+        audit_presentation.audit_export_record(record, pptx, pdf, self.folder / "previews", 1, audit)
+        self.assertTrue(any("input PPTX hash" in item for item in audit.errors))
+        self.assertTrue(any("preview 1 hash" in item for item in audit.errors))
+
+    def test_verified_staging_publishes_real_component_outputs(self):
+        staged = self.folder / "staged"
+        staged_previews = staged / "previews"
+        staged_pdf = staged / "export.pdf"
+        write_source_pdf(staged_pdf, ["Synthetic staged PDF component."])
+        first = staged_previews / "slide-001.png"
+        second = staged_previews / "slide-002.png"
+        write_source_png(first, 32, 18)
+        write_source_png(second, 32, 18)
+        final_pdf = self.folder / "final" / "deck.pdf"
+        final_previews = self.folder / "final" / "previews"
+        final_previews.mkdir(parents=True)
+        final_pdf.write_bytes(b"previous PDF")
+        (final_previews / "slide-999.png").write_bytes(b"obsolete preview")
+        exported = {"path": str(staged_pdf), "sha256": digest(staged_pdf), "page_count": 2}
+        images = {"png_count": 2, "images": [
+            {"path": str(first), "sha256": digest(first)},
+            {"path": str(second), "sha256": digest(second)}
+        ]}
+        render_deck.publish_rendered_outputs(exported, images, staged_pdf, staged_previews,
+                                             final_pdf, final_previews)
+        self.assertEqual(final_pdf.read_bytes(), staged_pdf.read_bytes())
+        self.assertEqual(exported["path"], str(final_pdf.resolve()))
+        self.assertEqual([Path(item["path"]).name for item in images["images"]],
+                         ["slide-001.png", "slide-002.png"])
+        self.assertFalse((final_previews / "slide-999.png").exists())
+        for index in (1, 2):
+            self.assertEqual((final_previews / ("slide-%03d.png" % index)).read_bytes(),
+                             (staged_previews / ("slide-%03d.png" % index)).read_bytes())
 
 
 @unittest.skipUnless(HAS_PPTX, "python-pptx/Pillow not importable; PPTX dependency tests skipped")
@@ -396,6 +459,19 @@ class ProductionTests(SyntheticBase):
         for part, expected_hash in protected_hashes(potx).items():
             self.assertEqual(output_parts[part], expected_hash, part)
 
+    def test_body_placeholder_font_size_is_inherited_not_overridden(self):
+        import pptx
+        presentation = pptx.Presentation(str(self.template))
+        slide = presentation.slides.add_slide(presentation.slide_layouts[1])
+        body = slide.placeholders[1]
+        build_deck.set_body(body, ["Inherit the synthetic template body size"], "fallback", pptx.util)
+        for paragraph in body.text_frame.paragraphs:
+            for run in paragraph.runs:
+                self.assertIsNone(run.font.size, "placeholder run must inherit layout/theme size")
+        textbox = slide.shapes.add_textbox(0, 0, 100000, 100000)
+        build_deck.set_body(textbox, ["Non-placeholder fallback"], "fallback", pptx.util)
+        self.assertEqual(textbox.text_frame.paragraphs[0].runs[0].font.size, pptx.util.Pt(20))
+
     def test_full_real_export_when_office_is_available(self):
         built = self.build("render")
         tools = render_deck.discover_tools({}, path_search=True)
@@ -452,6 +528,34 @@ class ScopedEditTests(SyntheticBase):
         return {"case_id": "synthetic-production-test", "version_id": version,
                 "instruction": "Apply only the declared synthetic local edit", "reason": "Exercise scoped production editing",
                 "author": "synthetic test", "operations": operations}
+
+    def chart_connector_baseline(self, name="chart-connector-baseline.pptx"):
+        """Add a real native chart/workbook and connected connector to a synthetic deck."""
+        import pptx
+        from pptx.chart.data import ChartData
+        from pptx.enum.chart import XL_CHART_TYPE
+        from pptx.enum.shapes import MSO_CONNECTOR
+        from pptx.util import Inches
+        from lxml import etree
+        presentation = pptx.Presentation(str(self.baseline))
+        chart_data = ChartData()
+        chart_data.categories = ["Synthetic A", "Synthetic B"]
+        chart_data.add_series("Toy series", (2.0, 3.0))
+        presentation.slides[1].shapes.add_chart(
+            XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(1), Inches(2), Inches(4), Inches(2), chart_data)
+        title = self.shape_target(1, lambda item: item.get("placeholder") and
+                                  item["placeholder"]["type"] in ("TITLE", "CENTER_TITLE"))
+        callout = self.shape_target(1, lambda item: item["text_fingerprint"] == scoped_edit.fingerprint("Condition C only"))
+        connector = presentation.slides[0].shapes.add_connector(
+            MSO_CONNECTOR.STRAIGHT, Inches(1), Inches(1), Inches(2), Inches(2))
+        connection_props = connector._element.find("p:nvCxnSpPr/p:cNvCxnSpPr", scoped_edit.NS)
+        for tag, shape_id in (("stCxn", title["shape_id"]), ("endCxn", callout["shape_id"])):
+            node = etree.SubElement(connection_props, "{%s}%s" % (scoped_edit.NS["a"], tag))
+            node.set("id", str(shape_id))
+            node.set("idx", "0")
+        destination = self.folder / name
+        presentation.save(str(destination))
+        return destination, title, callout
 
     def test_unrelated_parent_hash_is_rejected_before_version_creation(self):
         unrelated = self.folder / "unrelated-parent.pptx"
@@ -583,6 +687,126 @@ class ScopedEditTests(SyntheticBase):
         candidate_package = pptx_diff.load_package(record["candidate_path"])
         for name in original_media:
             self.assertEqual(candidate_package["members"][name], self.package["members"][name])
+
+    def test_image_replacement_clears_or_explicitly_recomputes_crop(self):
+        import xml.etree.ElementTree as ET
+        replacement = self.folder / "crop-replacement.png"
+        write_source_png(replacement, 160, 160)
+        picture_id = self.build_report["slides"][1]["visual"]["shape_id"]
+        target = self.shape_target(2, lambda item: item["shape_id"] == picture_id)
+        slide_part = self.slides[1]["part"]
+        cropped = self.package["members"][slide_part].replace(
+            b"</a:blip>", b'</a:blip><a:srcRect l="10000" t="20000" r="30000" b="5000"/>', 1)
+        cropped_baseline = self.folder / "cropped-baseline.pptx"
+        scoped_edit.write_candidate(self.baseline, cropped_baseline, {slide_part: cropped}, {})
+        operation = {"operation": "replace_sourced_image", "target": target,
+                     "asset_path": str(replacement), "asset_sha256": digest(replacement),
+                     "evidence": {"source_id": "S2", "pdf_page": 1,
+                                  "verbatim": "Synthetic crop replacement fixture.",
+                                  "source_sha256": digest(replacement)}}
+        first = self.apply(self.spec("v001", [operation]), baseline=cropped_baseline)
+        self.assertEqual(first["status"], "candidate")
+        candidate = pptx_diff.load_package(first["candidate_path"])
+        root = ET.fromstring(candidate["members"][slide_part])
+        picture = next(item for item in root.findall(".//p:pic", scoped_edit.NS)
+                       if int(item.find("p:nvPicPr/p:cNvPr", scoped_edit.NS).get("id")) == picture_id)
+        self.assertIsNone(picture.find("p:blipFill/a:srcRect", scoped_edit.NS),
+                          "old source crop must not be silently applied to a different image")
+        self.assertEqual(first["operations"][0]["crop"]["mode"], "full_replacement")
+        explicit = dict(operation)
+        explicit["crop"] = [40, 20, 120, 140]
+        second = self.apply(self.spec("v002", [explicit]), parent=first["candidate_path"])
+        candidate = pptx_diff.load_package(second["candidate_path"])
+        root = ET.fromstring(candidate["members"][slide_part])
+        picture = next(item for item in root.findall(".//p:pic", scoped_edit.NS)
+                       if int(item.find("p:nvPicPr/p:cNvPr", scoped_edit.NS).get("id")) == picture_id)
+        crop = picture.find("p:blipFill/a:srcRect", scoped_edit.NS)
+        self.assertEqual({key: crop.get(key) for key in ("l", "t", "r", "b")},
+                         {"l": "25000", "t": "12500", "r": "25000", "b": "12500"})
+        extent = picture.find("p:spPr/a:xfrm/a:ext", scoped_edit.NS)
+        actual_ratio = int(extent.get("cx")) / int(extent.get("cy"))
+        self.assertAlmostEqual(actual_ratio, 80 / 120, delta=0.01)
+        self.assertEqual(second["operations"][0]["crop"]["visible_pixels"], [80, 120])
+
+    def test_image_media_name_collision_never_reuses_different_bytes(self):
+        replacement = self.folder / "collision-replacement.png"
+        write_source_png(replacement, 90, 60)
+        collision_name = "ppt/media/scoped_%s.png" % digest(replacement)[:20]
+        collision_baseline = self.folder / "collision-baseline.pptx"
+        scoped_edit.write_candidate(self.baseline, collision_baseline, {},
+                                    {collision_name: b"different pre-existing media bytes"})
+        picture_id = self.build_report["slides"][1]["visual"]["shape_id"]
+        target = self.shape_target(2, lambda item: item["shape_id"] == picture_id)
+        record = self.apply(self.spec("v001", [{
+            "operation": "replace_sourced_image", "target": target,
+            "asset_path": str(replacement), "asset_sha256": digest(replacement),
+            "evidence": {"source_id": "S2", "pdf_page": 1,
+                         "verbatim": "Synthetic media collision fixture.",
+                         "source_sha256": digest(replacement)}}]), baseline=collision_baseline)
+        self.assertEqual(record["status"], "candidate")
+        candidate = pptx_diff.load_package(record["candidate_path"])
+        self.assertEqual(candidate["members"][collision_name], b"different pre-existing media bytes")
+        self.assertNotEqual(record["operations"][0]["new_media"], collision_name)
+        self.assertEqual(candidate["members"][record["operations"][0]["new_media"]], replacement.read_bytes())
+
+    def test_chart_workbook_connector_ids_and_run_formatting_survive_local_edit(self):
+        import xml.etree.ElementTree as ET
+        augmented, title, callout = self.chart_connector_baseline()
+        before = pptx_diff.load_package(augmented)
+        chart_parts = {name: data for name, data in before["members"].items()
+                       if name.startswith("ppt/charts/") or name.startswith("ppt/embeddings/")}
+        self.assertTrue(any(name.startswith("ppt/charts/chart") and name.endswith(".xml") for name in chart_parts))
+        self.assertTrue(any(name.startswith("ppt/embeddings/") for name in chart_parts))
+        record = self.apply(self.spec("v001", [
+            {"operation": "replace_text", "target": title,
+             "old": "Toy B reports", "new": "Synthetic B reports"},
+            {"operation": "move_shape", "target": callout, "dx": 1000}
+        ]), baseline=augmented)
+        self.assertEqual(record["status"], "candidate")
+        after = pptx_diff.load_package(record["candidate_path"])
+        for name, data in chart_parts.items():
+            self.assertEqual(after["members"][name], data, name)
+        def title_run_properties(package):
+            root = ET.fromstring(package["members"][self.slides[0]["part"]])
+            shape = next(item for item in root.findall(".//p:sp", scoped_edit.NS)
+                         if item.find("p:nvSpPr/p:cNvPr", scoped_edit.NS).get("id") == str(title["shape_id"]))
+            return [ET.tostring(node) for node in shape.findall(".//a:rPr", scoped_edit.NS)]
+        self.assertEqual(title_run_properties(after), title_run_properties(before),
+                         "text editing must not replace run fonts/language/hyperlink properties")
+        slide = ET.fromstring(after["members"][self.slides[0]["part"]])
+        self.assertEqual([node.get("id") for node in slide.findall(".//a:stCxn", scoped_edit.NS)],
+                         [str(title["shape_id"])])
+        self.assertEqual([node.get("id") for node in slide.findall(".//a:endCxn", scoped_edit.NS)],
+                         [str(callout["shape_id"])])
+        moved = next(shape for shape in slide.findall(".//p:sp", scoped_edit.NS)
+                     if shape.find("p:nvSpPr/p:cNvPr", scoped_edit.NS) is not None and
+                     shape.find("p:nvSpPr/p:cNvPr", scoped_edit.NS).get("id") == str(callout["shape_id"]))
+        self.assertIsNotNone(moved)
+
+    def test_new_broken_connector_and_chart_workbook_are_integrity_regressions(self):
+        import xml.etree.ElementTree as ET
+        import zipfile
+        augmented, title, callout = self.chart_connector_baseline("integrity-baseline.pptx")
+        before = pptx_diff.load_package(augmented)
+        slide_part = self.slides[0]["part"]
+        slide = ET.fromstring(before["members"][slide_part])
+        slide.find(".//a:stCxn", scoped_edit.NS).set("id", "999999")
+        changed_slide = ET.tostring(slide, encoding="utf-8", xml_declaration=True)
+        workbook = next(name for name in before["members"] if name.startswith("ppt/embeddings/"))
+        broken = self.folder / "broken-integrity.pptx"
+        with zipfile.ZipFile(str(augmented), "r") as source, zipfile.ZipFile(str(broken), "w") as target:
+            for info in source.infolist():
+                if info.filename == workbook:
+                    continue
+                target.writestr(info, changed_slide if info.filename == slide_part else source.read(info.filename))
+        after = pptx_diff.load_package(broken)
+        report = pptx_diff.build_report(before, after)
+        self.assertTrue(any(item["kind"] == "connector_reference" for item in report["integrity_regressions"]))
+        self.assertTrue(any(item["kind"] == "missing_internal_target" and item["target"] == workbook
+                            for item in report["integrity_regressions"]))
+        changed_parts = {item["part"] for item in report["changed_parts"]}
+        violations = pptx_diff.enforce_scope(report, {1}, changed_parts)
+        self.assertTrue(any("integrity regression" in item for item in violations))
 
 
 def main():

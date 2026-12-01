@@ -266,6 +266,11 @@ def discover_tools(resources=None, office_override=None, pdf_override=None,
             found = shutil.which(name)
             if found:
                 pdfs.append(make_tool(kind, [found], "PATH"))
+        try:
+            if importlib.util.find_spec("pymupdf") is not None:
+                pdfs.append(make_tool("pymupdf", "pymupdf", "importable Python module"))
+        except (ImportError, ModuleNotFoundError, ValueError):
+            pass
     def unique(tools):
         answer, seen = [], set()
         for tool in tools:
@@ -367,7 +372,8 @@ def pdf_page_count(path):
     marker_count = len(re.findall(rb"/Type\s*/Page(?!s)\b", data))
     if marker_count:
         return marker_count, "standard-library /Type /Page markers"
-    raise RenderError("cannot verify PDF page count with an available parser or page markers: %s" % errors)
+    detail = "; ".join(errors) if errors else "no compatible PDF parser and no visible /Type /Page markers"
+    return None, "unavailable: " + detail
 
 
 def inspect_png(path):
@@ -435,9 +441,14 @@ def rasterize_pdf(tool, pdf, preview_dir, dpi, log_dir, timeout=300):
                 target = preview_dir / ("slide-%03d.png" % number)
                 os.replace(str(path), str(target))
     images = sorted(preview_dir.glob("slide-*.png"))
-    if len(images) != page_count:
+    warnings = []
+    if page_count is not None and len(images) != page_count:
         raise RenderError("PNG count %d differs from verified PDF page count %d" % (len(images), page_count), attempts)
-    expected_names = ["slide-%03d.png" % index for index in range(1, page_count + 1)]
+    if page_count is None:
+        if not images:
+            raise RenderError("PDF renderer produced no PNG pages while the PDF page count is unknown", attempts)
+        warnings.append("PDF page count is unavailable (%s); contiguous rendered PNG count is used only as a cross-check." % count_method)
+    expected_names = ["slide-%03d.png" % index for index in range(1, len(images) + 1)]
     if [path.name for path in images] != expected_names:
         raise RenderError("PNG names are not contiguous canonical slide numbers")
     records = []
@@ -445,7 +456,8 @@ def rasterize_pdf(tool, pdf, preview_dir, dpi, log_dir, timeout=300):
         records.append({"path": str(path), "sha256": sha256_file(path), "bytes": path.stat().st_size,
                         "dimensions": inspect_png(path)})
     return {"page_count": page_count, "page_count_method": count_method,
-            "png_count": len(records), "images": records, "attempts": attempts}
+            "rendered_page_count": len(records), "page_count_verified": page_count is not None,
+            "png_count": len(records), "images": records, "attempts": attempts, "warnings": warnings}
 
 
 def powerpoint_script(work_dir):
@@ -524,8 +536,18 @@ def export_pdf(tool, pptx, pdf, work_dir, log_dir, timeout=300):
         raise RenderError("renderer version could not be queried; export is not recorded as verified", attempts)
     count, method = pdf_page_count(pdf)
     return {"path": str(pdf), "sha256": sha256_file(pdf), "bytes": pdf.stat().st_size,
-            "page_count": count, "page_count_method": method,
+            "page_count": count, "page_count_method": method, "page_count_verified": count is not None,
             "renderer_version": version, "attempts": attempts}
+
+
+def discard_stale_render_outputs(pdf, preview_dir):
+    pdf_path = Path(pdf)
+    if pdf_path.exists():
+        pdf_path.unlink()
+    preview_path = Path(preview_dir)
+    if preview_path.is_dir():
+        for stale in preview_path.glob("slide-*.png"):
+            stale.unlink()
 
 
 def render(pptx, resources_path, pdf, preview_dir, record_path, dpi=150,
@@ -536,21 +558,20 @@ def render(pptx, resources_path, pdf, preview_dir, record_path, dpi=150,
         raise RenderError("input PPTX does not exist: %s" % pptx)
     expected_slides = pptx_slide_count(pptx)
     pdf_target = Path(pdf).resolve()
+    preview_target = Path(preview_dir).resolve()
+    record_target = Path(record_path).resolve()
+    if record_target in (pptx, pdf_target):
+        raise RenderError("export record must differ from input PPTX and output PDF")
     if pdf_target == pptx:
         raise RenderError("PDF destination must differ from input PPTX")
-    if pdf_target.exists():
-        pdf_target.unlink()  # prevent a stale export being mistaken for this input hash
-    preview_target = Path(preview_dir).resolve()
-    if preview_target.is_dir():
-        for stale in preview_target.glob("slide-*.png"):
-            stale.unlink()
+    discard_stale_render_outputs(pdf_target, preview_target)
     resources, resource_meta = load_resources(resources_path)
     discovery = discover_tools(resources, office_override, pdf_override, office_kind, pdf_kind)
     record = {
         "schema_version": "1.0", "status": "failed", "started_utc": utc_now(),
         "input_pptx": {"path": str(pptx), "sha256": sha256_file(pptx), "slide_count": expected_slides},
         "requested_pdf": str(Path(pdf).resolve()), "requested_preview_dir": str(Path(preview_dir).resolve()),
-        "resources": resource_meta, "discovery": discovery, "attempts": [],
+        "resources": resource_meta, "discovery": discovery, "attempts": [], "warnings": [],
         "limitations": ["One renderer does not establish cross-machine fidelity.",
                         "Structural PNG/PDF checks do not replace page-level visual inspection."]
     }
@@ -567,9 +588,11 @@ def render(pptx, resources_path, pdf, preview_dir, record_path, dpi=150,
             exported = export_pdf(office, pptx, pdf, temporary, log_dir, timeout)
             record["attempts"].extend(exported.pop("attempts"))
             record["pdf"] = exported
-            if exported["page_count"] != expected_slides:
+            if exported["page_count"] is not None and exported["page_count"] != expected_slides:
                 raise RenderError("PDF page count %d differs from PPTX slide count %d" %
                                   (exported["page_count"], expected_slides))
+            if exported["page_count"] is None:
+                record["warnings"].append("PDF page count could not be parsed; export remains subject to rendered PNG/PPTX count cross-check and visual review.")
             raster["version"], version_attempt = query_version(raster, log_dir)
             if version_attempt:
                 record["attempts"].append({"purpose": "version_query", **version_attempt})
@@ -577,6 +600,7 @@ def render(pptx, resources_path, pdf, preview_dir, record_path, dpi=150,
                 raise RenderError("PDF renderer version could not be queried")
             images = rasterize_pdf(raster, pdf, preview_dir, dpi, log_dir, timeout)
             record["attempts"].extend(images.pop("attempts"))
+            record["warnings"].extend(images.pop("warnings", []))
             record["previews"] = images
             if images["png_count"] != expected_slides:
                 raise RenderError("PNG count %d differs from PPTX slide count %d" %
@@ -629,6 +653,11 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if not (72 <= args.dpi <= 600) or args.timeout < 1:
         parser.error("--dpi must be 72..600 and --timeout positive")
+    record_target = Path(args.record).resolve()
+    if record_target in (Path(args.pptx).resolve(), Path(args.pdf).resolve()):
+        print("render_deck: ERROR: export record must differ from input PPTX and output PDF", file=sys.stderr)
+        return 1
+    record_hash_before = sha256_file(args.record) if Path(args.record).is_file() else None
     try:
         record = render(args.pptx, args.resources, args.pdf, args.preview_dir, args.record,
                         args.dpi, args.office, args.pdf_renderer, args.office_kind,
@@ -645,20 +674,38 @@ def main(argv=None):
         if destination.is_file():
             try:
                 existing = json.loads(destination.read_text(encoding="utf-8-sig"))
-                keep = (existing.get("status") == "failed" and
+                keep = (sha256_file(destination) != record_hash_before and
+                        existing.get("status") == "failed" and
                         existing.get("input_pptx", {}).get("path") == str(Path(args.pptx).resolve()) and
-                        existing.get("error") == str(exc))
+                        existing.get("error") == str(exc) and "discovery" in existing)
             except (OSError, UnicodeError, json.JSONDecodeError):
                 keep = False
+        cleanup_error = None
+        error_message = str(exc)
+        if not keep:
+            # Early setup failures never reached render()'s stale-output cleanup.
+            try:
+                discard_stale_render_outputs(args.pdf, args.preview_dir)
+            except OSError as cleanup_exc:
+                cleanup_error = str(cleanup_exc)
+            error_message += ("; stale-output cleanup failed: " + cleanup_error) if cleanup_error else ""
         if not keep:
             input_record = {"path": str(Path(args.pptx).resolve())}
             if Path(args.pptx).is_file():
                 input_record["sha256"] = sha256_file(args.pptx)
+            missing = []
+            if not Path(args.pdf).is_file():
+                missing.append(str(Path(args.pdf).resolve()))
+            preview_path = Path(args.preview_dir)
+            if not preview_path.is_dir() or not list(preview_path.glob("slide-*.png")):
+                missing.append(str((preview_path / "slide-*.png").resolve()))
             atomic_json(destination, {"schema_version": "1.0", "status": "failed",
                                       "started_utc": utc_now(), "ended_utc": utc_now(),
-                                      "input_pptx": input_record, "error": str(exc),
+                                      "input_pptx": input_record, "error": error_message,
                                       "requested_pdf": str(Path(args.pdf).resolve()),
                                       "requested_preview_dir": str(Path(args.preview_dir).resolve()),
+                                      "missing_artifacts": missing,
+                                      "stale_output_cleanup_error": cleanup_error,
                                       "limitations": ["No export/render success is claimed."]})
         print("render_deck: ERROR: %s" % str(exc).encode("ascii", "backslashreplace").decode("ascii"), file=sys.stderr)
         return 1

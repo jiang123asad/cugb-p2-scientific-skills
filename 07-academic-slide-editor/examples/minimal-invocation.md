@@ -7,14 +7,14 @@ Assume a synthetic case `synthetic-editor-demo` requests exactly two one-minute 
 Resolve the actual installed Skill directory; no global `/skills/...` path is assumed:
 
 ```bash
-: "${ACADEMIC_EDITOR_SKILL_DIR:?Set to the actual installed 07-academic-slide-editor directory}"
-test -f "$ACADEMIC_EDITOR_SKILL_DIR/SKILL.md"
+: "${SKILL_DIR:?Set to the actual installed 07-academic-slide-editor directory}"
+test -f "$SKILL_DIR/SKILL.md"
 ```
 
 Bootstrap before extraction:
 
 ```bash
-python "$ACADEMIC_EDITOR_SKILL_DIR/scripts/result_bootstrap.py" \
+python "$SKILL_DIR/scripts/result_bootstrap.py" \
   --case /input/case.json --output /app/output/result.json
 ```
 
@@ -23,17 +23,17 @@ Build `evidence_map.json` with two slide records, the exact toy source excerpt a
 For the synthetic notes-only revision on slide 2, create a versioned operations JSON with `operation: edit_notes`, the exact slide part, parent notes fingerprint, and new transition/emphasis/backup. Then run the package-scoped editor:
 
 ```bash
-python "$ACADEMIC_EDITOR_SKILL_DIR/scripts/scoped_edit.py" \
+python "$SKILL_DIR/scripts/scoped_edit.py" \
   --baseline /input/synthetic_start.pptx \
   --parent /app/work/editor/versions/v001/candidate.pptx \
   --operations /app/work/v002.operations.json \
   --work-root /app/work/editor --output-root /app/output
 ```
 
-The editor writes `/app/work/editor/versions/v002/candidate.pptx`, `/app/output/versions/v002/diff.json`, `version.json`, the version index, and change record. For an independent comparison, use the unchanged diff helper:
+The editor writes `/app/work/editor/versions/v002/candidate.pptx`, `/app/output/versions/v002/diff.json`, `version.json`, the version index, and change record. For an independent comparison, use the sibling diff helper:
 
 ```bash
-python "$ACADEMIC_EDITOR_SKILL_DIR/scripts/pptx_diff.py" \
+python "$SKILL_DIR/scripts/pptx_diff.py" \
   --before /app/work/editor/versions/v001/candidate.pptx \
   --after /app/work/editor/versions/v002/candidate.pptx \
   --output /app/work/editor/versions/v002/recheck-diff.json \
@@ -45,18 +45,18 @@ A notes part related to slide 2 is expected to differ; slide 1, scientific text,
 After genuinely exporting the accepted deck and rendering both PNG pages, run the quality gate and then the audit:
 
 ```bash
-python "$ACADEMIC_EDITOR_SKILL_DIR/scripts/render_deck.py" \
+python "$SKILL_DIR/scripts/render_deck.py" \
   --pptx /app/output/academic_talk.pptx --resources environment/resources.yaml \
   --pdf /app/output/academic_talk.pdf --preview-dir /app/output/previews \
   --record /app/output/export_record.json
-python "$ACADEMIC_EDITOR_SKILL_DIR/scripts/quality_gate.py" \
+python "$SKILL_DIR/scripts/quality_gate.py" \
   --plan /app/output/evidence_map.json --pptx /app/output/academic_talk.pptx \
   --preview-dir /app/output/previews --review /app/work/page_review.json \
   --report /app/output/quality_report.json
 ```
 
 ```bash
-python "$ACADEMIC_EDITOR_SKILL_DIR/scripts/audit_presentation.py" \
+python "$SKILL_DIR/scripts/audit_presentation.py" \
   --mode edit --case /input/case.json --result /app/output/result.json \
   --pptx /app/output/academic_talk.pptx --template /input/synthetic_template.pptx \
   --baseline /app/work/editor/baseline/starting_deck.pptx \

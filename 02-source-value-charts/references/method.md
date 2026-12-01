@@ -36,7 +36,9 @@ The root object requires `schema_version`, exact `case_id`, `sources`, `tables`,
 }
 ```
 
-Column `name` is the stable field used by mappings; `source_column` and `source_row` preserve actual locations. Cell `raw` retains the literal representation; `value` is the exact typed string/number or `null`; `unit` must equal its column unit; `status` is `present`, `missing`, or `not_applicable`. Use `unitless` for categories and dimensionless quantities. Missing/NaN cells use `value:null` and must not be mapped. Do not discard a source row merely because it is incomplete.
+Column `name` is the stable field used by mappings; `source_column` and `source_row` preserve actual locations. For CSV, `source_row` is the one-based data-record number excluding the header and `source_column` is the actual A/B/... column letter. For XLSX, `source_row` is the physical one-based worksheet row; select a multi-sheet workbook table with `sheet` or `locator:"sheet 'Name'"`. Rows and columns within one frozen table must not alias the same source locator. Cell `raw` retains the literal representation; `value` is the exact typed string/number or `null`; `unit` must equal its column unit; `status` is `present`, `missing`, or `not_applicable`. Use `unitless` for categories and dimensionless quantities. Missing/NaN/Infinity/overflow cells use `value:null` and must not be mapped. Zero is a present numeric value, not missing. Do not discard a source row merely because it is incomplete.
+
+Run `chart_tool.py audit-source --mapping mapping.json --output source_audit.json` after mapping validation. It verifies actual source bytes and rereads every frozen CSV/XLSX cell, requiring exact raw-literal equality and decimal-equivalent typed values. It reports duplicate headers/source locators, missing blanks, true zeros, and non-finite or floating-overflow literals. The reader is deliberately limited to UTF-8 comma CSV and ordinary XLSX worksheet cells (shared, inline, and cached/stored values); Excel display-number formatting and unsupported cell types are not silently reconstructed. Keep units in the reviewed column/scale ledger—the cell reader does not infer them.
 
 ### Series and error values
 
@@ -120,13 +122,17 @@ Stable mark groups carry `id`, `data-mark-id`, `data-mapping-ids`, `data-table-i
 On a data update:
 
 1. preserve the previous source/output hashes and copy the prior version in `/app/work`;
-2. re-read actual changed cells and update hashes, locators, raw/value/unit, and missing states; for a present cell, `chart_tool.py update-cell` requires the actual source path and matching SHA-256, updates exact frozen/mapping cells, and regenerates geometry/indexes (it does not infer the new value);
+2. re-read actual changed cells and update hashes, locators, raw/value/unit, and missing states; for a present cell, `chart_tool.py update-cell` requires the actual source path and matching SHA-256, mechanically rereads the addressed CSV/XLSX cell, requires exact raw and decimal-equivalent typed-value agreement, updates exact frozen/mapping cells, and regenerates geometry/indexes (it does not infer scientific meaning);
 3. regenerate mappings, expected geometry, and both indexes from the same cells (the updater performs this mechanical step);
 4. run mapping validation, rerun the same plotting CLI, and compare the SVG to the prior version;
 5. rerender both previews from the new final SVG and repeat visual/export checks;
 6. log every data/mark/legend/style change and update `result.json` atomically.
 
 For unchanged inputs, require a repeated run to produce the same SVG SHA-256. If a plotting dependency embeds timestamps or random IDs, disable/remove them deterministically and disclose the actual procedure; never claim byte determinism without comparing hashes.
+
+Use `recover-marks` to recover numeric values from actual SVG primitive geometry and link them to source rows/columns. Bar recovery checks the top, height, and baseline rather than only one endpoint; zero-length error bars remain valid when their stem and two caps align. Legend fill/color/dash is checked against the series. Use `reverse-lookup --mark/--cell/--row` for the opposite direction. Axis ticks use a compact four-significant-digit/scientific representation to avoid long-label overflow; exact source `raw` and typed mark metadata are never reformatted.
+
+`check-revision` compares before/after frozen cells, mapping records, and identified SVG subtrees. Only listed cells may change content; dependent expected coordinates/lengths may change on their affected marks. An `--allow-element` presentation permission never authorizes numeric geometry/data changes on an unrelated mark. Preserve the report and separately rerun mapping, source, artifact, and export validation.
 
 ## SVG and source-preserving edits
 
@@ -149,10 +155,10 @@ Operations are `add`, `update`, or `remove`. Preserve original identified elemen
 
 ## Export and final review
 
-Render the final SVG using an actually available renderer. `chart_tool.py export` and `build --export png,pdf` discover CairoSVG, VlConvert CLI, `rsvg-convert`, or Inkscape, record actual versions/commands/hashes, and structurally inspect the resulting PNG/PDF. If no renderer exists they fail explicitly, preserve SVG and `export_checks.json`, and do not create placeholder previews. VlConvert is optional; no package is installed by the Skill. Container success does not prove font embedding or visual fidelity.
+Render the final SVG using an actually available renderer. `chart_tool.py export` and `build --export png,pdf` discover CairoSVG, VlConvert CLI, `rsvg-convert`, or Inkscape, record actual versions/commands/hashes, and structurally inspect the resulting PNG/PDF. Rendering is staged in a temporary directory and committed only after all requested formats pass; SVG mutation during rendering, renderer failure, invalid output, or commit failure restores the previous artifacts and records a failure report. A changed-SVG rebuild without exports removes all prior PNG/PDF as stale, including when the old report is missing, and rolls that removal back if the build fails. If no renderer exists the command fails explicitly, preserves SVG and prior artifacts, and creates no placeholder previews. VlConvert is optional; no package is installed by the Skill. Container success does not prove font embedding or visual fidelity.
 
 `audit-design` and `build` also check final-scale fonts/strokes, conservative text overflow/collisions, text/stroke contrast, mark mapping IDs, exact units/axis/category/legend text, and byte-identical rerendering. Set `final_scale = requested_final_width_pt / style.width` when SVG units are points; otherwise record the actual conversion. Decorative grid strokes are exempt from the contrast warning but remain visually reviewed. Repair the frozen data/mapping/style and rebuild rather than editing only SVG.
 
 Check exact physical/pixel canvas, PNG dimensions/DPI when requested, PDF readability/page rendering, fonts/fallbacks, editable text/groups, colors and non-color cues, error caps, category order, legends, and absence of clipping or external resources. Render the PDF back to an image for visual inspection when tools permit. Record actual commands, versions, exit codes, hashes, and remaining defects in `export_checks.json`.
 
-PNG validation checks signature, chunk boundaries, CRCs, required chunks, and dimensions. PDF validation checks basic container markers. Neither proves a successful visual render, matching content, font embedding, scientific correctness, or publication compliance. Save honest partial outputs early and retain logs when export fails.
+PNG validation checks signature, chunk boundaries, CRCs, required chunks, and dimensions. PDF validation checks container/xref markers and reads an uncompressed MediaBox when present. With `--export-checks`, artifact validation requires every reported format, matching final paths and hashes, actual/report PNG dimensions and numeric SVG canvas agreement, and actual/report PDF page boxes plus SVG aspect-ratio agreement when the box is readable. A compressed or indirect page box is reported unknown rather than invented. Neither format check proves a successful visual render, matching pixels, font embedding, scientific correctness, or publication compliance. Save honest partial outputs early and retain logs when export fails.

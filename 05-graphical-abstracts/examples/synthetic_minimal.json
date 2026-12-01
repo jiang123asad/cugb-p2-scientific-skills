@@ -1,8 +1,23 @@
 {
   "example_status": "SYNTHETIC MINIMAL EXAMPLE - NOT AN OFFICIAL CASE OR RESULT",
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "case_id": "SYNTH-GRAPHICAL-ABSTRACT-001",
   "canvas": {"width": 1200, "height": 675, "unit": "px", "page_count": 1},
+  "visual_grammar": "intervention_comparator",
+  "takeaway": {
+    "text": "Synthetic treatment has a signal of 2 versus 1 synthetic-unit in the synthetic control.",
+    "claim_ids": ["CL_RESULT", "CL_CONCLUSION"],
+    "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic result and scope sentences"}]
+  },
+  "alt_text": "Synthetic intervention/control graphical abstract. Two horizontal bars show synthetic control 1 and synthetic treatment 2 synthetic-unit; the treatment bar is twice as long. No variability or statistical significance is available. All entities and values are invented interface examples.",
+  "thumbnail_options": [
+    {"id": "THUMB_BARS", "hierarchy": "Dominant paired bars; compact question, method and scoped conclusion", "selected": true, "reason": "The single comparison and direction remain visible at thumbnail size."},
+    {"id": "THUMB_MECHANISM", "hierarchy": "Dominant arrow network with small numeric labels", "selected": false, "reason": "No mechanism evidence exists in this synthetic input."},
+    {"id": "THUMB_MATRIX", "hierarchy": "Four equal panels with parallel text and icons", "selected": false, "reason": "Equal visual weight would hide the single core comparison."}
+  ],
+  "limitations": [
+    {"text": "Synthetic example only; variability, sample size and statistical significance are not supplied.", "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic limitations sentence"}]}
+  ],
   "sources": [
     {
       "source_id": "SYNTH_SOURCE",
@@ -13,19 +28,19 @@
   ],
   "panels": [
     {
-      "id": "P_QUESTION", "role": "question", "order": 1, "title": "Synthetic question",
+      "id": "P_QUESTION", "role": "question", "order": 1, "title": "Question",
       "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic question sentence"}]
     },
     {
-      "id": "P_METHOD", "role": "method", "order": 2, "title": "Synthetic method",
+      "id": "P_METHOD", "role": "method", "order": 2, "title": "Intervention and control",
       "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic method sentence"}]
     },
     {
-      "id": "P_RESULT", "role": "result", "order": 3, "title": "Synthetic core result",
+      "id": "P_RESULT", "role": "result", "order": 3, "title": "Core result: synthetic signal",
       "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic result sentence"}]
     },
     {
-      "id": "P_CONCLUSION", "role": "conclusion", "order": 4, "title": "Synthetic conclusion",
+      "id": "P_CONCLUSION", "role": "conclusion", "order": 4, "title": "Scoped conclusion",
       "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic conclusion sentence"}]
     }
   ],
@@ -39,21 +54,21 @@
     },
     {
       "id": "CL_METHOD", "panel_id": "P_METHOD", "kind": "method",
-      "text": "Apply the synthetic input and record the synthetic signal.",
+      "text": "Apply the synthetic input and record its signal alongside an untreated synthetic control.",
       "evidence_ids": ["EV_METHOD"],
       "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic method sentence"}]
     },
     {
       "id": "CL_RESULT", "panel_id": "P_RESULT", "kind": "result",
-      "text": "The synthetic signal is 2 synthetic-unit in this invented example.",
-      "evidence_ids": ["EV_RESULT"],
+      "text": "The synthetic signal is 2 synthetic-unit with treatment and 1 synthetic-unit in the control.",
+      "evidence_ids": ["EV_RESULT_TREATED", "EV_RESULT_CONTROL"],
       "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic result sentence"}]
     },
     {
       "id": "CL_CONCLUSION", "panel_id": "P_CONCLUSION", "kind": "conclusion",
-      "text": "Only this synthetic example demonstrates its invented signal value.",
+      "text": "The treated value is higher only in this invented example; no real-world or statistical inference is made.",
       "evidence_ids": ["EV_CONCLUSION"],
-      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic conclusion sentence"}]
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic conclusion and limitations sentences"}]
     }
   ],
   "evidence": [
@@ -62,15 +77,19 @@
       "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic question sentence"}]
     },
     {
-      "id": "EV_METHOD", "kind": "text", "text": "Synthetic recording procedure",
+      "id": "EV_METHOD", "kind": "text", "text": "Synthetic treatment and untreated control recording procedure",
       "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic method sentence"}]
     },
     {
-      "id": "EV_RESULT", "kind": "numeric", "value": 2, "unit": "synthetic-unit",
-      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic result sentence"}]
+      "id": "EV_RESULT_TREATED", "kind": "numeric", "value": 2, "unit": "synthetic-unit",
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic result sentence, treatment value"}]
     },
     {
-      "id": "EV_CONCLUSION", "kind": "text", "text": "Synthetic scope-limited conclusion",
+      "id": "EV_RESULT_CONTROL", "kind": "numeric", "value": 1, "unit": "synthetic-unit",
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic result sentence, control value"}]
+    },
+    {
+      "id": "EV_CONCLUSION", "kind": "text", "text": "Synthetic scope-limited directional conclusion",
       "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic conclusion sentence"}]
     }
   ],
@@ -98,11 +117,64 @@
   ],
   "data_mappings": [
     {
-      "id": "DM_SYNTH_RESULT", "element_id": "V_RESULT", "evidence_id": "EV_RESULT", "channel": "length",
-      "scale": "linear", "domain": [0, 2], "range": [0, 120],
-      "unit": "synthetic-unit", "legend_label": "Synthetic signal",
-      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic result sentence"}]
+      "id": "DM_RESULT", "element_id": "V_RESULT", "evidence_id": "EV_RESULT_TREATED",
+      "channel": "length", "scale": "linear", "domain": [0, 2], "range": [0, 240],
+      "unit": "synthetic-unit", "legend_label": "Synthetic signal (bar length: 120 px per synthetic-unit)",
+      "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic result sentence"}],
+      "values": [
+        {
+          "id": "DP_CONTROL", "label": "Control", "evidence_id": "EV_RESULT_CONTROL",
+          "value": 1, "encoded_value": 120,
+          "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic result sentence, control value"}]
+        },
+        {
+          "id": "DP_TREATED", "label": "Treatment", "evidence_id": "EV_RESULT_TREATED",
+          "value": 2, "encoded_value": 240,
+          "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic result sentence, treatment value"}]
+        }
+      ]
     }
   ],
-  "uncertainties": []
+  "uncertainties": [
+    {
+      "id": "U_NO_VARIABILITY", "element_ids": ["V_RESULT"],
+      "issue": "No variability, sample size or significance evidence is supplied.",
+      "impact": "Bars show invented point values only; no error bars or significance marks are drawn.",
+      "status": "open"
+    }
+  ],
+  "primitives": [
+    {"id": "BG_QUESTION", "type": "rect", "group": "panel-P_QUESTION", "decorative": true, "x": 30, "y": 80, "width": 260, "height": 140, "rx": 14, "fill": "#f4f7fa", "stroke": "#a9b7c6", "stroke_width": 2},
+    {"id": "BG_METHOD", "type": "rect", "group": "panel-P_METHOD", "decorative": true, "x": 30, "y": 250, "width": 260, "height": 320, "rx": 14, "fill": "#f4f7fa", "stroke": "#a9b7c6", "stroke_width": 2},
+    {"id": "BG_RESULT", "type": "rect", "group": "panel-P_RESULT", "decorative": true, "x": 320, "y": 80, "width": 600, "height": 490, "rx": 14, "fill": "#ffffff", "stroke": "#356a8a", "stroke_width": 4},
+    {"id": "BG_CONCLUSION", "type": "rect", "group": "panel-P_CONCLUSION", "decorative": true, "x": 950, "y": 80, "width": 220, "height": 490, "rx": 14, "fill": "#eef6f2", "stroke": "#4e7d68", "stroke_width": 2},
+    {"id": "TITLE_MAIN", "type": "text", "group": "layer-labels", "source_ids": ["SYNTH_SOURCE"], "claim_ids": ["CL_RESULT"], "x": 30, "y": 48, "font_size": 25, "font_weight": "bold", "text": "Synthetic treatment: signal 2 vs control 1 synthetic-unit"},
+    {"id": "TITLE_QUESTION", "type": "text", "group": "panel-P_QUESTION", "source_ids": ["SYNTH_SOURCE"], "x": 50, "y": 115, "font_size": 20, "font_weight": "bold", "text": "1  Question"},
+    {"id": "TEXT_QUESTION", "type": "text", "group": "visual-V_QUESTION", "source_ids": ["SYNTH_SOURCE"], "claim_ids": ["CL_QUESTION"], "x": 50, "y": 155, "font_size": 18, "text": "Does synthetic input"},
+    {"id": "TEXT_QUESTION_2", "type": "text", "group": "visual-V_QUESTION", "source_ids": ["SYNTH_SOURCE"], "claim_ids": ["CL_QUESTION"], "x": 50, "y": 182, "font_size": 18, "text": "change the signal?"},
+    {"id": "ARROW_QUESTION", "type": "arrow", "group": "visual-V_QUESTION", "source_ids": ["SYNTH_SOURCE"], "claim_ids": ["CL_QUESTION"], "x1": 215, "y1": 175, "x2": 265, "y2": 175, "stroke": "#356a8a", "stroke_width": 3},
+    {"id": "TITLE_METHOD", "type": "text", "group": "panel-P_METHOD", "source_ids": ["SYNTH_SOURCE"], "x": 50, "y": 285, "font_size": 20, "font_weight": "bold", "text": "2  Intervention + control"},
+    {"id": "METHOD_CONTROL", "type": "text", "group": "visual-V_METHOD", "source_ids": ["SYNTH_SOURCE"], "claim_ids": ["CL_METHOD"], "x": 55, "y": 340, "font_size": 18, "text": "Untreated control"},
+    {"id": "METHOD_TREATED", "type": "text", "group": "visual-V_METHOD", "source_ids": ["SYNTH_SOURCE"], "claim_ids": ["CL_METHOD"], "x": 55, "y": 405, "font_size": 18, "text": "Synthetic input"},
+    {"id": "METHOD_RECORD", "type": "text", "group": "visual-V_METHOD", "source_ids": ["SYNTH_SOURCE"], "claim_ids": ["CL_METHOD"], "x": 55, "y": 485, "font_size": 18, "text": "Record both signals"},
+    {"id": "ARROW_METHOD_1", "type": "arrow", "group": "visual-V_METHOD", "source_ids": ["SYNTH_SOURCE"], "claim_ids": ["CL_METHOD"], "x1": 160, "y1": 360, "x2": 160, "y2": 385, "stroke": "#356a8a", "stroke_width": 3},
+    {"id": "ARROW_METHOD_2", "type": "arrow", "group": "visual-V_METHOD", "source_ids": ["SYNTH_SOURCE"], "claim_ids": ["CL_METHOD"], "x1": 160, "y1": 425, "x2": 160, "y2": 465, "stroke": "#356a8a", "stroke_width": 3},
+    {"id": "TITLE_RESULT", "type": "text", "group": "panel-P_RESULT", "source_ids": ["SYNTH_SOURCE"], "x": 350, "y": 120, "font_size": 23, "font_weight": "bold", "text": "3  Core result: higher treated value"},
+    {"id": "AXIS_ORIGIN", "type": "line", "group": "visual-V_RESULT", "source_ids": ["SYNTH_SOURCE"], "claim_ids": ["CL_RESULT"], "x1": 530, "y1": 175, "x2": 530, "y2": 400, "stroke": "#5d6d7e", "stroke_width": 2},
+    {"id": "LABEL_CONTROL", "type": "text", "group": "visual-V_RESULT", "source_ids": ["SYNTH_SOURCE"], "claim_ids": ["CL_RESULT"], "x": 370, "y": 240, "font_size": 20, "text": "Control"},
+    {"id": "BAR_CONTROL", "type": "bar", "group": "visual-V_RESULT", "source_ids": ["SYNTH_SOURCE"], "claim_ids": ["CL_RESULT"], "mapping_id": "DM_RESULT", "value_id": "DP_CONTROL", "x": 530, "y": 210, "height": 45, "fill": "#7f8c8d"},
+    {"id": "VALUE_CONTROL", "type": "text", "group": "visual-V_RESULT", "source_ids": ["SYNTH_SOURCE"], "claim_ids": ["CL_RESULT"], "mapping_id": "DM_RESULT", "value_id": "DP_CONTROL", "template": "{value} {unit}", "x": 665, "y": 240, "font_size": 20, "font_weight": "bold"},
+    {"id": "LABEL_TREATED", "type": "text", "group": "visual-V_RESULT", "source_ids": ["SYNTH_SOURCE"], "claim_ids": ["CL_RESULT"], "x": 370, "y": 340, "font_size": 20, "text": "Treatment"},
+    {"id": "BAR_TREATED", "type": "bar", "group": "visual-V_RESULT", "source_ids": ["SYNTH_SOURCE"], "claim_ids": ["CL_RESULT"], "mapping_id": "DM_RESULT", "value_id": "DP_TREATED", "x": 530, "y": 310, "height": 45, "fill": "#0072b2"},
+    {"id": "VALUE_TREATED", "type": "text", "group": "visual-V_RESULT", "source_ids": ["SYNTH_SOURCE"], "claim_ids": ["CL_RESULT"], "mapping_id": "DM_RESULT", "value_id": "DP_TREATED", "template": "{value} {unit}", "x": 785, "y": 340, "font_size": 20, "font_weight": "bold"},
+    {"id": "LEGEND_SCALE", "type": "text", "group": "layer-legend", "source_ids": ["SYNTH_SOURCE"], "claim_ids": ["CL_RESULT"], "x": 370, "y": 445, "font_size": 18, "text": "Linear bar length: 0–2 synthetic-unit; baseline = 0"},
+    {"id": "NOTE_UNCERTAINTY", "type": "text", "group": "visual-V_RESULT", "source_ids": ["SYNTH_SOURCE"], "claim_ids": ["CL_RESULT"], "x": 370, "y": 490, "font_size": 17, "fill": "#6b4e16", "text": "No variability, n or significance supplied; point values only."},
+    {"id": "TITLE_CONCLUSION", "type": "text", "group": "panel-P_CONCLUSION", "source_ids": ["SYNTH_SOURCE"], "x": 970, "y": 120, "font_size": 20, "font_weight": "bold", "text": "4  Conclusion"},
+    {"id": "CONCLUSION_1", "type": "text", "group": "visual-V_CONCLUSION", "source_ids": ["SYNTH_SOURCE"], "claim_ids": ["CL_CONCLUSION"], "x": 970, "y": 175, "font_size": 19, "text": "Treated value is"},
+    {"id": "CONCLUSION_2", "type": "text", "group": "visual-V_CONCLUSION", "source_ids": ["SYNTH_SOURCE"], "claim_ids": ["CL_CONCLUSION"], "x": 970, "y": 205, "font_size": 19, "text": "higher in this"},
+    {"id": "CONCLUSION_3", "type": "text", "group": "visual-V_CONCLUSION", "source_ids": ["SYNTH_SOURCE"], "claim_ids": ["CL_CONCLUSION"], "x": 970, "y": 235, "font_size": 19, "text": "invented example."},
+    {"id": "LIMITATION_1", "type": "text", "group": "visual-V_CONCLUSION", "source_ids": ["SYNTH_SOURCE"], "claim_ids": ["CL_CONCLUSION"], "x": 970, "y": 300, "font_size": 17, "fill": "#6b4e16", "text": "No statistical or"},
+    {"id": "LIMITATION_2", "type": "text", "group": "visual-V_CONCLUSION", "source_ids": ["SYNTH_SOURCE"], "claim_ids": ["CL_CONCLUSION"], "x": 970, "y": 328, "font_size": 17, "fill": "#6b4e16", "text": "real-world inference."},
+    {"id": "SOURCE_NOTE", "type": "text", "group": "layer-labels", "source_ids": ["SYNTH_SOURCE"], "x": 30, "y": 630, "font_size": 16, "fill": "#52616f", "text": "Image/data source: SYNTH_SOURCE; synthetic example only — not an official case."}
+  ]
 }

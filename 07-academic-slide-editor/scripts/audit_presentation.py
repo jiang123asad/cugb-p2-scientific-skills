@@ -510,6 +510,58 @@ def audit_baseline_preservation(deck, baseline, audit):
     audit.metrics["baseline_protected_parts"] = len(before)
 
 
+def audit_export_record(record, pptx_path, pdf_path, preview_dir, expected_pages, audit):
+    """Bind every declared render to the exact delivered PPTX/PDF/PNG bytes."""
+    if not isinstance(record, dict):
+        return
+    if record.get("status") != "complete":
+        audit.error("export_record status is not complete")
+    try:
+        actual_pptx_hash = hashlib.sha256(Path(pptx_path).read_bytes()).hexdigest()
+        input_record = record.get("input_pptx", {})
+        if input_record.get("sha256") != actual_pptx_hash:
+            audit.error("export_record input PPTX hash differs from delivered PPTX")
+        recorded_input = input_record.get("path")
+        if recorded_input and Path(recorded_input).resolve() != Path(pptx_path).resolve():
+            audit.error("export_record input PPTX path differs from delivered PPTX")
+    except OSError as exc:
+        audit.error("cannot verify export_record input PPTX: %s" % exc)
+    pdf_record = record.get("pdf")
+    if not isinstance(pdf_record, dict):
+        audit.error("export_record lacks PDF details")
+    else:
+        try:
+            actual_pdf = Path(pdf_path).resolve()
+            if Path(str(pdf_record.get("path", ""))).resolve() != actual_pdf:
+                audit.error("export_record PDF path differs from requested final PDF")
+            if pdf_record.get("sha256") != hashlib.sha256(actual_pdf.read_bytes()).hexdigest():
+                audit.error("export_record PDF hash differs from delivered PDF")
+            if pdf_record.get("page_count") is not None and pdf_record.get("page_count") != expected_pages:
+                audit.error("export_record PDF page count differs from slide count")
+        except OSError as exc:
+            audit.error("cannot verify export_record PDF: %s" % exc)
+    previews = record.get("previews")
+    images = previews.get("images") if isinstance(previews, dict) else None
+    if not isinstance(images, list) or len(images) != expected_pages or \
+            (isinstance(previews, dict) and previews.get("png_count") != expected_pages):
+        audit.error("export_record does not contain exactly one preview record per slide")
+        images = images if isinstance(images, list) else []
+    for index in range(1, expected_pages + 1):
+        item = images[index - 1] if index <= len(images) and isinstance(images[index - 1], dict) else {}
+        actual = Path(preview_dir) / ("slide-%03d.png" % index)
+        try:
+            recorded_path = Path(str(item.get("path", ""))).resolve()
+            if recorded_path != actual.resolve():
+                audit.error("export_record preview %d path differs from final preview" % index)
+            if not actual.is_file():
+                # audit_previews supplies the missing-file diagnostic too.
+                continue
+            if item.get("sha256") != hashlib.sha256(actual.read_bytes()).hexdigest():
+                audit.error("export_record preview %d hash differs from delivered PNG" % index)
+        except OSError as exc:
+            audit.error("cannot verify export_record preview %d: %s" % (index, exc))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", required=True)
@@ -538,8 +590,9 @@ def main(argv=None):
         result = read_json(args.result, audit)
         plan = read_json(args.plan, audit)
         version_index = read_json(args.version_index, audit)
-        for path in (args.font_record, args.export_record, args.change_record):
-            read_json(path, audit)
+        font_record = read_json(args.font_record, audit)
+        export_record = read_json(args.export_record, audit)
+        change_record = read_json(args.change_record, audit)
         if case is not None and result is not None:
             audit_result(case, result, audit)
         if plan is not None and plan.get("mode") != args.mode:
@@ -559,6 +612,8 @@ def main(argv=None):
         expected = args.expected_slides if args.expected_slides is not None else len(slides)
         audit_pdf(args.pdf, expected, audit)
         audit_previews(args.preview_dir, expected, audit)
+        if export_record is not None:
+            audit_export_record(export_record, args.pptx, args.pdf, args.preview_dir, expected, audit)
         if not audit.errors and audit.warnings:
             audit.warn("mechanical audit has warnings; scientific and visual review remain necessary")
         if not audit.errors and not audit.warnings:

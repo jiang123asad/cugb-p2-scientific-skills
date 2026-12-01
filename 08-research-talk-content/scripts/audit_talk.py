@@ -15,11 +15,14 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import struct
 import sys
+import tempfile
 import zipfile
 import zlib
+from decimal import Decimal, InvalidOperation
 from pathlib import Path, PurePosixPath
 from typing import Any
 from xml.etree import ElementTree as ET
@@ -30,27 +33,49 @@ R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
 NS = {"p": P_NS, "a": A_NS, "r": R_NS, "rel": REL_NS}
 ALLOWED_STRENGTHS = {"direct", "supported", "inferred", "speculative", "not_applicable"}
+STORY_ROLES = {"problem", "gap", "method", "result", "limitation", "conclusion", "context", "interpretation", "other"}
+CORE_STORY_ROLES = ("problem", "gap", "method", "result", "limitation", "conclusion")
 
 
 class InputError(Exception):
     """An input cannot be parsed or inspected."""
 
 
+def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON field {key!r}")
+        result[key] = value
+    return result
+
+
 def read_json(path: Path) -> Any:
     try:
         with path.open("r", encoding="utf-8") as handle:
-            return json.load(handle)
-    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            return json.load(handle, object_pairs_hook=unique_object)
+    except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
         raise InputError(f"cannot read JSON {path}: {exc}") from exc
+
+
+def atomic_write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
+    temp = Path(temporary)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp, path)
+    finally:
+        if temp.exists():
+            temp.unlink()
 
 
 def write_json(path: Path, value: Any) -> None:
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-            encoding="utf-8",
-        )
+        atomic_write_text(path, json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False) + "\n")
     except OSError as exc:
         raise InputError(f"cannot write JSON {path}: {exc}") from exc
 
@@ -305,6 +330,49 @@ def missing_contract_paths(current: Any, required: Any, prefix: str = "") -> lis
     return missing
 
 
+def contract_type_errors(current: Any, contract: Any, prefix: str = "") -> list[str]:
+    """Check declared contract types while allowing null unfinished values."""
+    if isinstance(contract, list):
+        specs = {item.get("name", item.get("field")): item for item in contract if isinstance(item, dict)}
+    elif isinstance(contract, dict):
+        raw = contract.get("properties", contract.get("fields", contract))
+        specs = raw if isinstance(raw, dict) else {}
+    else:
+        return []
+    if not isinstance(current, dict):
+        return [f"output_contract value {prefix or 'result'} must be an object"]
+    errors: list[str] = []
+    type_names = {"string": str, "array": list, "object": dict, "boolean": bool}
+    for key, spec in specs.items():
+        if not isinstance(key, str) or key not in current or not isinstance(spec, dict):
+            continue
+        value = current[key]
+        path = f"{prefix}.{key}" if prefix else key
+        if isinstance(spec.get("properties"), dict) or isinstance(spec.get("fields"), dict):
+            errors.extend(contract_type_errors(value, spec, path))
+        elif not spec.get("type") and isinstance(value, dict):
+            errors.extend(contract_type_errors(value, spec, path))
+        if value is None:
+            continue
+        expected = spec.get("type")
+        expected_types = expected if isinstance(expected, list) else [expected]
+        if not expected_types or expected_types == [None]:
+            continue
+        valid = False
+        for kind in expected_types:
+            if kind == "null" and value is None:
+                valid = True
+            elif kind == "integer":
+                valid = valid or (isinstance(value, int) and not isinstance(value, bool))
+            elif kind == "number":
+                valid = valid or (isinstance(value, (int, float)) and not isinstance(value, bool))
+            elif kind in type_names:
+                valid = valid or isinstance(value, type_names[kind])
+        if not valid:
+            errors.append(f"output_contract field {path} expects type {expected!r}, got {type(value).__name__}")
+    return errors
+
+
 def check_sources(output: Path, errors: list[str]) -> set[str]:
     inventory = require_object(read_json(output / "source_inventory.json"), "source_inventory", errors)
     sources = require_array(inventory.get("sources"), "source_inventory.sources", errors)
@@ -327,6 +395,121 @@ def check_sources(output: Path, errors: list[str]) -> set[str]:
         if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
             errors.append(f"{label}.sha256 must be 64 lowercase hex characters")
     return ids
+
+
+def source_key(item: dict[str, Any]) -> tuple[str, str]:
+    return (str(item.get("source_id", "")).strip(), re.sub(r"\s+", " ", str(item.get("locator", ""))).strip())
+
+
+def decimal_seconds(value: Any) -> Decimal:
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise InvalidOperation
+    result = Decimal(str(value))
+    if not result.is_finite():
+        raise InvalidOperation
+    return result
+
+
+def check_key_numbers(ledger: dict[str, dict[str, Any]], errors: list[str]) -> dict[str, dict[str, Any]]:
+    numbers: dict[str, dict[str, Any]] = {}
+    for evidence_id, entry in ledger.items():
+        items = entry.get("key_numbers", [])
+        if not isinstance(items, list):
+            errors.append(f"evidence_ledger evidence {evidence_id}.key_numbers must be an array")
+            continue
+        for index, number in enumerate(items):
+            label = f"evidence {evidence_id}.key_numbers[{index}]"
+            if not isinstance(number, dict):
+                errors.append(f"{label} must be an object")
+                continue
+            number_id = number.get("number_id")
+            if not isinstance(number_id, str) or not number_id.strip():
+                errors.append(f"{label}.number_id is required")
+                continue
+            if number_id in numbers:
+                errors.append(f"duplicate key number ID {number_id}")
+            for field in ("display", "unit", "conditions"):
+                if not isinstance(number.get(field), str) or (field != "unit" and not number[field].strip()):
+                    errors.append(f"{label}.{field} is invalid")
+            try:
+                decimal_seconds(number.get("value"))
+            except (InvalidOperation, ValueError):
+                errors.append(f"{label}.value must be finite numeric")
+            locator = number.get("locator", entry.get("locator"))
+            if not isinstance(locator, str) or not locator.strip():
+                errors.append(f"{label}.locator must be nonempty or inherited from evidence")
+            numbers[number_id] = {**number, "evidence_id": evidence_id, "source_id": entry.get("source_id"), "locator": locator}
+    return numbers
+
+
+def qa_evidence_ids(qa: dict[str, Any], ledger: dict[str, dict[str, Any]]) -> set[str]:
+    used: set[str] = set()
+    for group in ("questions", "backup_slides"):
+        items = qa.get(group, [])
+        if not isinstance(items, list):
+            continue
+        for item in items:
+            if not isinstance(item, dict) or not isinstance(item.get("sources"), list):
+                continue
+            for binding in item["sources"]:
+                if not isinstance(binding, dict):
+                    continue
+                evidence_id = binding.get("evidence_id")
+                if evidence_id in ledger and source_key(binding) == source_key(ledger[evidence_id]):
+                    used.add(evidence_id)
+                else:
+                    used.update(eid for eid, entry in ledger.items() if source_key(entry) == source_key(binding))
+    return used
+
+
+def narrative_audit(plan: dict[str, Any]) -> tuple[dict[str, Any], list[str], list[str]]:
+    errors: list[str] = []
+    warnings: list[str] = []
+    slides = plan.get("slides", []) if isinstance(plan.get("slides"), list) else []
+    roles: dict[str, list[int]] = {}
+    role_seconds: dict[str, Decimal] = {}
+    unlabelled: list[int] = []
+    for index, slide in enumerate(slides, 1):
+        if not isinstance(slide, dict) or slide.get("kind") == "administrative":
+            continue
+        role = slide.get("story_role")
+        if role is None:
+            unlabelled.append(index)
+            continue
+        if role not in STORY_ROLES:
+            errors.append(f"talk_plan.slides[{index - 1}].story_role {role!r} is invalid")
+            continue
+        roles.setdefault(role, []).append(index)
+        try:
+            role_seconds[role] = role_seconds.get(role, Decimal(0)) + decimal_seconds(slide.get("planned_seconds"))
+        except (InvalidOperation, ValueError):
+            pass
+    explained: set[str] = set()
+    gaps = plan.get("story_gaps", [])
+    if not isinstance(gaps, list):
+        errors.append("talk_plan.story_gaps must be an array when supplied")
+        gaps = []
+    for index, gap in enumerate(gaps):
+        if not isinstance(gap, dict) or gap.get("role") not in CORE_STORY_ROLES or not isinstance(gap.get("reason"), str) or not gap["reason"].strip():
+            errors.append(f"talk_plan.story_gaps[{index}] needs a core role and concrete reason")
+            continue
+        if gap["role"] in roles:
+            errors.append(f"talk_plan.story_gaps[{index}] role {gap['role']} is also assigned to slides {roles[gap['role']]}")
+        explained.add(gap["role"])
+    missing = [role for role in CORE_STORY_ROLES if role not in roles and role not in explained]
+    if unlabelled:
+        warnings.append("Substantive slides lack story_role labels: " + ", ".join(map(str, unlabelled)))
+    if missing:
+        warnings.append("Core narrative roles are neither present nor explicitly explained in story_gaps: " + ", ".join(missing))
+    return ({
+        "chain": [{"slide": index, "story_role": slide.get("story_role"), "claim": slide.get("claim")}
+                  for index, slide in enumerate(slides, 1) if isinstance(slide, dict)],
+        "role_slides": roles,
+        "role_seconds": {role: str(value) for role, value in sorted(role_seconds.items())},
+        "unlabelled_substantive_slides": unlabelled,
+        "unexplained_missing_core_roles": missing,
+        "scope": "Explicit narrative labels and timing only; no semantic or scientific certification.",
+    }, errors, warnings)
 
 
 def check_ledger(output: Path, source_ids: set[str], errors: list[str]) -> dict[str, dict[str, Any]]:
@@ -353,10 +536,11 @@ def check_ledger(output: Path, source_ids: set[str], errors: list[str]) -> dict[
     return result
 
 
-def check_source_bindings(bindings: Any, label: str, source_ids: set[str], errors: list[str]) -> None:
+def check_source_bindings(bindings: Any, label: str, source_ids: set[str], errors: list[str], ledger: dict[str, dict[str, Any]] | None = None) -> None:
     items = require_array(bindings, label, errors)
     if not items:
         errors.append(f"{label} must contain at least one source")
+    ledger_keys = {source_key(entry) for entry in (ledger or {}).values()}
     for index, binding in enumerate(items):
         item_label = f"{label}[{index}]"
         if not isinstance(binding, dict):
@@ -366,6 +550,16 @@ def check_source_bindings(bindings: Any, label: str, source_ids: set[str], error
             errors.append(f"{item_label} has unknown source_id {binding.get('source_id')!r}")
         if not isinstance(binding.get("locator"), str) or not binding["locator"].strip():
             errors.append(f"{item_label}.locator is required")
+        if ledger is not None:
+            evidence_id = binding.get("evidence_id")
+            if evidence_id is not None:
+                entry = ledger.get(evidence_id)
+                if entry is None:
+                    errors.append(f"{item_label} references unknown evidence_id {evidence_id!r}")
+                elif source_key(binding) != source_key(entry):
+                    errors.append(f"{item_label} source/locator does not exactly match ledger evidence {evidence_id}")
+            elif source_key(binding) not in ledger_keys:
+                errors.append(f"{item_label} source/locator is absent from the evidence ledger")
 
 
 def check_render_report(output: Path, expected_slides: int, errors: list[str]) -> None:
@@ -436,6 +630,7 @@ def check_editorial_quality(
         buckets["non_paper_section_order"].append("three or more substantive headlines reproduce paper-section labels")
     decisions = plan.get("decisions", []) if isinstance(plan.get("decisions"), list) else []
     excluded: set[str] = set()
+    included: set[str] = set()
     kinds = set()
     for index, decision in enumerate(decisions):
         if not isinstance(decision, dict):
@@ -445,14 +640,28 @@ def check_editorial_quality(
             ids = decision.get("evidence_ids", [])
             if isinstance(ids, list):
                 excluded.update(eid for eid in ids if isinstance(eid, str))
+        elif decision.get("decision") == "included":
+            ids = decision.get("evidence_ids", [])
+            if isinstance(ids, list):
+                included.update(eid for eid in ids if isinstance(eid, str))
         rationale = decision.get("rationale")
         if not isinstance(rationale, str) or len(rationale.strip()) < 5:
             buckets["audience_goal_fit"].append(f"editorial decision {index + 1} lacks a concrete rationale")
     if not {"included", "excluded"}.issubset(kinds):
         buckets["inclusion_exclusion"].append("both included and excluded editorial decisions are required")
-    unaccounted = sorted(set(ledger) - used - excluded)
+    all_used = used | qa_evidence_ids(qa, ledger)
+    contradictions = sorted(all_used & excluded)
+    if contradictions:
+        buckets["inclusion_exclusion"].append("evidence is both used and excluded: " + ", ".join(contradictions))
+    unaccounted = sorted(set(ledger) - all_used - excluded)
     if unaccounted:
-        buckets["inclusion_exclusion"].append("unused evidence lacks explicit exclusion: " + ", ".join(unaccounted))
+        buckets["inclusion_exclusion"].append("unused evidence lacks main-slide/Q&A use or explicit exclusion: " + ", ".join(unaccounted))
+    not_included = sorted(all_used - included)
+    if not_included:
+        buckets["inclusion_exclusion"].append("used evidence lacks an included decision: " + ", ".join(not_included))
+    unused_inclusions = sorted(included - all_used)
+    if unused_inclusions:
+        buckets["inclusion_exclusion"].append("included evidence has no main-slide/Q&A/backup use: " + ", ".join(unused_inclusions))
     backups = qa.get("backup_slides", []) if isinstance(qa.get("backup_slides"), list) else []
     backup_map = {b.get("id"): b for b in backups if isinstance(b, dict)}
     questions = qa.get("questions", []) if isinstance(qa.get("questions"), list) else []
@@ -479,110 +688,6 @@ def check_editorial_quality(
     return errors, checks
 
 
-def check_talk_guidance(
-    plan: dict[str, Any], ledger: dict[str, dict[str, Any]], qa: dict[str, Any]
-) -> tuple[list[str], dict[str, str]]:
-    """Advisory Assertion–Evidence/UNH checks; never semantic or delivery proof.
-
-    These diagnostics intentionally do not become errors: legacy plans without
-    an internal brief or explicit result role remain valid audit inputs.
-    """
-    warnings: list[str] = []
-    checks = {
-        "key_message_count": "pass",
-        "conclusion_sentence_titles": "not_applicable",
-        "result_visual_evidence": "not_applicable",
-        "qa_priority_scope": "pass",
-        "qa_evidence_pointers": "pass",
-    }
-    brief = plan.get("talk_brief", plan.get("brief", {}))
-    if not isinstance(brief, dict):
-        brief = {}
-    messages = brief.get("key_messages", plan.get("key_messages"))
-    valid_messages = (isinstance(messages, list) and 1 <= len(messages) <= 3
-                      and all(isinstance(item, str) and item.strip() for item in messages))
-    if not valid_messages:
-        checks["key_message_count"] = "warn"
-        warnings.append("talk brief must contain 1–3 nonempty key_messages (talk_brief.key_messages or top-level key_messages)")
-
-    result_roles = {"result", "results", "finding", "findings", "data"}
-    discussion_roles = {"discussion", "interpretation", "implication", "implications", "conclusion"}
-    generic = {
-        "result", "results", "discussion", "conclusion", "conclusions", "summary",
-        "key result", "key findings", "model performance", "性能", "结果", "讨论", "结论",
-    }
-    targeted_titles = 0
-    result_slides = 0
-    slides = plan.get("slides", []) if isinstance(plan.get("slides"), list) else []
-    for index, slide in enumerate(slides):
-        if not isinstance(slide, dict) or slide.get("kind") == "administrative":
-            continue
-        evidence_kinds = {
-            str(ledger[eid].get("kind", "")).lower()
-            for eid in slide.get("evidence_ids", [])
-            if isinstance(eid, str) and eid in ledger
-        } if isinstance(slide.get("evidence_ids"), list) else set()
-        declared_roles = {
-            str(slide.get(field, "")).strip().lower()
-            for field in ("role", "page_role", "section", "kind")
-        }
-        is_result = bool(declared_roles & result_roles or evidence_kinds & result_roles)
-        is_discussion = bool(declared_roles & discussion_roles or evidence_kinds & discussion_roles)
-        if not (is_result or is_discussion):
-            continue
-        targeted_titles += 1
-        title = str(slide.get("action_title", slide.get("claim", slide.get("title", ""))) or "").strip()
-        normalized = re.sub(r"\s+", " ", title).lower().strip(" :.-")
-        words = re.findall(r"[A-Za-z0-9]+(?:[-'][A-Za-z0-9]+)*", title)
-        cjk = re.findall(r"[\u3400-\u9fff]", title)
-        short_topic = (not title or normalized in generic
-                       or (not cjk and len(words) <= 3)
-                       or (cjk and len(cjk) < 8 and len(words) <= 1))
-        if short_topic:
-            checks["conclusion_sentence_titles"] = "warn"
-            warnings.append(f"slide {index + 1} result/discussion title may be a topic-style short title; use a complete conclusion sentence")
-        if is_result:
-            result_slides += 1
-            visual = slide.get("visual")
-            direct_visual = False
-            if isinstance(visual, dict):
-                locator = str(visual.get("locator", "")).strip()
-                path = str(visual.get("path", "")).strip()
-                source_id = str(visual.get("source_id", "")).strip()
-                evidence_id = str(visual.get("evidence_id", "")).strip()
-                direct_visual = bool(
-                    (source_id and locator) or (evidence_id and locator)
-                    or (path and (locator or slide.get("evidence_ids")))
-                )
-            if not direct_visual:
-                checks["result_visual_evidence"] = "warn"
-                warnings.append(f"slide {index + 1} result page lacks direct visual evidence with a source locator")
-    if targeted_titles and checks["conclusion_sentence_titles"] == "not_applicable":
-        checks["conclusion_sentence_titles"] = "pass"
-    if result_slides and checks["result_visual_evidence"] == "not_applicable":
-        checks["result_visual_evidence"] = "pass"
-
-    questions = qa.get("questions", []) if isinstance(qa.get("questions"), list) else []
-    if len(questions) > 10:
-        checks["qa_priority_scope"] = "warn"
-        warnings.append("Q&A contains more than 10 questions; retain only the highest-probability challenges in the main preparation set")
-    for index, question in enumerate(questions):
-        if not isinstance(question, dict):
-            continue
-        sources = question.get("sources", []) if isinstance(question.get("sources"), list) else []
-        exact_locator = any(isinstance(binding, dict) and str(binding.get("source_id", "")).strip()
-                            and str(binding.get("locator", "")).strip() for binding in sources)
-        evidence_ids = question.get("evidence_ids", [])
-        evidence_pointer = isinstance(evidence_ids, list) and any(
-            isinstance(eid, str) and eid in ledger for eid in evidence_ids
-        )
-        backup_pointer = isinstance(question.get("backup_slide"), str) and question["backup_slide"].strip()
-        if not (exact_locator or evidence_pointer) or not backup_pointer:
-            checks["qa_evidence_pointers"] = "warn"
-            warnings.append(f"Q&A {index + 1} lacks an exact evidence locator or linked backup-slide pointer")
-    return sorted(set(warnings)), checks
-
-
 def command_audit(args: argparse.Namespace) -> int:
     errors: list[str] = []
     warnings: list[str] = []
@@ -595,10 +700,11 @@ def command_audit(args: argparse.Namespace) -> int:
         errors.append("result.case_id does not exactly match case.json")
     for path in missing_contract_paths(result, required):
         errors.append(f"missing output_contract field {path}")
+    errors.extend(contract_type_errors(result, case["output_contract"]))
 
     required_files = [
         "presentation.pptx", "presentation.pdf", "source_inventory.json",
-        "evidence_ledger.json", "evidence_map.json", "talk_plan.json",
+        "evidence_ledger.json", "evidence_map.json", "evidence_matrix.json", "talk_plan.json",
         "editorial_decisions.md", "speaker_notes.md", "qa.json", "qa.md",
         "backup_slides.md", "render_report.json", "versions/change_log.jsonl",
     ]
@@ -638,34 +744,82 @@ def command_audit(args: argparse.Namespace) -> int:
 
     source_ids = check_sources(args.output, errors)
     ledger = check_ledger(args.output, source_ids, errors)
+    key_numbers = check_key_numbers(ledger, errors)
     plan = require_object(read_json(args.output / "talk_plan.json"), "talk_plan", errors)
+    narrative, narrative_errors, narrative_warnings = narrative_audit(plan)
+    errors.extend(narrative_errors)
+    warnings.extend(narrative_warnings)
     if plan.get("case_id") != case["case_id"]:
         errors.append("talk_plan.case_id does not exactly match case.json")
     constraints = require_object(plan.get("constraints"), "talk_plan.constraints", errors)
     for field in ("audience", "goal"):
         if not isinstance(constraints.get(field), str) or not constraints[field].strip():
             errors.append(f"talk_plan.constraints.{field} is required")
-    if constraints.get("slide_count") != args.expected_slides:
+    if isinstance(constraints.get("slide_count"), bool) or constraints.get("slide_count") != args.expected_slides:
         errors.append("talk_plan.constraints.slide_count differs from fixed slide count")
-    if constraints.get("total_seconds") != args.expected_seconds:
+    try:
+        total_seconds = decimal_seconds(constraints.get("total_seconds"))
+    except (InvalidOperation, ValueError):
+        total_seconds = Decimal(-1)
+    if total_seconds != decimal_seconds(args.expected_seconds):
         errors.append("talk_plan.constraints.total_seconds differs from fixed seconds")
     plan_slides = require_array(plan.get("slides"), "talk_plan.slides", errors)
     if [item.get("slide") if isinstance(item, dict) else None for item in plan_slides] != list(range(1, args.expected_slides + 1)):
         errors.append("talk_plan.slides must contain exactly the ordered fixed slides")
-    planned_total = 0.0
+    planned_total = Decimal(0)
+    plan_number_ids: dict[int, set[str]] = {}
     for index, slide in enumerate(plan_slides):
         if not isinstance(slide, dict):
             errors.append(f"talk_plan.slides[{index}] must be an object")
             continue
-        seconds = slide.get("planned_seconds")
-        if not isinstance(seconds, (int, float)) or isinstance(seconds, bool) or seconds <= 0:
-            errors.append(f"talk_plan.slides[{index}].planned_seconds must be positive")
-        else:
+        try:
+            seconds = decimal_seconds(slide.get("planned_seconds"))
+            if seconds <= 0:
+                raise InvalidOperation
             planned_total += seconds
+        except (InvalidOperation, ValueError):
+            errors.append(f"talk_plan.slides[{index}].planned_seconds must be positive finite numeric")
         for field in ("audience_reason", "transition"):
             if not isinstance(slide.get(field), str) or not slide[field].strip():
                 errors.append(f"talk_plan.slides[{index}].{field} is required")
         evidence_ids = require_array(slide.get("evidence_ids"), f"talk_plan.slides[{index}].evidence_ids", errors)
+        if len(set(x for x in evidence_ids if isinstance(x, str))) != len(evidence_ids):
+            errors.append(f"talk_plan.slides[{index}].evidence_ids contains duplicates or non-string values")
+        visual = slide.get("visual")
+        if visual is not None and not isinstance(visual, dict):
+            errors.append(f"talk_plan.slides[{index}].visual must be an object")
+            visual = {}
+        if isinstance(visual, dict) and visual:
+            if any(visual.get(field) is not None for field in ("source_id", "locator", "evidence_id")):
+                visual_eid = visual.get("evidence_id")
+                if visual_eid is not None:
+                    entry = ledger.get(visual_eid)
+                    if entry is None:
+                        errors.append(f"talk_plan.slides[{index}].visual references unknown evidence_id {visual_eid!r}")
+                    elif source_key(visual) != source_key(entry):
+                        errors.append(f"talk_plan.slides[{index}].visual source/locator differs from ledger evidence {visual_eid}")
+                    if visual_eid not in evidence_ids:
+                        errors.append(f"talk_plan.slides[{index}].visual evidence ID is not in slide evidence_ids")
+                elif not any(source_key(visual) == source_key(ledger[eid]) for eid in evidence_ids if eid in ledger):
+                    errors.append(f"talk_plan.slides[{index}].visual does not exactly match this slide's ledger evidence")
+            elif slide.get("kind") != "administrative" and visual.get("path"):
+                errors.append(f"talk_plan.slides[{index}].visual.path lacks a ledger source/locator")
+        expected_numbers = {number_id for number_id, number in key_numbers.items() if number["evidence_id"] in evidence_ids}
+        raw_number_ids = slide.get("number_ids", sorted(expected_numbers))
+        if not isinstance(raw_number_ids, list) or any(not isinstance(x, str) for x in raw_number_ids):
+            errors.append(f"talk_plan.slides[{index}].number_ids must be an array of strings")
+            raw_number_ids = []
+        if len(set(raw_number_ids)) != len(raw_number_ids):
+            errors.append(f"talk_plan.slides[{index}].number_ids contains duplicates")
+        selected_numbers = set(raw_number_ids)
+        plan_number_ids[index] = selected_numbers
+        if selected_numbers - set(key_numbers):
+            errors.append(f"talk_plan.slides[{index}] references unknown key numbers: " + ", ".join(sorted(selected_numbers - set(key_numbers))))
+        if expected_numbers - selected_numbers:
+            errors.append(f"talk_plan.slides[{index}] omits designated key numbers: " + ", ".join(sorted(expected_numbers - selected_numbers)))
+        misplaced = [number_id for number_id in selected_numbers & set(key_numbers) if key_numbers[number_id]["evidence_id"] not in evidence_ids]
+        if misplaced:
+            errors.append(f"talk_plan.slides[{index}] selects key numbers without their evidence: " + ", ".join(sorted(misplaced)))
         if slide.get("kind") == "administrative":
             if slide.get("claim") is not None or evidence_ids or slide.get("evidence_strength") != "not_applicable":
                 errors.append(f"talk_plan.slides[{index}] administrative page has a claim/evidence/strength mismatch")
@@ -679,8 +833,8 @@ def command_audit(args: argparse.Namespace) -> int:
         for evidence_id in evidence_ids:
             if evidence_id not in ledger:
                 errors.append(f"talk_plan.slides[{index}] references unknown evidence_id {evidence_id!r}")
-    if abs(planned_total - args.expected_seconds) > 1e-6:
-        errors.append(f"talk plan seconds sum to {planned_total:g}; expected {args.expected_seconds}")
+    if planned_total != decimal_seconds(args.expected_seconds):
+        errors.append(f"talk plan seconds sum to {planned_total}; expected {args.expected_seconds}")
     decisions = require_array(plan.get("decisions"), "talk_plan.decisions", errors)
     if not decisions:
         errors.append("talk_plan.decisions must record inclusion/exclusion rationale")
@@ -694,6 +848,15 @@ def command_audit(args: argparse.Namespace) -> int:
         for field in ("candidate", "rationale", "disposition"):
             if not isinstance(decision.get(field), str) or not decision[field].strip():
                 errors.append(f"talk_plan.decisions[{index}].{field} is required")
+        decision_ids = decision.get("evidence_ids", [])
+        if not isinstance(decision_ids, list) or any(not isinstance(x, str) for x in decision_ids):
+            errors.append(f"talk_plan.decisions[{index}].evidence_ids must be an array of strings")
+        else:
+            unknown = sorted(set(decision_ids) - set(ledger))
+            if unknown:
+                errors.append(f"talk_plan.decisions[{index}] references unknown evidence IDs: " + ", ".join(unknown))
+            if len(set(decision_ids)) != len(decision_ids):
+                errors.append(f"talk_plan.decisions[{index}].evidence_ids contains duplicates")
 
     evidence_map = require_object(read_json(args.output / "evidence_map.json"), "evidence_map", errors)
     mapped = require_array(evidence_map.get("slides"), "evidence_map.slides", errors)
@@ -709,15 +872,15 @@ def command_audit(args: argparse.Namespace) -> int:
         if strength not in ALLOWED_STRENGTHS:
             errors.append(f"{label}.evidence_strength is invalid")
         if kind == "administrative":
-            if slide.get("claim") is not None or strength != "not_applicable":
-                errors.append(f"{label} administrative page must have null claim and not_applicable strength")
+            if slide.get("claim") is not None or strength != "not_applicable" or slide.get("evidence"):
+                errors.append(f"{label} administrative page must have null claim, empty evidence, and not_applicable strength")
         else:
             if not isinstance(slide.get("claim"), str) or not slide["claim"].strip():
                 errors.append(f"{label}.claim is required")
             if strength == "not_applicable":
                 errors.append(f"{label} substantive page cannot use not_applicable strength")
-            check_source_bindings(slide.get("evidence"), f"{label}.evidence", source_ids, errors)
-            for binding in slide.get("evidence", []):
+            check_source_bindings(slide.get("evidence"), f"{label}.evidence", source_ids, errors, ledger)
+            for binding in (slide.get("evidence", []) if isinstance(slide.get("evidence"), list) else []):
                 if not isinstance(binding, dict):
                     continue
                 evidence_id = binding.get("evidence_id")
@@ -725,20 +888,68 @@ def command_audit(args: argparse.Namespace) -> int:
                     errors.append(f"{label} references unknown evidence_id {evidence_id!r}")
                 elif binding.get("source_id") != ledger[evidence_id].get("source_id"):
                     errors.append(f"{label} source does not match ledger for {evidence_id}")
+        map_numbers = require_array(slide.get("key_numbers"), f"{label}.key_numbers", errors)
+        map_number_ids = [number.get("number_id") for number in map_numbers if isinstance(number, dict)]
+        if any(not isinstance(number_id, str) for number_id in map_number_ids) or len(map_number_ids) != len(map_numbers):
+            errors.append(f"{label}.key_numbers must contain objects with string number_id values")
+        elif set(map_number_ids) != plan_number_ids.get(index, set()) or len(set(map_number_ids)) != len(map_number_ids):
+            errors.append(f"{label}.key_numbers IDs differ from talk_plan or contain duplicates")
+        for number in map_numbers:
+            if not isinstance(number, dict):
+                errors.append(f"{label}.key_numbers contains a non-object")
+                continue
+            expected = key_numbers.get(number.get("number_id"))
+            if expected is None:
+                continue
+            for field in ("evidence_id", "source_id", "locator", "display", "unit", "conditions", "value"):
+                if number.get(field) != expected.get(field):
+                    errors.append(f"{label} key number {number.get('number_id')} field {field} differs from ledger")
+        map_visual = slide.get("visual")
+        if index < len(plan_slides) and isinstance(plan_slides[index], dict):
+            plan_slide = plan_slides[index]
+            plan_evidence_ids = plan_slide.get("evidence_ids", [])
+            map_evidence_ids = [binding.get("evidence_id") for binding in slide.get("evidence", []) if isinstance(binding, dict)] if isinstance(slide.get("evidence"), list) else []
+            if map_evidence_ids != plan_evidence_ids:
+                errors.append(f"{label} ordered evidence_ids differ from talk_plan")
+            if "action_title" in plan_slide:
+                raw_title = plan_slide.get("action_title")
+            elif plan_slide.get("claim") is not None:
+                raw_title = plan_slide.get("claim")
+            else:
+                raw_title = plan_slide.get("title", "")
+            expected_title = re.sub(r"\s+", " ", str(raw_title or "")).strip()
+            if slide.get("action_title") != expected_title:
+                errors.append(f"{label}.action_title differs from talk_plan")
+            plan_visual = plan_slide.get("visual")
+            for field in ("evidence_id", "source_id", "locator", "use", "pointer", "path"):
+                expected_value = plan_visual.get(field) if isinstance(plan_visual, dict) else None
+                actual_value = map_visual.get(field) if isinstance(map_visual, dict) else None
+                if actual_value != expected_value:
+                    errors.append(f"{label}.visual.{field} differs from talk_plan")
         if not isinstance(slide.get("uncertainty"), str) or not slide["uncertainty"].strip():
             errors.append(f"{label}.uncertainty must explicitly state uncertainty or none")
         if not isinstance(slide.get("speaker_notes"), str) or not slide["speaker_notes"].strip():
             errors.append(f"{label}.speaker_notes is required")
-        seconds = slide.get("planned_seconds")
-        if not isinstance(seconds, (int, float)) or isinstance(seconds, bool) or seconds <= 0:
-            errors.append(f"{label}.planned_seconds must be positive")
+        try:
+            map_seconds = decimal_seconds(slide.get("planned_seconds"))
+            if map_seconds <= 0:
+                raise InvalidOperation
+        except (InvalidOperation, ValueError):
+            errors.append(f"{label}.planned_seconds must be positive finite numeric")
+            map_seconds = Decimal(0)
         if index < len(plan_slides) and isinstance(plan_slides[index], dict):
-            if seconds != plan_slides[index].get("planned_seconds"):
+            try:
+                plan_seconds = decimal_seconds(plan_slides[index].get("planned_seconds"))
+            except (InvalidOperation, ValueError):
+                plan_seconds = Decimal(-1)
+            if map_seconds != plan_seconds:
                 errors.append(f"{label} timing differs from talk_plan")
             if slide.get("claim") != plan_slides[index].get("claim"):
                 errors.append(f"{label} claim differs from talk_plan")
             if slide.get("evidence_strength") != plan_slides[index].get("evidence_strength"):
                 errors.append(f"{label} evidence strength differs from talk_plan")
+            if slide.get("story_role") != plan_slides[index].get("story_role"):
+                errors.append(f"{label} story_role differs from talk_plan")
 
     for index, slide in enumerate(pptx.get("slides", [])):
         if not slide["notes"]:
@@ -752,6 +963,10 @@ def command_audit(args: argparse.Namespace) -> int:
                 errors.append(f"PPTX slide {index + 1} notes do not preserve the evidence-map speaker notes")
             if normalize(slide["notes"]) == normalize(slide["text"]):
                 errors.append(f"PPTX slide {index + 1} notes merely repeat visible text rather than adding delivery value")
+            for number_id in sorted(plan_number_ids.get(index, set()) & set(key_numbers)):
+                display = key_numbers[number_id].get("display")
+                if isinstance(display, str) and display.strip() and display not in slide["text"]:
+                    errors.append(f"PPTX slide {index + 1} omits visible key number {number_id} display {display!r}")
 
     qa = require_object(read_json(args.output / "qa.json"), "qa", errors)
     questions = require_array(qa.get("questions"), "qa.questions", errors)
@@ -779,7 +994,8 @@ def command_audit(args: argparse.Namespace) -> int:
             errors.append(f"{label}.speaker_notes is required")
         if not isinstance(backup.get("uncertainty"), str) or not backup["uncertainty"].strip():
             errors.append(f"{label}.uncertainty is required")
-        check_source_bindings(backup.get("sources"), f"{label}.sources", source_ids, errors)
+        check_source_bindings(backup.get("sources"), f"{label}.sources", source_ids, errors, ledger)
+    question_ids: set[str] = set()
     for index, question in enumerate(questions):
         label = f"qa.questions[{index}]"
         if not isinstance(question, dict):
@@ -788,22 +1004,55 @@ def command_audit(args: argparse.Namespace) -> int:
         for field in ("id", "question", "challenge_type", "uncertainty"):
             if not isinstance(question.get(field), str) or not question[field].strip():
                 errors.append(f"{label}.{field} is required")
+        question_id = question.get("id")
+        if isinstance(question_id, str) and question_id.strip():
+            if question_id in question_ids:
+                errors.append(f"duplicate Q&A question ID {question_id}")
+            question_ids.add(question_id)
         if not require_array(question.get("answer_points"), f"{label}.answer_points", errors):
             errors.append(f"{label}.answer_points must not be empty")
         if question.get("answerability") not in {"answerable", "partially_answerable", "not_answerable"}:
             errors.append(f"{label}.answerability is invalid")
         if question.get("backup_slide") not in backup_ids:
             errors.append(f"{label} references unknown backup_slide")
-        check_source_bindings(question.get("sources"), f"{label}.sources", source_ids, errors)
+        check_source_bindings(question.get("sources"), f"{label}.sources", source_ids, errors, ledger)
+
+    matrix = require_object(read_json(args.output / "evidence_matrix.json"), "evidence_matrix", errors)
+    matrix_slides = require_array(matrix.get("slides"), "evidence_matrix.slides", errors)
+    if matrix_slides != mapped:
+        errors.append("evidence_matrix.slides is stale or differs exactly from evidence_map.slides")
+    coverage = require_object(matrix.get("evidence_coverage"), "evidence_matrix.evidence_coverage", errors)
+    if set(coverage) != set(ledger):
+        errors.append("evidence_matrix.evidence_coverage keys do not exactly match ledger evidence IDs")
+    for evidence_id, entry in ledger.items():
+        record = coverage.get(evidence_id)
+        if not isinstance(record, dict):
+            continue
+        expected_main = [slide.get("slide") for slide in mapped if isinstance(slide, dict) and any(isinstance(binding, dict) and binding.get("evidence_id") == evidence_id for binding in (slide.get("evidence", []) if isinstance(slide.get("evidence"), list) else []))]
+        if record.get("main_slides") != expected_main:
+            errors.append(f"evidence_matrix reverse coverage for {evidence_id} has wrong main_slides")
+        if record.get("source_id") != entry.get("source_id") or source_key(record) != source_key(entry):
+            errors.append(f"evidence_matrix reverse coverage for {evidence_id} has wrong source/locator")
+        for group, field in (("questions", "qa_questions"), ("backup_slides", "backup_slides")):
+            expected_ids: list[Any] = []
+            for item in qa.get(group, []):
+                if not isinstance(item, dict) or not isinstance(item.get("sources"), list):
+                    continue
+                matched = any(isinstance(binding, dict) and ((binding.get("evidence_id") == evidence_id and source_key(binding) == source_key(entry)) or (binding.get("evidence_id") is None and source_key(binding) == source_key(entry))) for binding in item["sources"])
+                if matched:
+                    expected_ids.append(item.get("id"))
+            if record.get(field) != expected_ids:
+                errors.append(f"evidence_matrix reverse coverage for {evidence_id} has wrong {field}")
+        expected_decisions = [{"decision": decision.get("decision"), "disposition": decision.get("disposition")} for decision in decisions if isinstance(decision, dict) and evidence_id in (decision.get("evidence_ids", []) if isinstance(decision.get("evidence_ids"), list) else [])]
+        if record.get("editorial_dispositions") != expected_decisions:
+            errors.append(f"evidence_matrix reverse coverage for {evidence_id} has wrong editorial_dispositions")
 
     editorial_errors, editorial_checks = check_editorial_quality(plan, ledger, qa)
     errors.extend(editorial_errors)
-    guidance_warnings, guidance_checks = check_talk_guidance(plan, ledger, qa)
-    warnings.extend(guidance_warnings)
 
     try:
         lines = (args.output / "versions/change_log.jsonl").read_text(encoding="utf-8").splitlines()
-        records = [json.loads(line) for line in lines if line.strip()]
+        records = [json.loads(line, object_pairs_hook=unique_object) for line in lines if line.strip()]
         if not records:
             errors.append("change_log.jsonl must contain at least one version record")
         for index, record in enumerate(records):
@@ -813,7 +1062,7 @@ def command_audit(args: argparse.Namespace) -> int:
             for field in ("version", "change", "reason", "files", "status"):
                 if field not in record or record[field] in (None, "", []):
                     errors.append(f"change log record {index + 1} lacks {field}")
-    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
         errors.append(f"invalid versions/change_log.jsonl: {exc}")
 
     if errors and str(result.get("status", "")).lower() in {"complete", "completed", "success", "succeeded"}:
@@ -826,8 +1075,8 @@ def command_audit(args: argparse.Namespace) -> int:
         "errors": sorted(set(errors)),
         "warnings": sorted(set(warnings)),
         "editorial_checks": editorial_checks,
-        "talk_guidance_checks": guidance_checks,
-        "scope": "Structural and technical checks plus advisory talk guidance; no scientific, aesthetic, or deliverability certification.",
+        "narrative_audit": narrative,
+        "scope": "Structural and technical checks only; no scientific or aesthetic certification.",
     }
     write_json(args.report, report)
     if errors:

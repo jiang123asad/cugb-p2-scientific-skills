@@ -13,6 +13,7 @@ Unless the original `output_contract` names different paths, use these canonical
   source_inventory.json
   evidence_ledger.json
   evidence_map.json
+  evidence_matrix.json
   talk_plan.json
   editorial_decisions.md
   speaker_notes.md
@@ -34,13 +35,8 @@ The original contract controls field names and required structure. Canonical com
 {
   "case_id": "exact source case id",
   "constraints": {"audience": "...", "goal": "...", "slide_count": 2, "total_seconds": 120, "backup_count_rule": "..."},
-  "talk_brief": {
-    "audience": "named audience and prior knowledge",
-    "goal": "observable post-talk understanding/decision",
-    "key_messages": ["1–3 source-bounded take-home messages"],
-    "time_priorities": ["must retain", "can compress", "move to notes/backup"]
-  },
-  "slides": [{"slide": 1, "kind": "evidence", "role": "result", "action_title": "A complete conclusion-sentence headline", "claim": "...", "evidence_strength": "direct", "visual": {"path": "/input/actual-figure.png", "source_id": "paper", "locator": "PDF p. 2, Fig. 1a"}, "planned_seconds": 60, "evidence_ids": ["E1"], "audience_reason": "...", "transition": "...", "notes": "Conclusion; evidence reading/pointer; transition"}],
+  "slides": [{"slide": 1, "kind": "evidence", "story_role": "method", "claim": "...", "evidence_strength": "direct", "planned_seconds": 60, "evidence_ids": ["E1"], "number_ids": ["N1"], "visual": {"evidence_id": "E1", "source_id": "paper", "locator": "PDF p. 2, Fig. 1a", "path": "/app/work/figure.png"}, "audience_reason": "...", "transition": "..."}],
+  "story_gaps": [{"role": "gap", "reason": "Only explain a genuinely absent/inapplicable core role; do not invent it."}],
   "decisions": [
     {"candidate": "...", "decision": "included", "rationale": "...", "evidence_ids": ["E1"], "disposition": "slide 1"},
     {"candidate": "...", "decision": "excluded", "rationale": "...", "evidence_ids": ["E2"], "disposition": "omitted"}
@@ -48,7 +44,7 @@ The original contract controls field names and required structure. Canonical com
 }
 ```
 
-`source_inventory.json` has a top-level `sources` array. Each source has `source_id`, `path`, `sha256`, `role`, and optional `parse_status`/`limitations`. `evidence_ledger.json` has `evidence`, an array of `evidence_id`, `source_id`, `locator`, `excerpt`, `proposition`, `kind`, and `uncertainty`.
+`source_inventory.json` has a top-level `sources` array. Each source has `source_id`, `path`, `sha256`, `role`, and optional `parse_status`/`limitations`. `evidence_ledger.json` has `evidence`, an array of `evidence_id`, `source_id`, `locator`, `excerpt`, `proposition`, `kind`, and `uncertainty`. An evidence entry may designate must-appear values with `key_numbers: [{"number_id": "N1", "display": "42%", "value": 42, "unit": "%", "conditions": "cohort/denominator/condition", "locator": "PDF p. 2, Table 1, row A"}]`. `display` is the exact source-faithful visible string; `value` is finite numeric; `unit` may be empty only for a dimensionless value; `conditions` carries denominator/conditions. When a slide uses that evidence, all its designated numbers are selected by default and their display strings must occur in visible action titles, bullets, or proposition-derived body text (not only a hidden plan claim). Use `number_ids` only to make that selection explicit; do not designate unimportant values merely to create work.
 
 `evidence_map.json` has `slides`, exactly one entry per main slide:
 
@@ -57,6 +53,7 @@ The original contract controls field names and required structure. Canonical com
   "slides": [{
     "slide": 1,
     "kind": "evidence",
+    "story_role": "method",
     "claim": "...",
     "evidence_strength": "direct",
     "evidence": [{"evidence_id": "E1", "source_id": "paper", "locator": "PDF p. 2, ¶1", "supports": "..."}],
@@ -67,7 +64,9 @@ The original contract controls field names and required structure. Canonical com
 }
 ```
 
-Administrative entries use `kind: "administrative"`, `claim: null`, empty `evidence`, and strength `not_applicable`; their covers/agendas may keep short `title` values. An entry can duplicate the ledger locator for independent review; the helper verifies source IDs and any referenced evidence IDs against the ledger. Result pages use `role: "result"` and identify the direct supporting visual in `visual` with a real path/evidence and exact locator. Discussion/interpretation pages use `role: "discussion"`. On key pages, notes explicitly contain the page conclusion, evidence-reading/pointer instructions, and transition; these fields aid rehearsal but do not mechanically certify delivery quality.
+Administrative entries use `kind: "administrative"`, `claim: null`, empty `evidence`, and strength `not_applicable`. An entry can duplicate the ledger locator for independent review; the helper verifies exact normalized source+locator pairs and any referenced evidence IDs against the ledger. Substantive visual bindings must point to ledger evidence used by that same slide. The builder also writes `evidence_matrix.json`: its `slides` exactly mirror the map and `evidence_coverage` gives each ledger item's main slides, Q&A questions, backups, and editorial dispositions. Thus a reviewer can check both page → source and source → page/Q&A without requiring irrelevant full-paper coverage.
+
+`story_role` labels support the narrative audit in build/editorial/audit reports. The report lists the ordered problem/gap/method/result/limitation/conclusion chain and seconds per role. Missing labels/roles produce specific warnings, not a generic scientific-quality failure; use `story_gaps` with a concrete reason when a core role is truly absent or inapplicable. Invalid roles and contradictory gap explanations are errors.
 
 `qa.json`:
 
@@ -93,7 +92,7 @@ Administrative entries use `kind: "administrative"`, `claim: null`, empty `evide
 }
 ```
 
-Every Q&A and backup source must have a nonempty source ID and locator. Limit the primary `questions` array to the ten highest-probability audience challenges and bind each to a backup ID. An unanswerable question may use a source locator showing the closest relevant limitation and must say what is absent; it must not have an empty source list merely to bypass binding.
+Every Q&A and backup source must have a nonempty source ID and locator. An unanswerable question may use a source locator showing the closest relevant limitation and must say what is absent; it must not have an empty source list merely to bypass binding.
 
 `render_report.json` records the actual exporter/render commands, versions, fonts observed/missing, and unresolved differences. Its `slides` array covers every final page in order; each entry has `slide`, `status`, `observations`, and `checks` for `claims_sources`, `notes`, `layout_text`, `images_fonts`, and `export_consistency`. Each check is `pass`, `fail`, `unknown`, or `not_applicable`; unresolved `fail`/`unknown` checks prevent a passing audit. `versions/change_log.jsonl` contains one JSON object per line with at least `version`, `change`, `reason`, `files`, and `status`; append rather than rewrite history.
 
@@ -102,52 +101,56 @@ Every Q&A and backup source must have a nonempty source ID and locator. Limit th
 ### Initialize or repair the result skeleton
 
 ```bash
+cd "$SKILL_DIR"
 python scripts/audit_talk.py init-result --case /input/case.json --output /app/output/result.json
 ```
 
-The initializer understands object-style field contracts, JSON-Schema-like `properties`, and lists of field descriptors. Unknown field specifications become `null`; strings become empty strings and arrays become empty arrays. Numbers/booleans remain `null` to avoid inventing values. Existing values are never overwritten. A missing `case_id` or unreadable contract is a nonzero failure.
+The initializer understands object-style field contracts, JSON-Schema-like `properties`, and lists of field descriptors. Unknown field specifications become `null`; strings become empty strings and arrays become empty arrays. Numbers/booleans remain `null` to avoid inventing values. Existing values are never overwritten. A missing `case_id`, duplicate JSON key, or unreadable contract is a nonzero failure. Result/report writes use same-directory atomic replacement.
 
 ### Deterministic editorial check and editable build
 
-Run from the actual installed Skill root (the directory containing `SKILL.md`):
+Run from the actual installed Skill root (the directory containing `SKILL.md`), assigned to `SKILL_DIR` as shown by `cd "$SKILL_DIR"` in each block:
 
 ```bash
+cd "$SKILL_DIR"
 python scripts/build_talk.py editorial-check --plan /app/output/talk_plan.json --ledger /app/output/evidence_ledger.json --qa /app/output/qa.json --report /app/output/editorial_report.json
 python scripts/build_talk.py build --plan /app/output/talk_plan.json --ledger /app/output/evidence_ledger.json --qa /app/output/qa.json --template /input/template.pptx --output-dir /app/output
 ```
 
-The build is deterministic across fresh output directories with identical inputs. Substantive slides use `action_title` when present, otherwise `claim`; administrative slides require `title`. Optional `bullets` is an array of source-grounded strings. `visual.path` points to a real supplied image; optional visual pointer/use text is added to notes. Unused ledger entries need explicit exclusion decisions. Q&A/backup source+locator pairs must exactly match the ledger and each question must share a locator with its linked backup.
+The build is deterministic across fresh output directories with identical inputs. Substantive slides use `action_title` when present, otherwise `claim`; administrative slides require `title`. Optional `bullets` is an array of source-grounded strings. `visual.path` points to a real supplied image and, on substantive pages, must carry a ledger-bound source/locator; optional visual pointer/use text is added to notes. Every used ledger item needs an included decision, every omitted item needs an exclusion, and an item cannot be both used and excluded. Q&A/backup-only evidence is valid reverse coverage and need not be falsely excluded. Q&A/backup source+locator pairs must exactly match the ledger and each question must share a locator with its linked backup. Question, backup, evidence, source, and key-number IDs must be unique in their respective scopes. Build writes to a staging directory and publishes the related artifact set with rollback; validation/build errors do not intentionally overwrite the last good deck.
 
 ### Real export and page review
 
 ```bash
+cd "$SKILL_DIR"
 python scripts/render_talk.py --pptx /app/output/presentation.pptx --output-dir /app/output --expected-slides 12 --exporter auto
 # After actually inspecting every page:
 python scripts/render_talk.py --pptx /app/output/presentation.pptx --output-dir /app/output --expected-slides 12 --exporter auto --review /app/work/page_review.json --require-reviewed
 ```
 
-Review JSON is `{"slides": [{"slide": 1, "status": "pass", "observations": "page-specific evidence", "checks": {"claims_sources": "pass", "notes": "pass", "layout_text": "pass", "images_fonts": "pass", "export_consistency": "pass"}}]}` with one ordered entry per slide. Allowed check values are `pass`, `fail`, `unknown`, and `not_applicable`. Do not copy this example as a review without inspection. Without review JSON, export produces real files but a `review_required` report with unknown page checks. `--exporter python` is explicitly limited and does not certify Office rendering fidelity.
+Review JSON is `{"slides": [{"slide": 1, "status": "pass", "observations": "page-specific evidence", "checks": {"claims_sources": "pass", "notes": "pass", "layout_text": "pass", "images_fonts": "pass", "export_consistency": "pass"}}]}` with one ordered entry per slide. Allowed check values are `pass`, `fail`, `unknown`, and `not_applicable`. Do not copy this example as a review without inspection. Without review JSON, export produces real files but a `review_required` report with unknown page checks. `--exporter python` is explicitly limited and does not certify Office rendering fidelity. Review input is validated before publication, and the PDF/previews/report publish transaction restores previous files on failure; the failure report remains honest rather than disguising the error.
 
 ### Audit
 
 ```bash
+cd "$SKILL_DIR"
 python scripts/audit_talk.py audit --case /input/case.json --output /app/output --expected-slides 12 --expected-seconds 720 --report /app/output/audit_report.json
 ```
 
 Checks include:
 
-- exact case ID and all contract fields recursively;
+- exact case ID and all original contract fields recursively, including declared value types; duplicate keys in any input/companion JSON are rejected rather than silently taking the last value;
 - required artifact presence, PPTX package/slide count/editable text/nonempty notes, real PDF signature/page count, and CRC-valid PNG previews with exact count;
-- exact slide sequence and total time in both plan and evidence map, plus per-slide audience reason/transition and both included and excluded editorial decisions;
-- evidence/source/ledger cross-links and source-bound uncertainty for all substantive pages;
+- exact slide sequence and finite decimal total time in both plan and evidence map, plus per-slide audience reason/transition and both included and excluded editorial decisions;
+- evidence/source/ledger exact locator cross-links, substantive visual bindings, designated key-number visibility, and source-bound uncertainty for all substantive pages;
+- forward/reverse `evidence_matrix.json` consistency across main slides, Q&A, backups, and editorial dispositions;
 - source-bound Q&A and backups, including answerability and exact question/backup locator consistency;
 - action/assertion titles, audience/goal rationale, evidence coverage/exclusions, and paper-section-order heuristics;
-- nonfatal `talk_guidance_checks` for 1–3 key messages, topic-style short result/discussion titles, direct visual evidence on result pages, the ten-question Q&A focus, and Q&A evidence/backup pointers;
 - final PPTX/PDF SHA-256 continuity with the recorded export operations;
 - page-level visual review records for every final slide;
 - parseable change records.
 
-Diagnostics are sorted and written deterministically. Any failed structural check exits `1`; bad CLI/input exits `2`. Guidance warnings remain compatible with legacy valid inputs and do not certify scientific quality, visual quality, complete sentence semantics, or presentation deliverability. Human source review, page inspection, and timed rehearsal remain necessary.
+Diagnostics are sorted and written deterministically. Any failed check exits `1`; bad CLI/input exits `2`. Warnings do not certify quality and are not a substitute for full visual/source review.
 
 ## Version discipline
 

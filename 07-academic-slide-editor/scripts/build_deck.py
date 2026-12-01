@@ -346,8 +346,11 @@ def set_body(shape, bullets, fallback, util):
         paragraph = frame.paragraphs[0] if index == 0 else frame.add_paragraph()
         paragraph.text = value
         paragraph.level = 0
-        for run in paragraph.runs:
-            run.font.size = util.Pt(20)
+        # Real placeholders inherit their size hierarchy from layout/master/theme.
+        # Only standalone fallback textboxes need the helper's explicit default.
+        if not shape.is_placeholder:
+            for run in paragraph.runs:
+                run.font.size = util.Pt(20)
 
 
 def shrink_bottom(shape, bottom):

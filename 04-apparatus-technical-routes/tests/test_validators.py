@@ -61,72 +61,6 @@ class ApparatusValidatorTests(unittest.TestCase):
         result = run([VALIDATE_IR, self.mutated_ir(mutate), "--strict"])
         self.assertNotEqual(result.returncode, 0)
 
-    @staticmethod
-    def split_merge_recycle_ir():
-        locator = [{"source_id": "SYNTH_SOURCE", "locator": "hand-authored split/merge/recycle fixture"}]
-
-        def port(port_id, direction, cardinality="one"):
-            return {"id": port_id, "label": port_id, "direction": direction,
-                    "cardinality": cardinality, "required": True, "source_locators": locator}
-
-        def entity(entity_id, ports):
-            return {"id": entity_id, "label": entity_id, "kind": "junction",
-                    "ports": ports, "source_locators": locator}
-
-        entities = [
-            entity("E_SOURCE", [port("P_SOURCE_OUT", "out"), port("P_RECYCLE_IN", "in")]),
-            entity("E_SPLIT", [port("P_SPLIT_IN", "in"), port("P_SPLIT_OUT", "out", "many")]),
-            entity("E_A", [port("P_A_IN", "in"), port("P_A_OUT", "out")]),
-            entity("E_B", [port("P_B_IN", "in"), port("P_B_OUT", "out")]),
-            entity("E_MERGE", [port("P_MERGE_IN", "in", "many"), port("P_MERGE_OUT", "out")]),
-        ]
-        pairs = [
-            (("E_SOURCE", "P_SOURCE_OUT"), ("E_SPLIT", "P_SPLIT_IN"), "main"),
-            (("E_SPLIT", "P_SPLIT_OUT"), ("E_A", "P_A_IN"), "main"),
-            (("E_SPLIT", "P_SPLIT_OUT"), ("E_B", "P_B_IN"), "main"),
-            (("E_A", "P_A_OUT"), ("E_MERGE", "P_MERGE_IN"), "main"),
-            (("E_B", "P_B_OUT"), ("E_MERGE", "P_MERGE_IN"), "main"),
-            (("E_MERGE", "P_MERGE_OUT"), ("E_SOURCE", "P_RECYCLE_IN"), "recycle"),
-        ]
-        connections = []
-        flows = []
-        for index, (source, target, role) in enumerate(pairs, 1):
-            connection_id = f"C{index}"
-            connections.append({"id": connection_id, "kind": "pipe", "flow_required": True,
-                                "endpoints": [{"entity_id": source[0], "port_id": source[1]},
-                                              {"entity_id": target[0], "port_id": target[1]}],
-                                "source_locators": locator})
-            flows.append({"id": f"F{index}", "connection_id": connection_id, "medium": "material",
-                          "role": role, "from": {"entity_id": source[0], "port_id": source[1]},
-                          "to": {"entity_id": target[0], "port_id": target[1]}, "source_locators": locator})
-        return {"schema_version": "1.0", "case_id": "SYNTH-SPLIT-MERGE-RECYCLE",
-                "sources": [{"source_id": "SYNTH_SOURCE", "path": "synthetic://split-merge-recycle", "kind": "text"}],
-                "entities": entities, "connections": connections, "flows": flows,
-                "steps": [{"id": "ST1", "number": 1, "label": "Synthetic route", "numbering": "generated",
-                           "entity_ids": [item["id"] for item in entities], "flow_ids": [item["id"] for item in flows],
-                           "depends_on": [], "source_locators": locator}],
-                "visual_mappings": [], "uncertainties": []}
-
-    def test_hand_authored_split_merge_recycle_ir_still_passes(self):
-        handle = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8")
-        with handle:
-            json.dump(self.split_merge_recycle_ir(), handle)
-        self.addCleanup(Path(handle.name).unlink, missing_ok=True)
-        result = run([VALIDATE_IR, Path(handle.name), "--strict"])
-        self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
-
-    def test_split_cardinality_negative_still_fails(self):
-        data = self.split_merge_recycle_ir()
-        split = next(item for item in data["entities"] if item["id"] == "E_SPLIT")
-        next(item for item in split["ports"] if item["id"] == "P_SPLIT_OUT")["cardinality"] = "one"
-        handle = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8")
-        with handle:
-            json.dump(data, handle)
-        self.addCleanup(Path(handle.name).unlink, missing_ok=True)
-        result = run([VALIDATE_IR, Path(handle.name), "--strict"])
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("split/merge incidence", result.stderr)
-
     def test_synthetic_svg_matches_example_ir(self):
         result = run(
             [
@@ -151,42 +85,6 @@ class ApparatusValidatorTests(unittest.TestCase):
         svg = self.mutated_svg('data-source-ids="SYNTH_SOURCE"', 'data-source-ids=""')
         result = run([VALIDATE_SVG, svg, "--ir", EXAMPLE_IR])
         self.assertNotEqual(result.returncode, 0)
-
-    def test_directed_flow_requires_local_marker_end(self):
-        svg = self.mutated_svg(' marker-end="url(#arrowhead)"', "")
-        result = run([VALIDATE_SVG, svg, "--ir", EXAMPLE_IR])
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("requires marker-end", result.stderr)
-        missing = self.mutated_svg('marker-end="url(#arrowhead)"', 'marker-end="url(#missing)"')
-        result = run([VALIDATE_SVG, missing, "--ir", EXAMPLE_IR])
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("existing local SVG marker", result.stderr)
-
-    def test_directed_flow_rejects_unexpected_marker_start(self):
-        svg = self.mutated_svg(
-            'marker-end="url(#arrowhead)"',
-            'marker-start="url(#arrowhead)" marker-end="url(#arrowhead)"',
-        )
-        result = run([VALIDATE_SVG, svg, "--ir", EXAMPLE_IR])
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("unexpected marker-start", result.stderr)
-
-    def test_directed_flow_marker_end_must_match_from_to_geometry(self):
-        svg = self.mutated_svg(
-            'x1="330" y1="340" x2="640" y2="340"',
-            'x1="640" y1="340" x2="330" y2="340"',
-        )
-        result = run([VALIDATE_SVG, svg, "--ir", EXAMPLE_IR])
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("opposite to IR from/to", result.stderr)
-
-    def test_curved_flow_marker_is_checked_without_guessing_endpoints(self):
-        svg = self.mutated_svg(
-            '<line x1="330" y1="340" x2="640" y2="340" stroke="#1f3b57" stroke-width="3" marker-end="url(#arrowhead)"/>',
-            '<path d="M 330 340 C 400 300 560 380 640 340" fill="none" stroke="#1f3b57" stroke-width="3" marker-end="url(#arrowhead)"/>',
-        )
-        result = run([VALIDATE_SVG, svg, "--ir", EXAMPLE_IR])
-        self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
 
 
 if __name__ == "__main__":

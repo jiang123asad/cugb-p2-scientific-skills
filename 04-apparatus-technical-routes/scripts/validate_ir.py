@@ -7,6 +7,7 @@ Only Python's standard library is required.
 """
 import argparse
 import json
+import math
 import re
 import sys
 
@@ -14,6 +15,11 @@ ID_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]*$")
 DIRECTIONS = {"in", "out", "bidirectional", "unknown"}
 MEDIA = {"material", "energy", "information", "other"}
 ROLES = {"main", "recycle", "waste", "bypass", "other"}
+OBJECT_ROLES = {"instrument", "sample", "environment", "control", "junction",
+                "process", "route_stage", "decision", "failure", "terminator", "other"}
+CHANNELS = {"bulk", "pressure", "signal", "beam", "mechanical", "temporal", "other"}
+STEP_KINDS = {"operation", "decision", "branch", "merge", "terminal", "failure"}
+NON_PHYSICAL_ROLES = {"process", "route_stage", "decision", "failure", "terminator"}
 
 
 def no_duplicate_keys(pairs):
@@ -88,6 +94,21 @@ def endpoint_ref(value, path, ports, errors):
     return key
 
 
+def check_optional_text(item, field, path, errors):
+    if field in item and (not isinstance(item[field], str) or not item[field].strip()):
+        errors.append("%s: %s must be a nonempty string when supplied" % (path, field))
+
+
+def check_position(port, path, errors):
+    if "position" not in port:
+        return
+    position = port["position"]
+    if (not isinstance(position, list) or len(position) != 2
+            or any(not isinstance(value, (int, float)) or isinstance(value, bool)
+                   or not math.isfinite(value) for value in position)):
+        errors.append(path + ": position must be [x, y] with finite SVG viewBox coordinates")
+
+
 def cyclic_components(nodes, edges):
     """Return nontrivial SCCs and self-loops; any returned component is cyclic."""
     adjacency = {node: set() for node in nodes}
@@ -158,9 +179,13 @@ def validate(data):
         if not isinstance(entity.get("kind"), str) or not entity["kind"].strip():
             errors.append(path + ": kind must be nonempty")
         check_locators(entity, path, source_ids, errors)
+        check_optional_text(entity, "subsystem", path, errors)
+        object_role = entity.get("object_role")
+        if object_role is not None and object_role not in OBJECT_ROLES:
+            errors.append(path + ": object_role must be one of " + ", ".join(sorted(OBJECT_ROLES)))
         local_ports = index_items(entity.get("ports"), path + ".ports", errors)
-        if not local_ports:
-            errors.append(path + ": at least one valid port is required")
+        if not local_ports and object_role not in NON_PHYSICAL_ROLES:
+            errors.append(path + ": at least one valid port is required for a physical apparatus entity")
         for port_id, port in local_ports.items():
             key = (entity_id, port_id)
             if port_id in port_owner:
@@ -169,6 +194,9 @@ def validate(data):
                 port_owner[port_id] = entity_id
             ports[key] = port
             ppath = path + ".ports." + port_id
+            if not isinstance(port.get("label"), str) or not port["label"].strip():
+                errors.append(ppath + ": label must be nonempty")
+            check_position(port, ppath, errors)
             if port.get("direction") not in DIRECTIONS:
                 errors.append(ppath + ": direction must be one of " + ", ".join(sorted(DIRECTIONS)))
             if port.get("cardinality", "one") not in {"one", "many"}:
@@ -183,6 +211,11 @@ def validate(data):
     for connection_id, connection in connections.items():
         path = "connections." + connection_id
         check_locators(connection, path, source_ids, errors)
+        check_optional_text(connection, "kind", path, errors)
+        crosses = connection.get("crosses_subsystem", False)
+        if not isinstance(crosses, bool):
+            errors.append(path + ": crosses_subsystem must be boolean")
+            crosses = False
         endpoints = connection.get("endpoints")
         if not isinstance(endpoints, list) or len(endpoints) != 2:
             errors.append(path + ": endpoints must contain exactly two endpoints")
@@ -195,16 +228,32 @@ def validate(data):
         for ref in refs:
             if ref is not None:
                 incidence[ref] += 1
+        valid_refs = [ref for ref in refs if ref is not None]
+        subsystems = {entities[ref[0]].get("subsystem") for ref in valid_refs}
+        if len(subsystems) > 1 and not crosses:
+            errors.append(path + ": cross-subsystem connection must set crosses_subsystem:true")
         if not isinstance(connection.get("flow_required", True), bool):
             errors.append(path + ": flow_required must be boolean")
 
     flows = index_items(data.get("flows"), "flows", errors)
     flows_by_connection = {connection_id: [] for connection_id in connections}
-    flow_incidence = {key: 0 for key in ports}
+    flow_incidence = {key: set() for key in ports}
     directed_non_recycle = []
     for flow_id, flow in flows.items():
         path = "flows." + flow_id
         check_locators(flow, path, source_ids, errors)
+        check_optional_text(flow, "label", path, errors)
+        check_optional_text(flow, "condition", path, errors)
+        channel = flow.get("channel")
+        if channel is not None and channel not in CHANNELS:
+            errors.append(path + ": channel must be one of " + ", ".join(sorted(CHANNELS)))
+        bulk_transport = flow.get("bulk_transport", channel in {None, "bulk"})
+        if not isinstance(bulk_transport, bool):
+            errors.append(path + ": bulk_transport must be boolean")
+        elif channel in {"pressure", "signal", "beam", "temporal"} and bulk_transport:
+            errors.append(path + ": %s channel cannot assert bulk transport" % channel)
+        if channel == "pressure" and flow.get("medium") == "material" and flow.get("role") == "main":
+            errors.append(path + ": a pressure line alone is not evidence of main material/bulk flow")
         connection_id = flow.get("connection_id")
         if connection_id not in connections:
             errors.append(path + ": unknown connection_id " + repr(connection_id))
@@ -223,8 +272,8 @@ def validate(data):
                 errors.append(path + ": source port is not out/bidirectional (unresolved direction is not drawable)")
             if target_port.get("direction") not in {"in", "bidirectional"}:
                 errors.append(path + ": target port is not in/bidirectional (unresolved direction is not drawable)")
-            flow_incidence[source] += 1
-            flow_incidence[target] += 1
+            flow_incidence[source].add(connection_id)
+            flow_incidence[target].add(connection_id)
             if flow.get("role") != "recycle":
                 directed_non_recycle.append((source[0], target[0]))
         if flow.get("medium") not in MEDIA:
@@ -237,8 +286,8 @@ def validate(data):
         ppath = "entities.%s.ports.%s" % (entity_id, port_id)
         if port.get("required", False) and incidence.get(key, 0) == 0:
             errors.append(ppath + ": dangling required port has no connection")
-        if flow_incidence.get(key, 0) > 1 and port.get("cardinality", "one") != "many":
-            errors.append(ppath + ": split/merge incidence exceeds cardinality=one")
+        if len(flow_incidence.get(key, set())) > 1 and port.get("cardinality", "one") != "many":
+            errors.append(ppath + ": split/merge uses multiple connections but cardinality=one")
     for connection_id, connection in connections.items():
         if connection.get("flow_required", True) and not flows_by_connection[connection_id]:
             errors.append("connections." + connection_id + ": required directed flow is missing")
@@ -262,6 +311,15 @@ def validate(data):
             errors.append(path + ": numbering must be source or generated")
         if not isinstance(step.get("label"), str) or not step["label"].strip():
             errors.append(path + ": label must be nonempty")
+        step_kind = step.get("kind", "operation")
+        if step_kind not in STEP_KINDS:
+            errors.append(path + ": kind must be one of " + ", ".join(sorted(STEP_KINDS)))
+        check_optional_text(step, "condition", path, errors)
+        if step_kind == "decision" and not isinstance(step.get("condition"), str):
+            errors.append(path + ": decision step requires a source-bound condition")
+        failure_next = step.get("on_failure", [])
+        if not isinstance(failure_next, list) or not all(isinstance(item, str) for item in failure_next):
+            errors.append(path + ": on_failure must be an array of step IDs")
         for entity_id in step.get("entity_ids", []):
             if entity_id not in entities:
                 errors.append(path + ": unknown entity_id " + repr(entity_id))
@@ -276,6 +334,9 @@ def validate(data):
                 errors.append("steps." + step_id + ": unknown dependency " + repr(dependency))
             elif steps[dependency].get("number", 0) >= step.get("number", 0):
                 errors.append("steps." + step_id + ": dependency " + dependency + " must have an earlier number")
+        for target in step.get("on_failure", []):
+            if target not in steps:
+                errors.append("steps." + step_id + ": unknown on_failure step " + repr(target))
 
     known_elements = set(entities) | set(connections) | set(flows) | set(steps) | set(port_owner)
     mappings = data.get("visual_mappings")
