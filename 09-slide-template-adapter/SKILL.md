@@ -28,7 +28,7 @@ template ──inspect──▶ design tokens ──apply──▶ deck ──re
 
 ```bash
 mkdir -p /app/work /app/output
-python scripts/audit_deck.py init-result --case /input/case.json --output /app/output/result.json
+python /skills/weekly-skill/scripts/audit_deck.py init-result --case /input/case.json --output /app/output/result.json
 ```
 
 `init-result` copies `case_id` verbatim and instantiates every `output_contract` field with honest
@@ -44,9 +44,9 @@ by adding slides.
 ## 2. Fingerprint the template before touching it
 
 ```bash
-python scripts/audit_deck.py inspect-pptx --pptx /input/template.pptx \
+python /skills/weekly-skill/scripts/audit_deck.py inspect-pptx --pptx /input/template.pptx \
   --report /app/work/template_inspection.json
-python scripts/theme_tokens.py /input/template.pptx \
+python /skills/weekly-skill/scripts/theme_tokens.py /input/template.pptx \
   --output /app/output/design_tokens.json --require-aspect 1.7778
 ```
 
@@ -113,7 +113,7 @@ existing `slideLayout` relationships deliberately when adapting a starting deck.
 helper does this for a fully resolved plan:
 
 ```bash
-python scripts/apply_template.py --plan /app/output/deck_plan.json \
+python /skills/weekly-skill/scripts/apply_template.py --plan /app/output/deck_plan.json \
   --template /input/template.pptx --starting-deck /input/starting_deck.pptx \
   --output-dir /app/output --min-font-pt 12
 ```
@@ -154,10 +154,10 @@ caption/footer ≥ 11 pt. Record every approved exception with its slide number.
 ## 6. Render, then audit every page
 
 ```bash
-python scripts/render_deck.py --pptx /app/output/presentation.pptx \
+python /skills/weekly-skill/scripts/render_deck.py --pptx /app/output/presentation.pptx \
   --output-dir /app/output --expected-slides 12 --exporter auto \
   --report /app/output/render_report.json
-python scripts/audit_deck.py audit --case /input/case.json --output /app/output \
+python /skills/weekly-skill/scripts/audit_deck.py audit --case /input/case.json --output /app/output \
   --template /input/template.pptx --starting-deck /input/starting_deck.pptx \
   --expected-slides 12 --expected-seconds 720 --min-font-pt 12 \
   --report /app/output/audit_report.json
@@ -205,7 +205,7 @@ The synthetic example (two-slide deck, two-layout template, 120 s) is an **inter
 not a case**: see [examples/synthetic_minimal.md](examples/synthetic_minimal.md).
 
 ```bash
-python -m unittest discover -s tests -v
+python -m unittest discover -s /skills/weekly-skill/tests -v
 ```
 
 Tests use temporary directories and invented data. They cover deterministic adaptation, real

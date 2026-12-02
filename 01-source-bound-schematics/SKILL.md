@@ -22,7 +22,7 @@ audit → fix the IR**. Do not write SVG by hand, and do not accept a render you
 
 ```bash
 mkdir -p /app/work /app/output
-python scripts/schematic_tool.py init-result --case /input/case.json --output /app/output/result.json
+python /skills/weekly-skill/scripts/schematic_tool.py init-result --case /input/case.json --output /app/output/result.json
 ```
 
 Read `/input/task.md`, `/input/case.json`, `environment/resources.yaml` and every supplied source.
@@ -64,8 +64,8 @@ Three rules that decide most of the score:
 ## 3. Validate and render
 
 ```bash
-python scripts/schematic_tool.py validate-ir --ir /app/work/ir.json
-python scripts/schematic_tool.py render --ir /app/work/ir.json \
+python /skills/weekly-skill/scripts/schematic_tool.py validate-ir --ir /app/work/ir.json
+python /skills/weekly-skill/scripts/schematic_tool.py render --ir /app/work/ir.json \
   --out-dir /app/output --stem schematic --strict-design
 ```
 
@@ -98,7 +98,7 @@ any residual defect. "Looks good" is not an observation.
 For a revision, keep the supplied editable source and edit the copy:
 
 ```bash
-python scripts/schematic_tool.py local-edit --input /app/work/original.svg \
+python /skills/weekly-skill/scripts/schematic_tool.py local-edit --input /app/work/original.svg \
   --output /app/output/schematic.svg --element-id <id> \
   --expected-old "<current text>" --new-text "<new text>" \
   --expected-version v1 --new-version v2 \
@@ -110,8 +110,8 @@ silently overwritten. For multi-element edits, change the IR and re-render, then
 untouched:
 
 ```bash
-python scripts/schematic_tool.py verify-rerender --ir /app/work/ir.json --svg /app/output/schematic.svg
-python scripts/schematic_tool.py audit-edit --before-ir /app/work/ir.before.json \
+python /skills/weekly-skill/scripts/schematic_tool.py verify-rerender --ir /app/work/ir.json --svg /app/output/schematic.svg
+python /skills/weekly-skill/scripts/schematic_tool.py audit-edit --before-ir /app/work/ir.before.json \
   --after-ir /app/work/ir.json --before-svg /app/work/before.svg \
   --after-svg /app/output/schematic.svg --output /app/output/edit_audit.json
 ```
@@ -122,9 +122,9 @@ limited to the intended ids is the evidence that the edit was scoped.
 ## 6. Audit and deliver
 
 ```bash
-python scripts/schematic_tool.py audit-design --ir /app/work/ir.json \
+python /skills/weekly-skill/scripts/schematic_tool.py audit-design --ir /app/work/ir.json \
   --svg /app/output/schematic.svg --output /app/output/design_audit.json --strict
-python scripts/schematic_tool.py audit-result --case /input/case.json \
+python /skills/weekly-skill/scripts/schematic_tool.py audit-result --case /input/case.json \
   --result /app/output/result.json --artifact-dir /app/output
 ```
 
@@ -147,6 +147,6 @@ Deliver the editable SVG, real PNG/PDF, the IR, `source_map.json`, `design_audit
 ## Bundled example and tests
 
 `examples/synthetic/` is a **synthetic interface example, not a case and not a scientific claim**.
-`python -m unittest discover -s tests -v` exercises validation, deterministic rendering, the design
+`python -m unittest discover -s /skills/weekly-skill/tests -v` exercises validation, deterministic rendering, the design
 audit, scoped local edits and failure paths on invented data in temporary directories. A green run
 is software evidence, not a case result.

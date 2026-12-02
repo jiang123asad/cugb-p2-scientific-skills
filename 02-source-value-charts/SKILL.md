@@ -36,8 +36,8 @@ Every plotted x/category, y/value, color, and error encoding needs a mapping. Ea
 Run:
 
 ```bash
-# Resolve the installed Skill from this document's directory; no fixed install path.
-SKILL_DIR="$(python -c 'from pathlib import Path; print(Path("SKILL.md").resolve().parent)')"
+# The Skill is installed at this absolute path in the official runtime.
+SKILL_DIR="/skills/weekly-skill"
 python "$SKILL_DIR/scripts/chart_tool.py" init-result --case /input/case.json \
   --output /app/output/result.json --contract-snapshot /app/work/output_contract.snapshot.json
 python "$SKILL_DIR/scripts/validate_mapping.py" /app/output/mapping.json \

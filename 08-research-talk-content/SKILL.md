@@ -20,7 +20,7 @@ room**, **how long you have**, and **what they should be able to say afterwards*
 
 ```bash
 mkdir -p /app/work /app/output
-python scripts/audit_talk.py init-result --case /input/case.json --output /app/output/result.json
+python /skills/weekly-skill/scripts/audit_talk.py init-result --case /input/case.json --output /app/output/result.json
 ```
 
 Read `/input/task.md`, `/input/case.json`, `environment/resources.yaml` and the material. Write
@@ -105,11 +105,11 @@ Narrative rules:
 ## 5. Build, check, render
 
 ```bash
-python scripts/build_talk.py build --plan /app/work/plan.json --ledger /app/work/ledger.json \
+python /skills/weekly-skill/scripts/build_talk.py build --plan /app/work/plan.json --ledger /app/work/ledger.json \
   --qa /app/work/qa.json --template /input/template.pptx --output-dir /app/output
-python scripts/build_talk.py editorial-check --plan /app/work/plan.json \
+python /skills/weekly-skill/scripts/build_talk.py editorial-check --plan /app/work/plan.json \
   --ledger /app/work/ledger.json --qa /app/work/qa.json --report /app/output/editorial_check.json
-python scripts/render_talk.py --pptx /app/output/presentation.pptx \
+python /skills/weekly-skill/scripts/render_talk.py --pptx /app/output/presentation.pptx \
   --output-dir /app/output --expected-slides 12 --exporter auto \
   --report /app/output/render_report.json
 ```
@@ -125,7 +125,7 @@ Read the deck at thumbnail size: if a page is unreadable as a thumbnail, it is u
 ## 6. Audit and deliver
 
 ```bash
-python scripts/audit_talk.py audit --case /input/case.json --output /app/output/result.json \
+python /skills/weekly-skill/scripts/audit_talk.py audit --case /input/case.json --output /app/output/result.json \
   --expected-slides 12 --expected-seconds 720 --report /app/output/audit_report.json
 ```
 
@@ -147,5 +147,5 @@ contract field preserved.
 ## Bundled example and tests
 
 `examples/synthetic_minimal.md` is a **synthetic interface example, not a case**.
-`python -m unittest discover -s tests -v` covers planning validation, editorial checks, notes and
+`python -m unittest discover -s /skills/weekly-skill/tests -v` covers planning validation, editorial checks, notes and
 timing on invented data in temporary directories.

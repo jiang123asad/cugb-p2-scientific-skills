@@ -19,7 +19,7 @@ visual spine, very few words, and geometry that survives being shrunk to a third
 
 ```bash
 mkdir -p /app/work /app/output
-python scripts/result_contract.py write /input/case.json /app/work/fields.json /app/output/result.json \
+python /skills/weekly-skill/scripts/result_contract.py write /input/case.json /app/work/fields.json /app/output/result.json \
   --snapshot /app/work/output_contract.snapshot.json
 ```
 
@@ -54,9 +54,9 @@ Read [references/method.md](references/method.md) for the IR and the composition
 `scene.json` and render:
 
 ```bash
-python scripts/validate_ir.py /app/work/scene.json --strict
-python scripts/render_scene.py /app/work/scene.json /app/output/graphical_abstract.svg
-python scripts/export_svg.py /app/output/graphical_abstract.svg \
+python /skills/weekly-skill/scripts/validate_ir.py /app/work/scene.json --strict
+python /skills/weekly-skill/scripts/render_scene.py /app/work/scene.json /app/output/graphical_abstract.svg
+python /skills/weekly-skill/scripts/export_svg.py /app/output/graphical_abstract.svg \
   --png /app/output/graphical_abstract.png --pdf /app/output/graphical_abstract.pdf \
   --checks /app/output/export_checks.json --work-dir /app/work
 ```
@@ -94,7 +94,7 @@ Record the artifacts you opened and what you saw in `visual_inspection.json`.
 ## 5. Measure it the way a reader will
 
 ```bash
-python scripts/thumbnail_check.py /app/output/graphical_abstract.svg \
+python /skills/weekly-skill/scripts/thumbnail_check.py /app/output/graphical_abstract.svg \
   --report /app/output/thumbnail_report.json --strict
 ```
 
@@ -112,10 +112,10 @@ block or shorten a label before shrinking type.
 ## 6. Audit and deliver
 
 ```bash
-python scripts/validate_svg.py /app/output/graphical_abstract.svg \
+python /skills/weekly-skill/scripts/validate_svg.py /app/output/graphical_abstract.svg \
   --ir /app/work/scene.json --png /app/output/graphical_abstract.png \
   --pdf /app/output/graphical_abstract.pdf
-python scripts/result_contract.py check /input/case.json /app/output/result.json
+python /skills/weekly-skill/scripts/result_contract.py check /input/case.json /app/output/result.json
 ```
 
 Deliver the editable SVG, real PNG/PDF, `scene.json`, `claim.json`, `source_map.json`,
@@ -136,5 +136,5 @@ contract field preserved.
 ## Bundled example and tests
 
 `examples/synthetic_minimal.json` is a **synthetic interface example, not a case**. Run
-`python -m unittest discover -s tests -v` for validation, rendering, export-check and contract tests
+`python -m unittest discover -s /skills/weekly-skill/tests -v` for validation, rendering, export-check and contract tests
 on invented data in temporary directories.

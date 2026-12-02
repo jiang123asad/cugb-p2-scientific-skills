@@ -24,7 +24,7 @@ drawing. It fixes the grid, the port geometry, the flow routing rules and the la
 
 ```bash
 mkdir -p /app/work /app/output
-python scripts/update_result.py --case /input/case.json --result /app/output/result.json \
+python /skills/weekly-skill/scripts/update_result.py --case /input/case.json --result /app/output/result.json \
   --patch /app/work/initial_patch.json --initialize \
   --contract-snapshot /app/work/output_contract.snapshot.json
 ```
@@ -62,13 +62,13 @@ Rules that carry the score:
 ## 3. Render with the engine, then validate three contracts
 
 ```bash
-python scripts/validate_ir.py /app/work/ir.json --strict
-python scripts/render_route.py render --ir /app/work/ir.json \
+python /skills/weekly-skill/scripts/validate_ir.py /app/work/ir.json --strict
+python /skills/weekly-skill/scripts/render_route.py render --ir /app/work/ir.json \
   --svg /app/output/apparatus.svg --report /app/output/layout_report.json --strict
-python scripts/validate_svg.py /app/output/apparatus.svg --ir /app/work/ir.json \
+python /skills/weekly-skill/scripts/validate_svg.py /app/output/apparatus.svg --ir /app/work/ir.json \
   --expect-width 1200 --expect-height 800 \
   --png /app/output/apparatus.png --pdf /app/output/apparatus.pdf
-python scripts/audit_layout.py --svg /app/output/apparatus.svg --ir /app/work/ir.json \
+python /skills/weekly-skill/scripts/audit_layout.py --svg /app/output/apparatus.svg --ir /app/work/ir.json \
   --kind apparatus --report /app/output/layout_audit.json --strict
 ```
 
@@ -116,14 +116,14 @@ Open the PNG and the PDF page. The three validators cannot see these:
 Write `visual_inspection.json` with the artifacts you opened and what you saw, including defects you
 did not fix and why.
 
-If no SVG renderer is installed, `python scripts/layout_proof.py <svg> <png>` rasterises the figure
+If no SVG renderer is installed, `python /skills/weekly-skill/scripts/layout_proof.py <svg> <png>` rasterises the figure
 with text drawn as measured blocks. It proves layout, never typography: name its output
 `apparatus.layout-proof.png` and never ship it as the requested export.
 
 ## 5. Edits
 
 ```bash
-python scripts/edit_svg.py /app/output/apparatus.svg /app/work/edit_plan.json \
+python /skills/weekly-skill/scripts/edit_svg.py /app/output/apparatus.svg /app/work/edit_plan.json \
   /app/output/apparatus.v2.svg --change-log /app/output/change_log.json
 ```
 
@@ -136,8 +136,8 @@ affected groups.
 ## 6. Audit and deliver
 
 ```bash
-python scripts/verify_exports.py /app/output/export_checks.json --require-visual
-python scripts/check_result.py --case /input/case.json --result /app/output/result.json \
+python /skills/weekly-skill/scripts/verify_exports.py /app/output/export_checks.json --require-visual
+python /skills/weekly-skill/scripts/check_result.py --case /input/case.json --result /app/output/result.json \
   --artifact-dir /app/output --require apparatus.svg --require apparatus.png \
   --require apparatus.pdf --require layout_audit.json
 ```
@@ -166,9 +166,9 @@ with every contract field preserved.
 Both are **synthetic interface examples, not cases and not apparatus claims**.
 
 ```bash
-python scripts/render_route.py render --ir examples/synthetic_perfusion.json \
+python /skills/weekly-skill/scripts/render_route.py render --ir /skills/weekly-skill/examples/synthetic_perfusion.json \
   --svg /tmp/example.svg --report /tmp/example.json --strict
-python -m unittest discover -s tests -v
+python -m unittest discover -s /skills/weekly-skill/tests -v
 ```
 
 The suite covers IR validation, deterministic rendering, port anchoring, one-arrowhead flows,

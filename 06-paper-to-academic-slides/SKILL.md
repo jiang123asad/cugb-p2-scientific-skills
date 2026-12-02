@@ -21,7 +21,7 @@ like a designed object rather than a text dump.
 
 ```bash
 mkdir -p /app/work /app/output
-python scripts/result_bootstrap.py --case /input/case.json --output /app/output/result.json
+python /skills/weekly-skill/scripts/result_bootstrap.py --case /input/case.json --output /app/output/result.json
 ```
 
 Read `/input/task.md`, `/input/case.json`, `environment/resources.yaml`, the paper, every figure and
@@ -97,7 +97,7 @@ Narrative rules (these decide whether the deck reads as an argument):
 ## 4. Bind to the actual template
 
 ```bash
-python scripts/build_deck.py --plan /app/output/evidence_map.json \
+python /skills/weekly-skill/scripts/build_deck.py --plan /app/output/evidence_map.json \
   --template /input/template.pptx --output /app/output/presentation.pptx \
   --resolved-plan /app/output/evidence_map.resolved.json \
   --build-report /app/output/build_report.json
@@ -116,13 +116,13 @@ work.
 ## 5. Render, inspect every page, then gate
 
 ```bash
-python scripts/render_deck.py --pptx /app/output/presentation.pptx \
+python /skills/weekly-skill/scripts/render_deck.py --pptx /app/output/presentation.pptx \
   --pdf /app/output/presentation.pdf --preview-dir /app/output/previews \
   --record /app/output/export_record.json --dpi 150
-python scripts/quality_gate.py --plan /app/output/evidence_map.resolved.json \
+python /skills/weekly-skill/scripts/quality_gate.py --plan /app/output/evidence_map.resolved.json \
   --pptx /app/output/presentation.pptx --preview-dir /app/output/previews \
   --build-report /app/output/build_report.json --report /app/output/quality_report.json
-python scripts/evidence_matrix.py --plan /app/output/evidence_map.resolved.json \
+python /skills/weekly-skill/scripts/evidence_matrix.py --plan /app/output/evidence_map.resolved.json \
   --pptx /app/output/presentation.pptx --output /app/output/evidence_audit.json \
   --csv /app/output/evidence_matrix.csv
 ```
@@ -134,7 +134,7 @@ caption that cites the wrong panel.
 Final audit against the contract:
 
 ```bash
-python scripts/audit_presentation.py --case /input/case.json --result /app/output/result.json \
+python /skills/weekly-skill/scripts/audit_presentation.py --case /input/case.json --result /app/output/result.json \
   --pptx /app/output/presentation.pptx --template /input/template.pptx \
   --plan /app/output/evidence_map.resolved.json --pdf /app/output/presentation.pdf \
   --preview-dir /app/output/previews --font-record /app/output/font_record.json \
@@ -168,6 +168,6 @@ python scripts/audit_presentation.py --case /input/case.json --result /app/outpu
 ## Bundled example and self-test
 
 [examples/minimal-invocation.md](examples/minimal-invocation.md) shows a three-slide synthetic
-invocation. `python scripts/test_synthetic.py` exercises plan validation, layout binding, contain-fit,
+invocation. `python /skills/weekly-skill/scripts/test_synthetic.py` exercises plan validation, layout binding, contain-fit,
 notes and failure paths on invented data in a temporary directory. A passing self-test is software
 evidence, not a case result.

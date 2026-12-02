@@ -26,7 +26,7 @@ request, and a diff that proves it.**
 
 ```bash
 mkdir -p /app/work /app/output
-python scripts/result_bootstrap.py --case /input/case.json --output /app/output/result.json
+python /skills/weekly-skill/scripts/result_bootstrap.py --case /input/case.json --output /app/output/result.json
 ```
 
 Read `/input/task.md`, `/input/case.json`, `environment/resources.yaml`, the material, the template,
@@ -56,11 +56,11 @@ One claim per slide, stated in the title. Read the claim column alone: it must b
 ### A2. Build and render
 
 ```bash
-python scripts/build_deck.py --plan /app/output/evidence_map.json \
+python /skills/weekly-skill/scripts/build_deck.py --plan /app/output/evidence_map.json \
   --template /input/template.pptx --output /app/output/presentation.pptx \
   --resolved-plan /app/output/evidence_map.resolved.json \
   --build-report /app/output/build_report.json
-python scripts/render_deck.py --pptx /app/output/presentation.pptx \
+python /skills/weekly-skill/scripts/render_deck.py --pptx /app/output/presentation.pptx \
   --pdf /app/output/presentation.pdf --preview-dir /app/output/previews \
   --record /app/output/export_record.json --dpi 150
 ```
@@ -117,13 +117,13 @@ Rules:
 ### B3. Apply, diff, enforce scope
 
 ```bash
-python scripts/scoped_edit.py --baseline /input/starting_deck.pptx \
+python /skills/weekly-skill/scripts/scoped_edit.py --baseline /input/starting_deck.pptx \
   --operations /app/work/editor/operations.json \
   --work-root /app/work/editor --output-root /app/output
-python scripts/pptx_diff.py --before /input/starting_deck.pptx \
+python /skills/weekly-skill/scripts/pptx_diff.py --before /input/starting_deck.pptx \
   --after /app/output/presentation.pptx --output /app/output/deck_diff.json \
   --expect-slide 5 --enforce-scope
-python scripts/render_deck.py --pptx /app/output/presentation.pptx \
+python /skills/weekly-skill/scripts/render_deck.py --pptx /app/output/presentation.pptx \
   --pdf /app/output/presentation.pdf --preview-dir /app/output/previews \
   --record /app/output/export_record.json --dpi 150
 ```
@@ -140,7 +140,7 @@ the footer, and a moved figure collides with a caption. Then run the page QA gat
 ## 3. Audit and deliver
 
 ```bash
-python scripts/audit_presentation.py --case /input/case.json --mode edit \
+python /skills/weekly-skill/scripts/audit_presentation.py --case /input/case.json --mode edit \
   --result /app/output/result.json --pptx /app/output/presentation.pptx \
   --template /input/template.pptx --baseline /input/starting_deck.pptx \
   --version-index /app/output/version_index.json \
@@ -178,6 +178,6 @@ answer is a recorded gap, not a plausible sentence.
 ## Bundled example and self-test
 
 [examples/minimal-invocation.md](examples/minimal-invocation.md) shows a synthetic three-slide
-generation and a two-operation edit. `python scripts/test_synthetic.py` covers build, scoped edit,
+generation and a two-operation edit. `python /skills/weekly-skill/scripts/test_synthetic.py` covers build, scoped edit,
 protected-token refusal, diff enforcement and export failure on invented data in a temporary
 directory. Passing it is software evidence, not a case result.
