@@ -1,0 +1,107 @@
+{
+  "status": "candidate_not_submitted",
+  "release": "v14",
+  "date": "2026-12-02",
+  "note": "No official attempt exists for v14. Every score below is the pre-v14 historical best and is listed only as the bar a submission must beat.",
+  "submissions": [],
+  "historical_best_unchanged": [
+    {
+      "number": "01",
+      "attempt_id": 128376,
+      "score": 76.0
+    },
+    {
+      "number": "02",
+      "attempt_id": 128377,
+      "score": 80.3333
+    },
+    {
+      "number": "03",
+      "attempt_id": 125635,
+      "score": 66.3333
+    },
+    {
+      "number": "04",
+      "attempt_id": 128995,
+      "score": 76.6667
+    },
+    {
+      "number": "05",
+      "attempt_id": 125637,
+      "score": 78.0
+    },
+    {
+      "number": "06",
+      "attempt_id": 134608,
+      "score": 76.0
+    },
+    {
+      "number": "07",
+      "attempt_id": 129984,
+      "score": 76.0
+    },
+    {
+      "number": "08",
+      "attempt_id": 128999,
+      "score": 77.0
+    },
+    {
+      "number": "09",
+      "attempt_id": 128384,
+      "score": 73.6667
+    }
+  ],
+  "local_verification": {
+    "static_audit": {
+      "status": "pass",
+      "skills": 9,
+      "files": 134,
+      "errors": []
+    },
+    "synthetic_tests": {
+      "status": "9/9 pass",
+      "skipped": {
+        "08-research-talk-content": 18,
+        "09-slide-template-adapter": 13
+      },
+      "skipped_reason": "python-pptx and Pillow are absent in the build environment; the dependency-guarded modules skip instead of erroring",
+      "note": "On a machine with python-pptx and Pillow installed these modules execute in full (the v13 record in synthetic_test_report.json shows 9/9 with no skips)."
+    },
+    "per_skill_tests": {
+      "03-biological-pathway-diagrams": 37,
+      "04-apparatus-technical-routes": 70,
+      "05-graphical-abstracts": 41,
+      "09-slide-template-adapter": 10
+    },
+    "skill_03_render": {
+      "geometry_violations": 0,
+      "ir_strict": "pass",
+      "svg_validator": "pass"
+    },
+    "skill_04_render": {
+      "geometry_violations": 0,
+      "ir_strict": "pass",
+      "svg_validator": "pass",
+      "layout_audit_strict": "pass (0 errors, 0 warnings)"
+    },
+    "skill_05_gate": {
+      "status": "pass",
+      "words": 60,
+      "smallest_pt_at_170mm": 8.43,
+      "dominant_share": 0.363
+    },
+    "svg_renderer_available": false,
+    "pptx_library_available": false,
+    "skill_09_tokens": {
+      "status": "pass",
+      "tests": 10,
+      "fixture": "minimal PPTX package assembled with zipfile (presentation, master, layout, theme, slide)"
+    }
+  },
+  "unverified": [
+    "official scores for all nine skills",
+    "final glyph rendering of pathway.svg in a real SVG renderer (layout only was proofed)",
+    "python-pptx build/render paths for 06, 07, 09",
+    "template fingerprinting via inspect-pptx (dependency missing)"
+  ]
+}

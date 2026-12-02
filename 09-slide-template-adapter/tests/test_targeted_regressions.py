@@ -10,9 +10,15 @@ import zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from pptx import Presentation
-from pptx.enum.shapes import MSO_CONNECTOR
-from pptx.util import Inches
+try:
+    from pptx import Presentation
+    from pptx.enum.shapes import MSO_CONNECTOR
+    from pptx.util import Inches
+except ImportError:  # the suite skips instead of erroring in a bare environment
+    Presentation = MSO_CONNECTOR = Inches = None
+    PPTX_AVAILABLE = False
+else:
+    PPTX_AVAILABLE = True
 
 from test_production import ADAPT, INSPECT, fixture, run, write_json
 
@@ -67,6 +73,7 @@ def make_template(root: Path) -> Path:
     return path
 
 
+@unittest.skipUnless(PPTX_AVAILABLE, 'python-pptx is not installed')
 class TargetedAdapterRegressions(unittest.TestCase):
     def test_copied_shape_id_collision_is_reassigned(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

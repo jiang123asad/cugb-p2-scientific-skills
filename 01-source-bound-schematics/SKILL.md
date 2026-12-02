@@ -1,171 +1,152 @@
 ---
-name: 01-source-bound-schematics
-description: Build and edit source-traceable biological relationship schematics as layered editable SVG with real PNG/PDF exports, deterministic layout, per-element provenance and export audits; use for editable_relationship_schematic workorders involving containment, parallel, upstream, causal, or temporal relations.
+name: source-bound-schematics
+description: >-
+  Produce or revise a source-bound scientific schematic — a layered, editable SVG built from an
+  evidence-linked IR, exported to real PNG/PDF and audited for overflow, collisions, connector
+  correctness, contrast and legend-to-source agreement. Use when a task asks for a research
+  schematic, experimental workflow figure, conceptual model or mechanism-adjacent diagram that must
+  stay editable and traceable to supplied material. Do not use for statistical charts, biological
+  pathway semantics, apparatus wiring with ports, or decorative illustration with no source claim.
 ---
 
-# Source-bound relationship schematics
+# Source-bound scientific schematics
 
-## When to use
+A schematic is a claim about structure: this leads to that, this belongs inside that, this is bigger
+than that. The score lives in three places — whether the structure matches the material, whether the
+figure is legible as drawn, and whether someone else can open it and change one label.
 
-Trigger on requests to **create, revise, or repair an editable scientific relationship diagram/mechanism/flow schematic** from supplied papers, text, tables, or sketches, especially `editable_relationship_schematic`, figure03 biological materials, requests for traceable arrows/grouping, layered SVG, or SVG plus PNG/PDF and provenance.
+The tooling enforces all three, but only if you drive it in this order: **IR → render → look →
+audit → fix the IR**. Do not write SVG by hand, and do not accept a render you have not opened.
 
-Concrete triggers include: “turn these results into an editable mechanism diagram”; “fix the inhibition arrow without changing the rest of the SVG”; “show which complex contains which subunits and cite every element”; “export this sourced pathway as SVG, PNG, and PDF.”
-
-Do **not** trigger for numerical/statistical chart computation, chart-method selection, literature reviews, manuscript writing, poster/cover layout, artistic illustration, image beautification, or a bitmap-only request with no scientific relationship extraction. Do not infer a pathway merely because a source has a biological label.
-
-## Runtime contract (official execution)
-
-1. At start, read `/input/task.md`, `/input/case.json`, **every actual supplied source file**, and `/app/environment/resources.yaml` (if that path does not exist, read `environment/resources.yaml` at the documented runtime location). Enumerate files rather than trusting filenames or domain labels. Facts come only from those files. Read PDFs themselves with an available tool listed in resources; never treat a pre-extracted answer layer as authoritative.
-2. Use `/app/work` for extraction, IR drafts, hashes, and intermediates. Put only final artifacts, audits, and `result.json` in `/app/output`. In a local demonstration, substitute explicit input/work/output roots.
-3. Create `/app/output/result.json` **before extraction or rendering** with the exact `case_id`, every original `output_contract` field in its original shape, honest `status:"partial"`, uncertainties, and change/export placeholders only where the contract permits. Use `init-result`; never wait for a finished figure. Update it atomically after extraction, IR validation, rendering, and audits. Preserve fields already completed.
-4. Budget is 900 seconds and 64 model calls. At the first checkpoint (after inventory and initial result, target <=120 seconds and <=8 calls), save the source inventory and draft IR. At the second checkpoint (target <=600 seconds and <=44 calls), save a validated SVG and whatever real exports/audits are available. If time is short, finish audits and an honest partial result instead of adding detail.
-5. Final result must retain exact case identity and all contract fields, identify editable source and exports as required by that contract, and include honest status, source/evidence locators, uncertainties, per-element version/change/export records, and runtime failures. Never invent benchmark scores, native traces, source versions, software state, entities, quantities, or units.
-
-## Method
-
-### 1. Inventory and immutable source identity
-
-Record each source as `S1`, `S2`, … with its absolute runtime path, byte SHA-256, media kind, and available source version. A filename is not a version. Distinguish source version, IR version, element version, and export version. Keep the source bytes unchanged. Read the primary source figure together with its caption and the actual workorder; a caption alone cannot establish visual geometry.
-
-Before drawing, write a compact source-view brief in `/app/work`: the question the figure answers; source panel/viewpoint (plan, section, perspective, exploded, data-flow, or other); visible entities and their order; physical shapes/relative proportions that must survive; every connection's actual endpoints; exact labels/units/panel IDs; and explicit simplifications or exclusions. State `not to scale` unless proportions are supported. Do not mix views or infer occluded geometry. For a source figure, use a validated `pdf_page_region` locator (page, bounded PDF-point box, coordinate origin, hashed extraction sidecar) in addition to text quotes where available; visual review is still required because a region locator does not interpret the pixels.
-
-For UTF-8 text, use a zero-based UTF-8 byte interval `[start,end)` and exact decoded `quote`; also record one-based lines for human review. `validate-ir` recomputes hashes and slices the actual bytes. For PDF text, record the original hash and one-based page plus a page-aware extraction sidecar and exact character interval; the locator remains incomplete until the page text and quote validate. See [references/ir-and-audit.md](references/ir-and-audit.md).
-
-### 2. Extract an explicit IR, not an image prompt
-
-Create `/app/work/ir.json` following the reference schema. Separate:
-
-- **entities**: source-named objects, with stable IDs and labels;
-- **attributes**: properties of an entity, linked by `entity_id`, including value/unit only when explicitly sourced;
-- **relations**: `containment`, `parallel`, `upstream`, `causal`, or `temporal` with the exact endpoints/members and semantics in the reference;
-- **uncertainties**: missing evidence, ambiguity, contradiction, and rendering limitations, each attached to affected IDs.
-
-Every entity, attribute, and relation needs at least one validated source reference, `version`, and `change_record`. A relation endpoint must exist. Do not turn co-occurrence into causation, similarity into containment, or a sequence of paragraphs into temporal order. Keep scientific interpretation in the IR so it can be reviewed independently of drawing.
-
-If sources conflict, retain competing claims as separate claims/uncertainties; do not silently choose one. If evidence is absent, mark `missing_source` and omit the unsupported visual assertion. A tool/export crash is `runtime_failure`, not a scientific contradiction.
-
-### 3. Preserve semantics in the graphic grammar
-
-- **containment**: a closed parent boundary encloses all children; no implication of flow or causality.
-- **parallel**: members occupy an aligned set and any guide is undirected; no arrow and no invented order.
-- **upstream**: `from` is upstream of `to`; directed open arrow `from → to`, not proof of direct causation.
-- **causal**: direction is `from → to`; `polarity:"positive"` uses an arrow, `"negative"` a terminal inhibition bar, and `"unspecified"` a dashed arrow plus an uncertainty. Never convert inhibition to activation.
-- **temporal**: `from` precedes `to`; directed dashed time arrow and a time label only if sourced. Temporal order alone is not causality.
-
-Do not use decorative arrows. Keep groups, nodes, attributes, relations, labels, legend, and annotations on separate named SVG layers. Text remains SVG `<text>` (never outlined), element IDs remain stable, and source references remain in `data-*` metadata.
-
-### 4. Deterministic layout and source-preserving edit
-
-Choose the route from the evidence, not from convenience. **Geometry-led** means position, shape, view direction, containment, or relative size is scientifically meaningful: preserve those constraints with reviewed explicit `layout` boxes and source-region references; the bundled rectangles are insufficient when real silhouettes are required, so use an available native/vector editor and retain per-element IDs rather than pretending auto-layout is faithful. **Topology-led** means only entities and connections matter: automatic layout is optional and may be used as a readable baseline. Never force automatic layout on a geometry-led source.
-
-Run `render` to obtain the same geometry and SVG bytes for the same normalized IR and tool version. Automatic layout uses stable IDs, explicit semantic ranks, containment bounds, relation-aware spacing, and no randomness or wall-clock values. It is a readable baseline, not a promise of publication-quality composition. Run `audit-design` at the **actual final/reference scale** and inspect at both that scale and full size; repair reported overflow, clipped strokes, collisions, detached ports, connector ambiguity/crossings, small text/strokes, contrast, missing non-color cues, and legend/source-map gaps. Set explicit `layout` boxes only when needed. `verify-rerender` must pass on the delivered SVG, not merely on an intermediate. Internal layer/marker/legend IDs start with `_`, which cannot collide with valid scientific IDs; scientific IDs and text stay stable and editable.
-
-For an IR-driven edit request, copy the prior IR/SVG into `/app/work` and make a **targeted IR change**: retain unchanged entity IDs, source refs, layout, labels, and element versions; increment only affected element versions and append old/new values, rationale, and new evidence to their change records. Re-render exports from the revised IR and run `audit-edit` on before/after IR and SVG. It checks source hashes, unchanged scientific SVG elements, version/change-record drift, and removals. Never regenerate the whole scientific model from a screenshot, overwrite original sources, or silently delete an element that became unsupported. Record deletion in an IR `edit_record` with rationale/evidence and explain it.
-
-When the request is an **in-place native SVG wording edit**, keep the original untouched and use `local-edit` instead of rebuilding. It requires the target ID, exact expected old text and expected old version, a distinct new version, rationale/evidence, and a separate output/audit. It patches exactly one simple text node plus `data-version`, rejects zero/multiple matches and duplicate IDs, and preserves every other byte. Re-export the edited native SVG with an actually available renderer and visually inspect it. The tool does not certify the scientific justification; unsupported text remains unsupported. For geometry or multi-node edits, use the IR/`audit-edit` route or a native editor with an equivalent before/after diff.
-
-### 5. Render real deliverables and audit them
-
-The standard-library renderer writes:
-
-- `schematic.svg`: layered, XML-parseable, editable vector source with selectable text;
-- `schematic.png`: an actual zlib/PNG raster with declared pixel dimensions and RGB color;
-- `schematic.pdf`: an actual vector PDF with page geometry and parseable xref;
-- `export_audit.json`: selected renderer/version/commands, hashes, byte sizes, dimensions, per-element export records, and warnings;
-- `design_audit.json`: executable final-size overflow/clipping/collision/connector/contrast/non-color-cue/legend/source-map checks and a byte-identical rerender result.
-
-Rendering is staged: all five bundle files are published only after export and requested strict checks succeed. A failed attempt writes `<stem>.render_failure.json` and preserves the prior self-consistent bundle; do not mistake that preserved bundle for output from the failed IR. The failure record contains the attempted IR's case ID/errors when available and hashes of preserved files.
-
-`render --renderer auto` selects CairoSVG when actually importable, then a discovered `rsvg-convert`, Inkscape, or `vl-convert` executable; it records the real backend and export commands. Use an explicitly named backend to make unavailability an error. The dependency-free PNG/PDF backend is the fallback preview: it retains entity/attribute/relation labels, the shared legend mapping, uncertainty annotation, arrow/bar grammar, and canvas background, but its small bitmap/Helvetica text is not publication typography, non-ASCII or unsupported fallback text may be replaced, and PDF base fonts are **not embedded**. The audit must say so. Use only a renderer available in the declared runtime resources; never claim font embedding, visual inspection, or export success without inspecting the actual output.
-
-Validate XML, relations, source hashes/spans, layer IDs, PNG signature/IHDR/chunks, PDF header/xref/EOF, artifact existence, and final-size design. A passing structural/export/design audit is not scientific approval. Obtain requested human confirmation when the task requires it; otherwise leave it explicitly unconfirmed.
-
-## Commands and dependencies
-
-Requires Python 3.10+ standard library only for the included tools; no package installation or network access. Optional external PDF extraction/rendering tools may be used **only** when listed in the actual resources file and their real versions are recorded.
+## 1. Contract and inventory
 
 ```bash
-# Run from the directory containing this SKILL.md; resolve the actual install location.
-SKILL_DIR="$(python -c 'from pathlib import Path; print(Path("SKILL.md").resolve().parent)')"
-TOOL="$SKILL_DIR/scripts/schematic_tool.py"
-
-# Earliest deliverable; preserves the case's output_contract field skeleton.
-python "$TOOL" init-result --case /input/case.json --output /app/output/result.json
-
-# Strict IR and source-locator validation; nonzero exit on any error.
-python "$TOOL" validate-ir --ir /app/work/ir.json
-
-# Deterministic layered SVG, selected real PNG/PDF exports, and both audits.
-# final_scale = requested_final_width_pt / canvas.width (both in the same unit).
-python "$TOOL" render --ir /app/work/ir.json --out-dir /app/output --stem schematic \
-  --renderer auto --final-scale 1 --min-font-size 7 --min-stroke 0.5
-
-# Independent final-artifact gate and byte-identical rebuild check.
-python "$TOOL" audit-design --ir /app/work/ir.json --svg /app/output/schematic.svg \
-  --output /app/output/design_audit.json --final-scale 1 --strict
-python "$TOOL" verify-rerender --ir /app/work/ir.json --svg /app/output/schematic.svg \
-  --output /app/output/rerender_check.json
-
-# For an edit, retain before/after evidence and prove that untouched elements stayed unchanged.
-python "$TOOL" audit-edit --before-ir /app/work/before.ir.json --after-ir /app/work/ir.json \
-  --before-svg /app/work/before.svg --after-svg /app/output/schematic.svg \
-  --output /app/output/edit_audit.json
-
-# Optional native SVG wording edit; no input overwrite or whole-file serialization.
-# Use actual source-supported old/new text and actual element versions.
-python "$TOOL" local-edit --input /app/work/before.svg --output /app/output/schematic.svg \
-  --element-id R_CAUSE --expected-old "activates" --new-text "stimulates" \
-  --expected-version 1 --new-version 2 --rationale "source-supported wording revision" \
-  --evidence "S1 exact locator in the reviewed IR" --audit /app/output/local_edit_audit.json
-
-# Verify final contract keys, exact case_id, paths, design status, and per-element records.
-python "$TOOL" audit-result --case /input/case.json --result /app/output/result.json \
-  --artifact-dir /app/output
+mkdir -p /app/work /app/output
+python scripts/schematic_tool.py init-result --case /input/case.json --output /app/output/result.json
 ```
 
-Run commands from this Skill directory or use the installed script's absolute path. CLI errors, validation errors, missing files, and export failures exit nonzero; do not catch and relabel them as success. A minimal **entirely synthetic** input and expected structural checks are in [examples/synthetic/example.md](examples/synthetic/example.md); it is not an official case, result, whiteboard, or score.
+Read `/input/task.md`, `/input/case.json`, `environment/resources.yaml` and every supplied source.
+`init-result` preserves the exact `case_id` and instantiates every `output_contract` field with
+honest `partial` values, so a truthful result exists before any drawing. Hash each source into
+`source_inventory.json` (path, bytes, SHA-256, role, parse limits).
 
-## Final artifact and evidence gate
+Record the canvas, required formats, DPI, fonts and filenames verbatim. They are constraints, not
+suggestions: the export audit compares literals.
 
-Do not mark complete until all applicable checks have machine-readable evidence in the final output:
+## 2. Build the IR
 
-| Rubric concern | Required final evidence and action |
+The schema and its semantics are specified in [references/ir-and-audit.md](references/ir-and-audit.md);
+composition choices are in [references/composition-patterns.md](references/composition-patterns.md).
+Read both before the first IR — retrofitting structure after rendering is wasted work.
+
+What the IR must carry, at minimum:
+
+- **nodes** with a stable id, a display label, a semantic `role`, and an evidence locator
+  (source path + page/figure/table/line). No evidence, no node.
+- **groups/containers** for anything the figure claims is inside something else, with the same
+  evidence discipline as nodes.
+- **edges** with a direction and a meaning (flow, containment, dependency, feedback), not just a
+  line between two boxes.
+- **annotations** for the claims that are not geometry: a bracket, a note, a stage label, a value
+  with a unit.
+- **legend/source map** entries that connect what is drawn to where it came from.
+
+Three rules that decide most of the score:
+
+1. **Every visible element is either evidenced or explicitly marked as inferred.** Inferred elements
+   go in the result's uncertainty list, not silently into the figure.
+2. **Structure beats decoration.** If the material says A feeds B and B feeds C, the layout must read
+   left-to-right or top-to-bottom in that order. A radial arrangement of the same three boxes is a
+   different, weaker claim.
+3. **One visual variable, one meaning.** Size means magnitude, or emphasis, or nothing — never all
+   three on one figure. Colour means category, or status, or nothing.
+
+## 3. Validate and render
+
+```bash
+python scripts/schematic_tool.py validate-ir --ir /app/work/ir.json
+python scripts/schematic_tool.py render --ir /app/work/ir.json \
+  --out-dir /app/output --stem schematic --strict-design
+```
+
+`render` writes the layered SVG, the real PNG/PDF (via a discovered renderer), the design audit and
+the export record. `--strict-design` fails on any overflow, collision, connector error, contrast
+failure or legend/source mismatch — fix the IR, then re-render. Never relax the thresholds to get a
+green run.
+
+The renderer is discovered (`cairosvg`, `rsvg-convert`, `inkscape`, `vl-convert`) and falls back
+explicitly; a fallback render is recorded as such in the export checks, and the result says so.
+
+## 4. Look at the figure
+
+Open the PNG and the rendered PDF page. The audit cannot see these:
+
+| Look for | Typical cause in the IR |
 |---|---|
-| Task completion | Re-read `task.md` and `output_contract`; map every requested panel, relation, annotation, format, and edit to an existing file and element ID. Run `audit-result`; retain missing work as `partial`. |
-| Correctness | Compare each visible entity/relation/direction/polarity/attribute to the validated IR quote; run `validate-ir` and inspect final PNG/PDF. A layout pass never overrides wrong semantics. |
-| Completeness | Check all required layers, legend entries, labels, sourced units, panel IDs, uncertainties, and exports. `audit-design` must have no error; disclose unrequested or unsupported elements rather than padding. |
-| Verifiability | Deliver `ir.json` only if permitted, exact source text/region refs, per-element versions/change/export records, renderer commands, artifact hashes, `design_audit.json`, `rerender_check.json`, and `edit_audit.json` or `local_edit_audit.json` for edits. |
-| Use gain and efficiency | When comparison evidence is requested, rerun the same frozen input/canvas/export settings and record actual elapsed time, manual repair count, and before/after hashes. Do not claim a gain, score, or baseline without an actual run. Prefer targeted IR edits over redrawing. |
-| Final visual quality | Inspect at requested physical/pixel size for reading order, alignment, whitespace, arrow attachment/crossings, clipping, font substitution/tofu, contrast, and distinguishability without color. Repair and rerun **all** affected audits. |
+| A label that fits its box but reads badly (all caps, no hierarchy) | label style not set per role |
+| Two arrows that look like one path when they are two | edges sharing an anchor |
+| A container whose contents do not look contained | group padding too small |
+| A legend that explains the colours but not the shapes | mapping missing a channel |
+| Empty half-canvas | content not distributed across the declared canvas |
+| A figure that would not survive A4 print | `--final-scale` not set for the target size |
 
-Version every rerender with IR/source/SVG/PNG/PDF SHA-256, tool/renderer versions, actual command, status, and unresolved defects. Never use timestamps, random IDs, or fabricated environment fields to fill gaps.
+Record what you opened and what you saw in `visual_inspection.json`, with concrete observations and
+any residual defect. "Looks good" is not an observation.
 
-## Result and failure handling
+## 5. Edits: change one thing, prove it
 
-Use `status:"complete"` only when required source validation, editable source, requested exports, and audits all pass. Use `partial` when some useful artifacts exist but evidence, confirmation, or exports remain incomplete. Use `failed` when no requested artifact can be produced. Within uncertainties/failures use distinct kinds:
+For a revision, keep the supplied editable source and edit the copy:
 
-- `missing_source`: absent input, unsupported entity/relation/attribute, or unverifiable locator;
-- `contradiction`: incompatible sourced statements, with both locators preserved;
-- `runtime_failure`: parser/renderer/filesystem/tool failure, with actual command/error and completed artifacts retained.
+```bash
+python scripts/schematic_tool.py local-edit --input /app/work/original.svg \
+  --output /app/output/schematic.svg --element-id <id> \
+  --expected-old "<current text>" --new-text "<new text>" \
+  --expected-version v1 --new-version v2 \
+  --rationale "<why>" --evidence "<source locator>" --audit /app/output/edit_audit.json
+```
 
-Do not convert one category into another. Do not hide a failure by deleting earlier partial output. Write result updates to a temporary file in `/app/work`, then replace `result.json` atomically. After a failed staged render, retain its `<stem>.render_failure.json` as a runtime failure and keep result paths pointed only to the preserved bundle whose hashes/version you have verified; never assign the attempted IR's status to stale artifacts. Report exact unresolved element IDs and avoid unsupported numerical precision or units.
+`local-edit` refuses when the current text or version does not match, so a stale target cannot be
+silently overwritten. For multi-element edits, change the IR and re-render, then prove the rest is
+untouched:
 
-## Rubric gate and case router
+```bash
+python scripts/schematic_tool.py verify-rerender --ir /app/work/ir.json --svg /app/output/schematic.svg
+python scripts/schematic_tool.py audit-edit --before-ir /app/work/ir.before.json \
+  --after-ir /app/work/ir.json --before-svg /app/work/before.svg \
+  --after-svg /app/output/schematic.svg --output /app/output/edit_audit.json
+```
 
-Read [references/composition-patterns.md](references/composition-patterns.md) before composing.
+A byte-identical re-render from unchanged IR is the evidence that the tool is deterministic; a diff
+limited to the intended ids is the evidence that the edit was scoped.
 
-Route the case: **create** → evidence ledger/IR → layout → editable SVG → exports; **edit** → preserve IDs, source references and unaffected geometry, change only requested elements; **repair** → audit the existing figure first, fix the smallest evidence-supported set, then rerender. A case may combine routes.
+## 6. Audit and deliver
 
-Score the final deliverable against the public dimensions before claiming completion:
+```bash
+python scripts/schematic_tool.py audit-design --ir /app/work/ir.json \
+  --svg /app/output/schematic.svg --output /app/output/design_audit.json --strict
+python scripts/schematic_tool.py audit-result --case /input/case.json \
+  --result /app/output/result.json --artifact-dir /app/output
+```
 
-- **Actual effect (40):** exact requested files/formats, source-correct entities/relations/values, complete labels/units/legend/panel identifiers, and a source→element→export trace.
-- **Use gain (25):** deterministic rebuild, targeted edits, and design/export audits reduce redraw work; record actual commands and hashes, and never claim a baseline comparison that was not run.
-- **Innovation (15):** the explicit IR, semantic relation grammar, source-locator validation, and export audit are the differentiators—demonstrate them in artifacts.
-- **Reliability (10):** distinguish missing source, contradiction, and tool failure; preserve partial outputs and real exit codes.
-- **Ecosystem (10):** reusable composition patterns, commands, dependencies, synthetic example, and known limits are present.
+Deliver the editable SVG, real PNG/PDF, the IR, `source_map.json`, `design_audit.json`,
+`export_checks.json`, `visual_inspection.json`, `change_log.json`, `versions.json` and an updated
+`result.json` whose every contract field is preserved and whose paths all exist.
 
-If an actual-effect item is missing, fix it before adding polish. A green structural audit is not scientific approval.
+## Failure handling
 
-## Limits and self-check
+| Situation | Do |
+|---|---|
+| Source missing or unreadable | State what is missing; deliver the evidenced subset; mark partial |
+| Structure ambiguous in the material | Draw the supported reading, list the alternative in `uncertainties` |
+| IR validation fails | Fix the claim or the locator; never delete the evidence requirement |
+| Design audit fails | Change the IR (size, grouping, label length), re-render; never lower thresholds |
+| No renderer available | Keep the SVG, report the export as blocked, do not fabricate a preview |
+| Canvas too small for the content | Reduce content to what the canvas can hold legibly, or report the conflict |
+| Supplied source is raster only | Disclose that editability cannot be recovered; trace only evidenced additions |
 
-The included renderer supports the five relation types above and simple rectangular schematics; it does not perform scientific inference, statistical plotting, OCR, PDF text extraction, advanced path routing, CMYK conversion, font discovery/embedding, or journal-specific compliance certification. `local-edit` is deliberately limited to one unambiguous simple SVG text node and its version; it does not edit arbitrary paths, nested `tspan` structures, geometry, or Office files. Complex figures may need explicit layout, a native vector editor, and an available external renderer. A non-ASCII fallback preview must carry a warning even when files are structurally valid. Final self-check: exact case/contract, source view and simplifications stated, all elements sourced, all relations semantically correct, original sources unchanged, deterministic rebuild, targeted edit history, editable text/layers, real exports opened or structurally inspected, and uncertainties/status synchronized.
+## Bundled example and tests
+
+`examples/synthetic/` is a **synthetic interface example, not a case and not a scientific claim**.
+`python -m unittest discover -s tests -v` exercises validation, deterministic rendering, the design
+audit, scoped local edits and failure paths on invented data in temporary directories. A green run
+is software evidence, not a case result.

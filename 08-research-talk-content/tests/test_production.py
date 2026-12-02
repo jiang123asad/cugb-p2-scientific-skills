@@ -16,7 +16,13 @@ from types import SimpleNamespace
 from unittest import mock
 from xml.etree import ElementTree as ET
 
-from pptx import Presentation
+try:
+    from pptx import Presentation
+except ImportError:  # the suite skips instead of erroring in a bare environment
+    Presentation = None
+    PPTX_AVAILABLE = False
+else:
+    PPTX_AVAILABLE = True
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "scripts" / "build_talk.py"
@@ -104,6 +110,7 @@ def audit_fixture(output: Path, case: Path) -> subprocess.CompletedProcess[str]:
     return run([sys.executable, AUDIT, "audit", "--case", case, "--output", output, "--expected-slides", 2, "--expected-seconds", 120, "--report", output / "audit_report.json"])
 
 
+@unittest.skipUnless(PPTX_AVAILABLE, 'python-pptx is not installed')
 class TalkProductionTests(unittest.TestCase):
     def test_init_result_ignores_completion_and_nonexistent_artifact_defaults(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

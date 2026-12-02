@@ -2,78 +2,126 @@
   "schema_version": "1.0",
   "case_id": "SYNTHETIC-MINIMAL-NOT-A-CASE",
   "synthetic": true,
-  "example_notice": "SYNTHETIC MINIMAL EXAMPLE — NOT AN OFFICIAL CASE, REAL BIOLOGICAL CLAIM, OR RESULT. All names, source locators, and assertions are fictional interface data.",
+  "example_notice": "SYNTHETIC MINIMAL EXAMPLE - NOT AN OFFICIAL CASE, REAL BIOLOGICAL CLAIM, OR RESULT. Every name, locator and assertion below is fictional interface data.",
+  "title": "Synthetic receptor-to-transcription cascade (interface example only)",
   "canvas": {
-    "width": "800",
-    "height": "500",
-    "viewBox": "0 0 800 500"
+    "width": "1200",
+    "height": "820",
+    "viewBox": "0 0 1200 820"
   },
   "sources": [
     {
       "id": "src-synthetic",
       "path": "examples/synthetic_minimal.json#synthetic-statements",
       "kind": "synthetic_text",
-      "version": "synthetic-v1"
+      "version": "synthetic-v2"
     }
   ],
   "entities": [
     {
-      "id": "outside",
-      "label": "SYNTHETIC extracellular region",
+      "id": "extracellular",
+      "label": "Extracellular space",
       "kind": "compartment",
       "evidence": [
         {
           "source_id": "src-synthetic",
-          "locator": "Synthetic statement S1: fictional receptor spans the fictional membrane."
+          "locator": "S1: the fictional ligand is outside the fictional cell."
         }
       ]
     },
     {
       "id": "membrane",
-      "label": "SYNTHETIC membrane",
+      "label": "Plasma membrane",
       "kind": "membrane",
       "evidence": [
         {
           "source_id": "src-synthetic",
-          "locator": "Synthetic statement S1: fictional receptor spans the fictional membrane."
+          "locator": "S1: the fictional receptor spans the fictional plasma membrane."
         }
       ]
     },
     {
       "id": "cytosol",
-      "label": "SYNTHETIC cytosol",
+      "label": "Cytosol",
       "kind": "compartment",
       "evidence": [
         {
           "source_id": "src-synthetic",
-          "locator": "Synthetic statement S2: fictional protein B is in the fictional cytosol."
+          "locator": "S2: the fictional adaptor and kinases are cytosolic."
         }
       ]
     },
     {
-      "id": "receptor-a",
-      "label": "SYNTH_RECEPTOR_A",
+      "id": "nucleus",
+      "label": "Nucleus",
+      "kind": "compartment",
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "S4: the fictional transcription factor and gene are nuclear."
+        }
+      ]
+    },
+    {
+      "id": "ligand-s",
+      "label": "SYN_LIGAND_S",
+      "kind": "small_molecule",
+      "names": [
+        {
+          "value": "SYN_LIGAND_S",
+          "name_type": "preferred",
+          "evidence": [
+            {
+              "source_id": "src-synthetic",
+              "locator": "S1: the fictional ligand is named SYN_LIGAND_S."
+            }
+          ]
+        }
+      ],
+      "species": [
+        {
+          "name": "Synthetic species (not a real taxon)",
+          "taxon_id": null,
+          "evidence": [
+            {
+              "source_id": "src-synthetic",
+              "locator": "S1: all entities belong to a fictional non-biological species."
+            }
+          ]
+        }
+      ],
+      "identifiers": [],
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "S1: the fictional ligand is outside the fictional cell."
+        }
+      ]
+    },
+    {
+      "id": "receptor-r",
+      "label": "SYN_RECEPTOR_R",
       "kind": "receptor",
       "names": [
         {
-          "value": "SYNTH_RECEPTOR_A",
+          "value": "SYN_RECEPTOR_R",
           "name_type": "preferred",
           "evidence": [
             {
               "source_id": "src-synthetic",
-              "locator": "Synthetic statement S1: fictional receptor name SYNTH_RECEPTOR_A."
+              "locator": "S1: the fictional receptor is named SYN_RECEPTOR_R."
             }
           ]
         }
       ],
       "species": [
         {
-          "name": "Synthetic species — not a real taxon",
+          "name": "Synthetic species (not a real taxon)",
           "taxon_id": null,
           "evidence": [
             {
               "source_id": "src-synthetic",
-              "locator": "Synthetic statement S1: all entities belong to a non-biological fictional species."
+              "locator": "S1: all entities belong to a fictional non-biological species."
             }
           ]
         }
@@ -82,34 +130,34 @@
       "evidence": [
         {
           "source_id": "src-synthetic",
-          "locator": "Synthetic statement S1: fictional receptor spans the fictional membrane."
+          "locator": "S1: the fictional receptor spans the fictional plasma membrane."
         }
       ]
     },
     {
-      "id": "protein-b",
-      "label": "SYNTH_PROTEIN_B",
+      "id": "adaptor-a",
+      "label": "SYN_ADAPTOR_A",
       "kind": "protein",
       "names": [
         {
-          "value": "SYNTH_PROTEIN_B",
+          "value": "SYN_ADAPTOR_A",
           "name_type": "preferred",
           "evidence": [
             {
               "source_id": "src-synthetic",
-              "locator": "Synthetic statement S2: fictional protein name SYNTH_PROTEIN_B."
+              "locator": "S2: the fictional adaptor is named SYN_ADAPTOR_A."
             }
           ]
         }
       ],
       "species": [
         {
-          "name": "Synthetic species — not a real taxon",
+          "name": "Synthetic species (not a real taxon)",
           "taxon_id": null,
           "evidence": [
             {
               "source_id": "src-synthetic",
-              "locator": "Synthetic statement S2: all entities belong to a non-biological fictional species."
+              "locator": "S2: all entities belong to a fictional non-biological species."
             }
           ]
         }
@@ -118,90 +166,559 @@
       "evidence": [
         {
           "source_id": "src-synthetic",
-          "locator": "Synthetic statement S2: fictional receptor activates fictional protein B."
+          "locator": "S2: the fictional adaptor is cytosolic."
+        }
+      ]
+    },
+    {
+      "id": "kinase-k",
+      "label": "SYN_KINASE_K",
+      "kind": "protein",
+      "names": [
+        {
+          "value": "SYN_KINASE_K",
+          "name_type": "preferred",
+          "evidence": [
+            {
+              "source_id": "src-synthetic",
+              "locator": "S2: the fictional kinase is named SYN_KINASE_K."
+            }
+          ]
+        }
+      ],
+      "species": [
+        {
+          "name": "Synthetic species (not a real taxon)",
+          "taxon_id": null,
+          "evidence": [
+            {
+              "source_id": "src-synthetic",
+              "locator": "S2: all entities belong to a fictional non-biological species."
+            }
+          ]
+        }
+      ],
+      "identifiers": [],
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "S2: the fictional kinase is cytosolic."
+        }
+      ]
+    },
+    {
+      "id": "kinase-k2",
+      "label": "SYN_KINASE_K2",
+      "kind": "protein",
+      "names": [
+        {
+          "value": "SYN_KINASE_K2",
+          "name_type": "preferred",
+          "evidence": [
+            {
+              "source_id": "src-synthetic",
+              "locator": "S3: the fictional second kinase is named SYN_KINASE_K2."
+            }
+          ]
+        }
+      ],
+      "species": [
+        {
+          "name": "Synthetic species (not a real taxon)",
+          "taxon_id": null,
+          "evidence": [
+            {
+              "source_id": "src-synthetic",
+              "locator": "S3: all entities belong to a fictional non-biological species."
+            }
+          ]
+        }
+      ],
+      "identifiers": [],
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "S3: the fictional kinase also activates a second kinase."
+        }
+      ]
+    },
+    {
+      "id": "repressor-i",
+      "label": "SYN_REPRESSOR_I",
+      "kind": "protein",
+      "names": [
+        {
+          "value": "SYN_REPRESSOR_I",
+          "name_type": "preferred",
+          "evidence": [
+            {
+              "source_id": "src-synthetic",
+              "locator": "S5: the fictional repressor is named SYN_REPRESSOR_I."
+            }
+          ]
+        }
+      ],
+      "species": [
+        {
+          "name": "Synthetic species (not a real taxon)",
+          "taxon_id": null,
+          "evidence": [
+            {
+              "source_id": "src-synthetic",
+              "locator": "S5: all entities belong to a fictional non-biological species."
+            }
+          ]
+        }
+      ],
+      "identifiers": [],
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "S5: the fictional repressor is cytosolic."
+        }
+      ]
+    },
+    {
+      "id": "tf-t",
+      "label": "SYN_TF_T",
+      "kind": "protein",
+      "names": [
+        {
+          "value": "SYN_TF_T",
+          "name_type": "preferred",
+          "evidence": [
+            {
+              "source_id": "src-synthetic",
+              "locator": "S4: the fictional transcription factor is named SYN_TF_T."
+            }
+          ]
+        }
+      ],
+      "species": [
+        {
+          "name": "Synthetic species (not a real taxon)",
+          "taxon_id": null,
+          "evidence": [
+            {
+              "source_id": "src-synthetic",
+              "locator": "S4: all entities belong to a fictional non-biological species."
+            }
+          ]
+        }
+      ],
+      "identifiers": [],
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "S4: the fictional transcription factor is nuclear."
+        }
+      ]
+    },
+    {
+      "id": "gene-g",
+      "label": "SYN_GENE_G",
+      "kind": "gene",
+      "names": [
+        {
+          "value": "SYN_GENE_G",
+          "name_type": "preferred",
+          "evidence": [
+            {
+              "source_id": "src-synthetic",
+              "locator": "S4: the fictional gene is named SYN_GENE_G."
+            }
+          ]
+        }
+      ],
+      "species": [
+        {
+          "name": "Synthetic species (not a real taxon)",
+          "taxon_id": null,
+          "evidence": [
+            {
+              "source_id": "src-synthetic",
+              "locator": "S4: all entities belong to a fictional non-biological species."
+            }
+          ]
+        }
+      ],
+      "identifiers": [],
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "S4: the fictional gene is nuclear."
         }
       ]
     }
   ],
   "locations": [
     {
-      "id": "location-receptor-a",
-      "entity_id": "receptor-a",
+      "id": "loc-ligand",
+      "entity_id": "ligand-s",
+      "location_id": "extracellular",
+      "relation": "within",
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "S1: the ligand is in the extracellular space."
+        }
+      ]
+    },
+    {
+      "id": "loc-receptor",
+      "entity_id": "receptor-r",
       "location_id": "membrane",
       "relation": "integral_membrane",
       "evidence": [
         {
           "source_id": "src-synthetic",
-          "locator": "Synthetic statement S1: fictional receptor spans the fictional membrane."
+          "locator": "S1: the receptor spans the plasma membrane."
         }
       ]
     },
     {
-      "id": "location-protein-b",
-      "entity_id": "protein-b",
+      "id": "loc-adaptor",
+      "entity_id": "adaptor-a",
       "location_id": "cytosol",
       "relation": "within",
       "evidence": [
         {
           "source_id": "src-synthetic",
-          "locator": "Synthetic statement S2: fictional protein B is in the fictional cytosol."
+          "locator": "S2: the adaptor is cytosolic."
+        }
+      ]
+    },
+    {
+      "id": "loc-kinase",
+      "entity_id": "kinase-k",
+      "location_id": "cytosol",
+      "relation": "within",
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "S2: the kinase is cytosolic."
+        }
+      ]
+    },
+    {
+      "id": "loc-kinase2",
+      "entity_id": "kinase-k2",
+      "location_id": "cytosol",
+      "relation": "within",
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "S3: the second kinase is cytosolic."
+        }
+      ]
+    },
+    {
+      "id": "loc-repressor",
+      "entity_id": "repressor-i",
+      "location_id": "cytosol",
+      "relation": "within",
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "S5: the repressor is cytosolic."
+        }
+      ]
+    },
+    {
+      "id": "loc-tf",
+      "entity_id": "tf-t",
+      "location_id": "nucleus",
+      "relation": "within",
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "S4: the transcription factor is nuclear."
+        }
+      ]
+    },
+    {
+      "id": "loc-gene",
+      "entity_id": "gene-g",
+      "location_id": "nucleus",
+      "relation": "within",
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "S4: the gene is nuclear."
         }
       ]
     }
   ],
   "edges": [
     {
-      "id": "activation-a-b",
+      "id": "e-bind",
+      "kind": "binding",
+      "source": "ligand-s",
+      "target": "receptor-r",
+      "directed": false,
+      "direction": "undirected",
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "S1: the fictional ligand binds the fictional receptor."
+        }
+      ]
+    },
+    {
+      "id": "e-act-rec-adaptor",
       "kind": "activation",
-      "source": "receptor-a",
-      "target": "protein-b",
+      "source": "receptor-r",
+      "target": "adaptor-a",
       "directed": true,
       "direction": "source_to_target",
       "evidence": [
         {
           "source_id": "src-synthetic",
-          "locator": "Synthetic statement S3: fictional receptor A activates fictional protein B; direction A to B."
+          "locator": "S2: the receptor activates the adaptor; direction receptor to adaptor."
+        }
+      ]
+    },
+    {
+      "id": "e-act-adaptor-kinase",
+      "kind": "activation",
+      "source": "adaptor-a",
+      "target": "kinase-k",
+      "directed": true,
+      "direction": "source_to_target",
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "S2: the adaptor activates the kinase; direction adaptor to kinase."
+        }
+      ]
+    },
+    {
+      "id": "e-act-kinase-k2",
+      "kind": "activation",
+      "source": "kinase-k",
+      "target": "kinase-k2",
+      "directed": true,
+      "direction": "source_to_target",
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "S3: the kinase activates a second kinase; direction kinase to second kinase."
+        }
+      ]
+    },
+    {
+      "id": "e-act-kinase-tf",
+      "kind": "activation",
+      "source": "kinase-k",
+      "target": "tf-t",
+      "directed": true,
+      "direction": "source_to_target",
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "S4: the kinase activates the transcription factor."
+        }
+      ]
+    },
+    {
+      "id": "e-phos-kinase-adaptor",
+      "kind": "modification",
+      "source": "kinase-k",
+      "target": "adaptor-a",
+      "directed": true,
+      "direction": "source_to_target",
+      "modification": {
+        "type": "phosphorylation",
+        "site": null,
+        "evidence": [
+          {
+            "source_id": "src-synthetic",
+            "locator": "S3: the kinase phosphorylates the adaptor."
+          }
+        ]
+      },
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "S3: the kinase phosphorylates the adaptor."
+        }
+      ]
+    },
+    {
+      "id": "e-act-tf-repressor",
+      "kind": "activation",
+      "source": "tf-t",
+      "target": "repressor-i",
+      "directed": true,
+      "direction": "source_to_target",
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "S5: the transcription factor activates the repressor."
+        }
+      ]
+    },
+    {
+      "id": "e-inh-repressor-kinase",
+      "kind": "inhibition",
+      "source": "repressor-i",
+      "target": "kinase-k",
+      "directed": true,
+      "direction": "source_to_target",
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "S5: the repressor inhibits the kinase."
+        }
+      ]
+    },
+    {
+      "id": "e-act-tf-gene",
+      "kind": "activation",
+      "source": "tf-t",
+      "target": "gene-g",
+      "directed": true,
+      "direction": "source_to_target",
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "S4: the transcription factor activates the gene."
         }
       ]
     }
   ],
   "topology": {
     "main_path": [
-      "activation-a-b"
+      "e-bind",
+      "e-act-rec-adaptor",
+      "e-act-adaptor-kinase",
+      "e-act-kinase-tf",
+      "e-act-tf-gene"
     ],
-    "branches": [],
-    "feedback_loops": []
+    "branches": [
+      {
+        "id": "branch-k2",
+        "origin_entity_id": "kinase-k",
+        "edge_ids": [
+          "e-act-kinase-k2",
+          "e-act-kinase-tf"
+        ],
+        "evidence": [
+          {
+            "source_id": "src-synthetic",
+            "locator": "S3: the kinase drives two parallel outputs."
+          }
+        ]
+      }
+    ],
+    "feedback_loops": [
+      {
+        "id": "loop-repressor",
+        "edge_ids": [
+          "e-act-kinase-tf",
+          "e-act-tf-repressor",
+          "e-inh-repressor-kinase"
+        ],
+        "sense": "negative",
+        "evidence": [
+          {
+            "source_id": "src-synthetic",
+            "locator": "S5: the three statements form a closed negative loop."
+          }
+        ]
+      }
+    ]
   },
   "visual_mappings": [
     {
-      "id": "map-mechanism",
+      "id": "map-activation",
       "target_type": "edge",
       "target_ids": [
-        "activation-a-b"
+        "e-act-rec-adaptor",
+        "e-act-adaptor-kinase",
+        "e-act-kinase-k2",
+        "e-act-kinase-tf",
+        "e-act-tf-repressor",
+        "e-act-tf-gene"
       ],
       "channel": "marker",
-      "legend_title": "Synthetic mechanism semantics",
+      "legend_title": "Interaction semantics",
       "legend_items": [
         {
           "id": "legend-activation",
           "value": "activation",
-          "label": "Synthetic activation (A to B)",
+          "label": "Activation",
           "visual": {
             "marker_end": "arrow",
-            "stroke": "#1f2937",
+            "stroke": "#1F6F43",
             "data-marker-shape": "arrow"
           }
         }
       ],
       "data": [
         {
-          "target_id": "activation-a-b",
+          "target_id": "e-act-rec-adaptor",
           "value": "activation",
           "unit": null,
           "evidence": [
             {
               "source_id": "src-synthetic",
-              "locator": "Synthetic statement S3: categorical value activation; no numeric quantity or unit."
+              "locator": "S2-S4: activation statements."
+            }
+          ]
+        },
+        {
+          "target_id": "e-act-adaptor-kinase",
+          "value": "activation",
+          "unit": null,
+          "evidence": [
+            {
+              "source_id": "src-synthetic",
+              "locator": "S2-S4: activation statements."
+            }
+          ]
+        },
+        {
+          "target_id": "e-act-kinase-k2",
+          "value": "activation",
+          "unit": null,
+          "evidence": [
+            {
+              "source_id": "src-synthetic",
+              "locator": "S2-S4: activation statements."
+            }
+          ]
+        },
+        {
+          "target_id": "e-act-kinase-tf",
+          "value": "activation",
+          "unit": null,
+          "evidence": [
+            {
+              "source_id": "src-synthetic",
+              "locator": "S2-S4: activation statements."
+            }
+          ]
+        },
+        {
+          "target_id": "e-act-tf-repressor",
+          "value": "activation",
+          "unit": null,
+          "evidence": [
+            {
+              "source_id": "src-synthetic",
+              "locator": "S2-S4: activation statements."
+            }
+          ]
+        },
+        {
+          "target_id": "e-act-tf-gene",
+          "value": "activation",
+          "unit": null,
+          "evidence": [
+            {
+              "source_id": "src-synthetic",
+              "locator": "S2-S4: activation statements."
             }
           ]
         }
@@ -219,10 +736,167 @@
       "evidence": [
         {
           "source_id": "src-synthetic",
-          "locator": "Synthetic statement S3: activation is shown with a source-to-target arrow."
+          "locator": "S2: activation is drawn as a plain arrow."
+        }
+      ]
+    },
+    {
+      "id": "map-inhibition",
+      "target_type": "edge",
+      "target_ids": [
+        "e-inh-repressor-kinase"
+      ],
+      "channel": "marker",
+      "legend_title": "Interaction semantics",
+      "legend_items": [
+        {
+          "id": "legend-inhibition",
+          "value": "inhibition",
+          "label": "Inhibition",
+          "visual": {
+            "marker_end": "bar",
+            "stroke": "#A32B2B",
+            "data-marker-shape": "bar"
+          }
+        }
+      ],
+      "data": [
+        {
+          "target_id": "e-inh-repressor-kinase",
+          "value": "inhibition",
+          "unit": null,
+          "evidence": [
+            {
+              "source_id": "src-synthetic",
+              "locator": "S5: inhibition statement."
+            }
+          ]
+        }
+      ],
+      "scale": {
+        "type": "categorical",
+        "domain": [
+          "inhibition"
+        ],
+        "range": [
+          "bar"
+        ],
+        "unit": null
+      },
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "S5: inhibition is drawn as a bar terminal."
+        }
+      ]
+    },
+    {
+      "id": "map-binding",
+      "target_type": "edge",
+      "target_ids": [
+        "e-bind"
+      ],
+      "channel": "stroke",
+      "legend_title": "Interaction semantics",
+      "legend_items": [
+        {
+          "id": "legend-binding",
+          "value": "binding",
+          "label": "Binding (no direction)",
+          "visual": {
+            "stroke": "#4A5568"
+          }
+        }
+      ],
+      "data": [
+        {
+          "target_id": "e-bind",
+          "value": "binding",
+          "unit": null,
+          "evidence": [
+            {
+              "source_id": "src-synthetic",
+              "locator": "S1: binding statement without direction."
+            }
+          ]
+        }
+      ],
+      "scale": {
+        "type": "categorical",
+        "domain": [
+          "binding"
+        ],
+        "range": [
+          "#4A5568"
+        ],
+        "unit": null
+      },
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "S1: binding is drawn as an unmarked line."
+        }
+      ]
+    },
+    {
+      "id": "map-modification",
+      "target_type": "edge",
+      "target_ids": [
+        "e-phos-kinase-adaptor"
+      ],
+      "channel": "marker",
+      "legend_title": "Interaction semantics",
+      "legend_items": [
+        {
+          "id": "legend-phosphorylation",
+          "value": "modification",
+          "label": "Phosphorylation",
+          "visual": {
+            "marker_end": "diamond",
+            "stroke": "#6B46C1"
+          }
+        }
+      ],
+      "data": [
+        {
+          "target_id": "e-phos-kinase-adaptor",
+          "value": "modification",
+          "unit": null,
+          "evidence": [
+            {
+              "source_id": "src-synthetic",
+              "locator": "S3: phosphorylation statement."
+            }
+          ]
+        }
+      ],
+      "scale": {
+        "type": "categorical",
+        "domain": [
+          "modification"
+        ],
+        "range": [
+          "diamond"
+        ],
+        "unit": null
+      },
+      "evidence": [
+        {
+          "source_id": "src-synthetic",
+          "locator": "S3: phosphorylation is drawn as an open diamond."
         }
       ]
     }
   ],
-  "uncertainties": []
+  "uncertainties": [
+    {
+      "id": "unc-loop-sign",
+      "subject_type": "case",
+      "subject_id": "SYNTHETIC-MINIMAL-NOT-A-CASE",
+      "description": "Synthetic example only; the fictional loop sign is illustrative.",
+      "status": "open",
+      "impact": "No real mechanism is asserted by this file.",
+      "human_confirmation_required": false
+    }
+  ]
 }

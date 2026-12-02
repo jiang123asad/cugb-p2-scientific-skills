@@ -11,9 +11,15 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from PIL import Image
-from pptx import Presentation
-from pptx.util import Inches
+try:
+    from PIL import Image
+    from pptx import Presentation
+    from pptx.util import Inches
+except ImportError:  # the suite skips instead of erroring in a bare environment
+    Image = Presentation = Inches = None
+    OFFICE_AVAILABLE = False
+else:
+    OFFICE_AVAILABLE = True
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPT = ROOT / "scripts" / "apply_template.py"
@@ -68,6 +74,7 @@ def fixture(root: Path) -> tuple[Path, Path, Path, Path]:
     return template, starting, plan, image_path
 
 
+@unittest.skipUnless(OFFICE_AVAILABLE, 'python-pptx and Pillow are not installed')
 class AdapterProductionTests(unittest.TestCase):
     def test_real_inheritance_preservation_contain_fit_and_determinism(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

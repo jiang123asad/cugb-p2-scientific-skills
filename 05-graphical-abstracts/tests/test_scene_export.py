@@ -33,8 +33,9 @@ class SceneAndExportTests(unittest.TestCase):
     def test_data_bars_derive_from_source_values(self):
         root = ET.parse(self.svg).getroot()
         elements = {item.get("id"): item for item in root.iter()}
-        self.assertEqual("120", elements["BAR_CONTROL"].get("width"))
-        self.assertEqual("240", elements["BAR_TREATED"].get("width"))
+        # the fixture declares range [0, 150] for domain [0, 2], so 1 unit -> 75 px
+        self.assertEqual("75", elements["BAR_CONTROL"].get("width"))
+        self.assertEqual("150", elements["BAR_TREATED"].get("width"))
         self.assertEqual("1 synthetic-unit", elements["VALUE_CONTROL"].text)
         self.assertEqual("2", elements["VALUE_TREATED"].get("data-value"))
 

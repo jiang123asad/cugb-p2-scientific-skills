@@ -181,5 +181,160 @@
     ],
     "removed": [],
     "release": "v11"
+  },
+  {
+    "challenge_id": "challenge-98e5a474",
+    "directory": "01-source-bound-schematics",
+    "release": "v14",
+    "baseline_attempt_id": 128376,
+    "baseline_score": 76.0,
+    "modified": [
+      "SKILL.md"
+    ],
+    "added": [],
+    "removed": [],
+    "status": "candidate_not_submitted"
+  },
+  {
+    "challenge_id": "challenge-1bd90d8a",
+    "directory": "02-source-value-charts",
+    "release": "v14",
+    "baseline_attempt_id": 128377,
+    "baseline_score": 80.3333,
+    "modified": [],
+    "added": [],
+    "removed": [],
+    "status": "candidate_not_submitted"
+  },
+  {
+    "challenge_id": "challenge-83d4f050",
+    "directory": "03-biological-pathway-diagrams",
+    "release": "v14",
+    "baseline_attempt_id": 125635,
+    "baseline_score": 66.3333,
+    "modified": [
+      "SKILL.md",
+      "examples/synthetic_minimal.json",
+      "examples/synthetic_minimal.svg",
+      "references/method.md"
+    ],
+    "added": [
+      "scripts/engine.py",
+      "scripts/layout_proof.py",
+      "scripts/pathway.py",
+      "tests/test_engine.py"
+    ],
+    "removed": [
+      "references/rubric-evidence.md",
+      "references/visual-rules.md",
+      "scripts/audit_delivery.py",
+      "tests/test_audit_delivery.py",
+      "tests/test_examples.py",
+      "tests/test_topology_validation.py"
+    ],
+    "status": "candidate_not_submitted"
+  },
+  {
+    "challenge_id": "challenge-9034312d",
+    "directory": "04-apparatus-technical-routes",
+    "release": "v14",
+    "baseline_attempt_id": 128995,
+    "baseline_score": 76.6667,
+    "modified": [
+      "SKILL.md"
+    ],
+    "added": [
+      "examples/synthetic_perfusion.json",
+      "examples/synthetic_perfusion.svg",
+      "references/apparatus-drawing-contract.md",
+      "scripts/layout_proof.py",
+      "scripts/render_route.py",
+      "tests/test_render_route.py"
+    ],
+    "removed": [],
+    "status": "candidate_not_submitted"
+  },
+  {
+    "challenge_id": "graphical-abstract-7030fff2",
+    "directory": "05-graphical-abstracts",
+    "release": "v14",
+    "baseline_attempt_id": 125637,
+    "baseline_score": 78.0,
+    "modified": [
+      "SKILL.md",
+      "examples/synthetic_minimal.json",
+      "tests/test_scene_export.py",
+      "tests/test_validate_ir.py"
+    ],
+    "added": [
+      "examples/synthetic_minimal.svg",
+      "scripts/thumbnail_check.py",
+      "tests/test_thumbnail_check.py"
+    ],
+    "removed": [],
+    "status": "candidate_not_submitted"
+  },
+  {
+    "challenge_id": "ppt-c7b80f0d",
+    "directory": "06-paper-to-academic-slides",
+    "release": "v14",
+    "baseline_attempt_id": 134608,
+    "baseline_score": 76.0,
+    "modified": [
+      "SKILL.md"
+    ],
+    "added": [
+      "references/slide-design-system.md"
+    ],
+    "removed": [],
+    "status": "candidate_not_submitted"
+  },
+  {
+    "challenge_id": "ppt-6ad93034",
+    "directory": "07-academic-slide-editor",
+    "release": "v14",
+    "baseline_attempt_id": 129984,
+    "baseline_score": 76.0,
+    "modified": [
+      "SKILL.md"
+    ],
+    "added": [
+      "references/slide-design-system.md"
+    ],
+    "removed": [],
+    "status": "candidate_not_submitted"
+  },
+  {
+    "challenge_id": "challenge-20870c35",
+    "directory": "08-research-talk-content",
+    "release": "v14",
+    "baseline_attempt_id": 128999,
+    "baseline_score": 77.0,
+    "modified": [
+      "SKILL.md",
+      "tests/test_production.py"
+    ],
+    "added": [],
+    "removed": [],
+    "status": "candidate_not_submitted"
+  },
+  {
+    "challenge_id": "ppt-710fbc72",
+    "directory": "09-slide-template-adapter",
+    "release": "v14",
+    "baseline_attempt_id": 128384,
+    "baseline_score": 73.6667,
+    "modified": [
+      "SKILL.md",
+      "tests/test_production.py",
+      "tests/test_targeted_regressions.py"
+    ],
+    "added": [
+      "references/slide-design-system.md",
+      "scripts/theme_tokens.py",
+      "tests/test_theme_tokens.py"
+    ],
+    "removed": [],
+    "status": "candidate_not_submitted"
   }
 ]

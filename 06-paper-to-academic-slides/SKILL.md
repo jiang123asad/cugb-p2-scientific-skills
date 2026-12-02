@@ -1,175 +1,173 @@
 ---
-name: 06-paper-to-academic-slides
-description: Convert an actual paper and a supplied PowerPoint template into a fixed-length, editable academic talk with an explicit claim–evidence–source plan, additive speaker notes, real PDF/PNG renders, and auditable runtime records. Use for paper-to-PPT or evidence-bound academic narrative tasks; not for unsourced deck decoration, invented scientific content, or local editing of an existing deck.
+name: paper-to-academic-slides
+description: >-
+  Turn a real paper into a fixed-length academic deck: extract the argument and its numbers with
+  page-level locators, plan one claim per slide with a time budget, bind every slide to the supplied
+  PPTX template, place source figures without distortion, write speaker notes, and export a deck
+  that matches its PDF and PNG previews. Use when a task supplies a paper or research material plus
+  slide count, duration and template and asks for a talk deck. Do not use for prose summaries with
+  no deck, for editing an existing deck in place (use the slide editor), or for inventing results,
+  numbers or figures the paper does not contain.
 ---
 
 # Paper to academic slides
 
-Build the talk from the supplied evidence, not from a generic paper-summary pattern. The deliverable is both an editable presentation and its reviewable evidence trail.
+The deck is not a summary of the paper. It is an argument built from the paper's evidence, sized to
+a speaking time, delivered inside someone else's template. Three things get graded, in this order:
+the science on each page is traceable, the pages form a line a speaker can follow, and the deck looks
+like a designed object rather than a text dump.
 
-## Trigger and boundary
-
-**Trigger when** the request asks to turn a paper, preprint, or research material into an academic PPT/PPTX, designs a paper talk around a supplied template, or requires page-level claim/evidence/source mapping and speaker notes.
-
-**Do not trigger for** a deck with no scientific source material; general copywriting or visual beautification; a literature review whose sources were not supplied; numerical redigitization presented as exact; or an existing-deck-only local edit/version-diff task (use an academic slide editor instead). Do not use this Skill to generate official answers, benchmark scores, or claims that technical validation proves scientific correctness.
-
-## Non-negotiable runtime rules
-
-1. Read the **actual** `/input/task.md`, `/input/case.json`, every source paper/material named by the case, the actual `.pptx`/`.potx` template, any starting deck required by the task, and `environment/resources.yaml`. Resolve resources from the case and runtime, not from filenames invented here. If the resources file is not at the working-directory-relative path, inspect the documented runtime location supplied by the harness; record the path actually read.
-2. Treat the task and case as the source of truth for `case_id`, audience, language, duration, exact/minimum/maximum slide count, citation policy, permitted content, required starting deck, and `output_contract`. Do not silently relax a fixed constraint. Conflicts are uncertainties/errors, not permission to guess.
-3. Work only in `/app/work`; deliver only in `/app/output`. Never modify `/input`, the template, the starting deck, or the installed Skill.
-4. Create directories and an honest partial `/app/output/result.json` before expensive extraction or generation. Preserve the exact `case_id` and every original `output_contract` field with its required shape. Update the same file atomically after each material stage. A missing field is not equivalent to `null`; do not rename contract fields to convenient names.
-5. Preserve numeric literals, units, signs, uncertainty intervals, sample sizes, conditions, figure/table/equation numbering, attribution, and evidence strength. “Suggests” must not become “proves”; prior work must not become the paper’s result. Never synthesize a missing figure, data point, citation, source quote, font state, export state, or successful check.
-6. All substantive text, tables, and editable diagrams must remain editable. Source figures may be images when extracted from the paper; label any raster formula or non-editable source visual honestly. Do not replace a missing scientific visual with decorative art.
-7. Produce a real PDF export and one real PNG render per slide when the required runtime tools are available. If not, emit the honest partial result and precise blocker; never rename a file, create a blank preview, or claim a render occurred.
-
-## Execute this workflow
-
-### 1. Bootstrap and inspect
-
-- Record SHA-256 and byte size for each source and template in `/app/work/source_registry.json`. Classify inputs by what they actually are, not a domain label.
-- Inventory relevant programs and Python modules from `environment/resources.yaml`; verify availability before relying on them. Typical optional tools are a PDF text/renderer, `python-pptx`, LibreOffice/PowerPoint, and font tools, but none is guaranteed by this Skill.
-- Initialize the result, merging only when deliberately resuming:
+## 1. Contract first
 
 ```bash
-: "${PAPER_SLIDES_SKILL_DIR:?Set this to the actual installed directory containing this SKILL.md}"
-test -f "$PAPER_SLIDES_SKILL_DIR/scripts/result_bootstrap.py"
-python "$PAPER_SLIDES_SKILL_DIR/scripts/result_bootstrap.py" \
-  --case /input/case.json --output /app/output/result.json
+mkdir -p /app/work /app/output
+python scripts/result_bootstrap.py --case /input/case.json --output /app/output/result.json
 ```
 
-Resolve `PAPER_SLIDES_SKILL_DIR` from the runtime's installed-Skill manifest/location, not a global guessed path. The helper is standard-library-only. Inspect its output and manually adapt any contract construct it reports as ambiguous; never discard original contract fields.
+Read `/input/task.md`, `/input/case.json`, `environment/resources.yaml`, the paper, every figure and
+supplement, and the template. Copy `case_id` verbatim; instantiate every `output_contract` field with
+honest `partial` values before writing any slide.
 
-- Save `/app/work/constraints.json` with literal constraints and their input locators. Save an initial `/app/output/version_record.json`, `/app/output/change_record.json`, `/app/output/font_record.json`, and `/app/output/export_record.json` with `status: "pending"` and no fabricated successes.
+## 2. Read the paper as evidence, not as prose
 
-### 2. Extract an evidence ledger before outlining
+Produce `paper_notes.json`: for each section, the claim it makes, the exhibit that supports it
+(figure/table number + page), the exact numbers with units, and the limitations the authors state.
 
-Use the actual PDF parser/renderer available. Keep page-number convention explicit: zero-based internal indexes must be converted to one-based PDF page labels in deliverables, and printed paper page numbers must be recorded separately when different.
+Then extract exhibits into `/app/work/assets/`: one file per figure or panel, named
+`fig03b-p7.png`, with the crop that keeps axes, units, legends, scale bars and significance marks.
+A figure you cannot extract cleanly is a figure you describe, not a figure you redraw from memory.
 
-For each candidate claim, capture a verbatim source excerpt, PDF page, section, original figure/table/equation identifier, caption context, evidence kind (experiment, observation, simulation, derivation, review, schematic, prior work, or author interpretation), strength/qualifiers, and limitations. Read caption and nearby results/discussion text together. Record extracted asset path and crop rectangle where relevant; an image’s existence does not establish what it proves.
+## 3. Plan the narrative, one claim per slide
 
-Follow [references/narrative-and-evidence.md](references/narrative-and-evidence.md). Keep extraction failures and uncertain mappings visible. Encrypted PDFs, scanned text, image-only formulas, and unextractable figures are handled by the failure protocol below, not by guessing.
+Build `evidence_map.json`. The schema below is enforced by `scripts/build_deck.py`; getting it right
+the first time is most of the efficiency gain:
 
-### 3. Design the fixed-length narrative
-
-Write `/app/work/narrative_plan.json` and `/app/work/evidence_map.draft.json`, then build the deliverable `/app/output/evidence_map.json` with actual layout bindings, using the schema in the reference. Required top-level data include constraints, sources, slides, timing, and unresolved issues. Every slide has exactly one primary claim, a narrative role, audience takeaway, allotted seconds, evidence entries with source locators, visual provenance, layout/placeholder intent, and additive notes (`transition`, `emphasis`, `backup`).
-
-Build the spine as **question/gap → why it matters → approach → ordered evidence → bounded interpretation → limitations/conclusion**, while following the paper’s actual contribution. A review or theory paper may need a different spine; do not force nonexistent experiments. Title, roadmap, and closing slides still need source mappings (for example, paper metadata or a bounded synthesis of cited slides). Allocate the fixed duration across slides and keep the exact requested slide count. Do not add an appendix to evade a maximum.
-
-Notes must supply a spoken transition, what to emphasize, and qualified backup detail. They must not merely repeat the title and bullets. Keep detailed caveats in notes only when the slide still conveys the necessary qualification.
-
-### 4. Build from the actual template
-
-Copy the template to `/app/work/build/deck.pptx` and manipulate that copy. A visually similar blank deck is not template inheritance. Use the template’s real `slideMaster`, `slideLayout`, theme, and placeholder relationships. Reuse a named layout suitable for each planned slide and bind title/body/content placeholders by placeholder type/index rather than screen coordinates alone. Preserve master-owned footer, theme colors, and layout geometry unless the task explicitly permits changes.
-
-If using `python-pptx`, start with the supplied template and add slides through its actual layout objects. If editing OOXML directly, clone a valid slide and its relationships, update presentation slide IDs and content types, and retain master/layout/theme parts. Do not construct a new default master and merely copy colors. Validate package relationships after every structural operation. Details are in [references/production-and-qa.md](references/production-and-qa.md).
-
-Run the standalone builder after validating the draft plan and source hashes. It imports `python-pptx` lazily and exits `2` with a dependency error if it or Pillow is unavailable:
-
-```bash
-python "$PAPER_SLIDES_SKILL_DIR/scripts/build_deck.py" \
-  --plan /app/work/evidence_map.draft.json --template /actual/path/template.pptx \
-  --output /app/work/build/deck.pptx \
-  --resolved-plan /app/output/evidence_map.json \
-  --build-report /app/work/build_report.json
-cp /app/work/build/deck.pptx /app/output/academic_talk.pptx
+```json
+{
+  "schema_version": "1.0",
+  "mode": "generate",
+  "constraints": {"slide_count": 12, "duration_minutes": 12,
+                  "audience": "...", "template": "/input/template.pptx"},
+  "sources": [{"source_id": "paper", "path": "/input/paper.pdf", "kind": "pdf",
+               "sha256": "<actual>", "bytes": 123456}],
+  "slides": [
+    {"slide_number": 1, "slide_id": "s01", "role": "title",
+     "claim": "Full sentence the audience should remember",
+     "action_title": "Same claim, written for the slide title",
+     "audience_takeaway": "What changes in their understanding",
+     "bullets": ["max 12 words each"],
+     "evidence": [{"source_id": "paper", "pdf_page": 1, "section": "Abstract",
+                   "object": "Fig. 1", "verbatim": "quoted text from the page",
+                   "evidence_kind": "figure", "strength": "primary",
+                   "support": "direct", "limitations": "n = 1 cell line"}],
+     "visual": {"kind": "source_figure", "source_id": "paper",
+                "asset_path": "/app/work/assets/fig01-p1.png", "crop": [0, 0, 1, 1]},
+     "notes": {"transition": "sentence that leads into this slide",
+               "emphasis": "what to say out loud, not on the slide",
+               "backup": "answer to the obvious objection"},
+     "time_seconds": 45}
+  ]
+}
 ```
 
-The builder verifies exact count/time and every registered source hash/size; chooses actual layouts by declared part/name or deterministic role/visual semantics; fills real placeholders; creates native text/tables/callouts; contain-fits sourced PNG/JPEG images without stretching; writes real notes; and restores exact template master/layout/theme parts after library serialization. It never accepts missing evidence or silently invents a replacement visual. Inspect `/app/work/build_report.json` and keep the original template unchanged.
+Rules the validator enforces, and why they matter:
 
-Keep source figure/table numbering in captions and references. Crop without changing meaning; never stretch or selectively erase error bars/labels. Tables may be simplified only with all displayed values and units traceable and omitted rows/columns disclosed. Redraw only from legitimate source data, label it “redrawn from …”, and retain the original reference. Otherwise insert the original visual with provenance.
+- `constraints.slide_count` equals the number of slides, and `time_seconds` sums **exactly** to
+  `duration_minutes × 60`. A plan that overshoots the talk is not a plan.
+- `slide_number` is contiguous and one-based.
+- Every slide has `claim`, `audience_takeaway` and at least one `evidence` entry with a one-based
+  `pdf_page`, a `verbatim` quote, `support` (`direct` / `bounded_synthesis` / `inference` /
+  `context`), and `limitations`. If a slide cannot cite a page, it does not belong in the deck.
+- `notes` needs all three fields: `transition`, `emphasis`, `backup`. Notes carry what the slide
+  cannot: the link to the previous slide, the caveat, the answer to the question you expect.
+- `sources[].sha256` and `bytes` must match the real files; the builder verifies them.
 
-### 5. Render, inspect, and iterate
+Narrative rules (these decide whether the deck reads as an argument):
 
-Export the actual PPTX to PDF using an available real Office-compatible renderer, then render each PDF page to PNG at a legible deterministic resolution. Name previews `slide-001.png`, `slide-002.png`, etc. Inspect every slide, not a contact sheet alone, for overflow, clipping, tiny text, distorted images, placeholder collisions, font substitution, missing glyphs, wrong numbering, and unreadable evidence citations. Record renderer command/version, timestamps, output hashes, page/image counts, failures, and any fallback in `export_record.json`.
+1. **One claim per slide, in the title.** "Knockdown reduces colony number by 62%" — not "Results".
+2. **The claim column, read top to bottom, is the talk.** If it does not flow, fix the plan, not the
+   typography.
+3. **Fixed role vocabulary:** `title`, `question`, `gap`, `approach`, `method`, `result`,
+   `mechanism`, `comparison`, `limitation`, `conclusion`, `acknowledgement`. Every role must earn its
+   slide; a 10-minute talk does not need five `result` slides and no `limitation`.
+4. **Time budget is per slide.** 12 slides / 12 minutes = 60 s each; a slide at 8 s is decoration.
+5. **Numbers come from the paper, with units and n.** Never round to a nicer number, never quote a
+   schematic as data, never present someone else's result as this paper's.
 
-The rendering wrapper discovers declared tools in the actual resources file and then PATH, supports LibreOffice or PowerPoint COM export and common PDF rasterizers, and refuses unverified counts/versions:
+## 4. Bind to the actual template
 
 ```bash
-python "$PAPER_SLIDES_SKILL_DIR/scripts/render_deck.py" \
-  --pptx /app/output/academic_talk.pptx --resources environment/resources.yaml \
-  --pdf /app/output/academic_talk.pdf --preview-dir /app/output/previews \
+python scripts/build_deck.py --plan /app/output/evidence_map.json \
+  --template /input/template.pptx --output /app/output/presentation.pptx \
+  --resolved-plan /app/output/evidence_map.resolved.json \
+  --build-report /app/output/build_report.json
+```
+
+The builder chooses a layout by semantic role and placeholder compatibility, and writes the actual
+binding into the resolved plan. Read that file: every slide must point at a real layout, and titles,
+bodies and figures must land in real placeholders. If a slide fell back to a blank layout or a
+hand-placed box, that is a defect to fix in the plan, not to explain in the report.
+
+Design decisions follow [references/slide-design-system.md](references/slide-design-system.md):
+margins, type scale, density targets, figure contain-fit, caption with a source locator, and the
+per-page QA gate. Read it before the first build; retrofitting a grid after twelve slides is wasted
+work.
+
+## 5. Render, inspect every page, then gate
+
+```bash
+python scripts/render_deck.py --pptx /app/output/presentation.pptx \
+  --pdf /app/output/presentation.pdf --preview-dir /app/output/previews \
   --record /app/output/export_record.json --dpi 150
+python scripts/quality_gate.py --plan /app/output/evidence_map.resolved.json \
+  --pptx /app/output/presentation.pptx --preview-dir /app/output/previews \
+  --build-report /app/output/build_report.json --report /app/output/quality_report.json
+python scripts/evidence_matrix.py --plan /app/output/evidence_map.resolved.json \
+  --pptx /app/output/presentation.pptx --output /app/output/evidence_audit.json \
+  --csv /app/output/evidence_matrix.csv
 ```
 
-Then run the page-level narrative/visual gate. Without `--review`, it writes actionable per-page checklists and exits `1` with `review_required`; `accepted` requires every page, every substantive narrative check, actual PNGs, and an explicit review record. Its report is not a score:
+Then open the PNGs and the PDF and fix what you see. Automated gates catch geometry, aspect ratio,
+missing notes and missing evidence; they cannot see a claim that the figure does not support, or a
+caption that cites the wrong panel.
+
+Final audit against the contract:
 
 ```bash
-python "$PAPER_SLIDES_SKILL_DIR/scripts/quality_gate.py" \
-  --plan /app/output/evidence_map.json --pptx /app/output/academic_talk.pptx \
-  --preview-dir /app/output/previews --build-report /app/work/build_report.json \
-  --review /app/work/page_review.json --report /app/output/quality_report.json
-```
-
-After the resolved plan and PPTX exist, **optionally** run the independent evidence-matrix helper to retain one row per slide/evidence assertion, including PDF/printed page, section, object, panel/cell/paragraph locators, verbatim evidence, exact numeric checks, source-text status, visual hashes/crops, timing, and density. It is not a build/render/export dependency and does not add a global completion gate:
-
-```bash
-: "${SKILL_DIR:?Set this to the actual installed directory containing SKILL.md}"
-python "$SKILL_DIR/scripts/evidence_matrix.py" \
-  --plan /app/output/evidence_map.json --pptx /app/output/academic_talk.pptx \
-  --build-report /app/work/build_report.json \
-  --output /app/work/evidence_audit.json --csv /app/work/evidence_matrix.csv
-```
-
-Known out-of-range pages or crops, source/asset hash mismatches, key numeric literals missing from evidence or the slide, and wrong timing are deterministic errors. Unknown page counts, encryption, scans, or unavailable parsers yield warnings and `partial` when no independent deterministic error exists; inspect the affected source visually. `--no-source-text` explicitly records partial source-text verification. Neither `pass` nor `partial` certifies scientific interpretation.
-
-Inventory requested/embedded/available fonts and observed substitutions in `font_record.json`; “not observed” is not “available on all machines.” After any content or layout change, rerender all affected outputs and update hashes. Run the deterministic audit:
-
-```bash
-python "$PAPER_SLIDES_SKILL_DIR/scripts/audit_presentation.py" \
-  --case /input/case.json --result /app/output/result.json \
-  --pptx /app/output/academic_talk.pptx --template /actual/path/template.pptx \
-  --plan /app/output/evidence_map.json --pdf /app/output/academic_talk.pdf \
+python scripts/audit_presentation.py --case /input/case.json --result /app/output/result.json \
+  --pptx /app/output/presentation.pptx --template /input/template.pptx \
+  --plan /app/output/evidence_map.resolved.json --pdf /app/output/presentation.pdf \
   --preview-dir /app/output/previews --font-record /app/output/font_record.json \
-  --export-record /app/output/export_record.json --change-record /app/output/change_record.json \
-  --version-record /app/output/version_record.json --report /app/work/audit.json
+  --export-record /app/output/export_record.json \
+  --change-record /app/output/change_record.json \
+  --version-record /app/output/versions.json --expected-slides 12 \
+  --report /app/output/final_audit.json
 ```
 
-The audit checks mechanics and declared provenance only. **A zero exit does not certify scientific correctness, narrative quality, or visual quality.** Perform a separate source-to-slide scientific review and record unresolved judgments. Review the narrative as **question → method → key results → limitations (问题—方法—关键结果—限制)**: verify that the question is the paper’s actual question, the method supports the inference, the key results retain their evidence and conditions, and the limitations are not overstated or omitted.
+## 6. Deliver
 
-### 6. Finalize honestly
+`presentation.pptx` (editable, built from the real template), `presentation.pdf`,
+`previews/slide-001.png …`, `evidence_map.json` + `.resolved.json`, `evidence_audit.json`,
+`evidence_matrix.csv`, `build_report.json`, `quality_report.json`, `export_record.json`,
+`font_record.json`, `export_record.json`, `versions.json`, `change_record.json`, and an updated
+`result.json` whose every contract field is preserved and whose paths all exist.
 
-Ensure `/app/output` contains the editable `academic_talk.pptx`, real `academic_talk.pdf`, `previews/slide-*.png`, `evidence_map.json`, `quality_report.json`, `result.json`, `version_record.json`, `change_record.json`, `font_record.json`, and `export_record.json`, or a partial result explicitly listing each missing artifact and blocker. The result should point to actual relative paths, include source/uncertainty/change information, preserve the contract, and distinguish `complete`, `partial`, and `failed`. Do not mark complete with missing required exports, unresolved contradictions, unreviewed slides, or a wrong slide count.
+## Failure handling
 
-## Synthetic production self-test
-
-Run the original, local synthetic fixture (never an official answer or score) to test build/determinism/failure behavior before relying on a runtime:
-
-```bash
-python "$PAPER_SLIDES_SKILL_DIR/scripts/test_synthetic.py" \
-  --work-dir /app/work/synthetic-test --report /app/work/synthetic-test-report.json
-```
-
-It uses a real minimal PPTX template when `python-pptx` is importable, real available PDF rasterization, explicit failure cases, and deterministic duplicate builds. Use a new empty test work directory for each independent run. A missing Office/LibreOffice exporter is reported as a skipped full-export test, while the no-exporter failure path is still tested. Read the JSON summary; never convert skips into passes.
-
-## Rubric gate and case router
-
-Read [references/slide-patterns.md](references/slide-patterns.md) before planning pages.
-
-Route the case: **paper→new deck** → evidence ledger → fixed-count narrative plan → template-bound build → real render/QA; **template swap/adapt** → inspect actual layouts, use the template adapter/helper, then verify inheritance; **repair** → inspect the final PPTX/PDF first, fix the smallest affected pages, and rerender the whole deck. A case may combine routes.
-
-Check the public dimensions before finalizing:
-
-- **Actual effect (40):** exact count/order/audience/time/language, editable PPTX, notes and real PDF/PNG; numbers/units/figure numbers agree with the paper; all six elements (paper line, page structure, exhibit citation, delivery logic, template constraint, export/render) are present; every page has a source locator and build/export record.
-- **Use gain (25):** the evidence-plan→layout-binding→render chain replaces manual deck assembly; record actual commands and page-level review, not an unmeasured baseline claim.
-- **Innovation (15):** claim/evidence planning, semantic layout/placeholder selection, native exhibit binding, and render/hash QA are the differentiators.
-- **Reliability (10):** missing figure/font/layout, overflow, wrong count and export failure have explicit fallbacks; never fabricate a slide or preview.
-- **Ecosystem (10):** reusable slide patterns, template rules, synthetic example, dependencies and limitations are included.
-
-A valid PPTX that does not follow the template or source is not complete.
-
-## Failure handling and limits
-
-| Condition | Required action |
+| Situation | Do |
 |---|---|
-| Encrypted PDF | Try only an explicitly supplied legitimate password and supported tool. Otherwise record encryption, retain any legitimately available metadata, mark affected evidence unresolved, and deliver partial output; do not bypass protection. |
-| Scanned/unextractable text | Use OCR only if provided; label OCR text and confidence problems. Verify numbers visually. Do not infer unreadable content. |
-| Figure cannot be extracted | Render the containing page/crop with provenance if lawful and supported, or use a labeled “figure unavailable” text explanation. Never invent a replacement dataset or curve. |
-| Formula is an image | Insert the cropped original or faithfully transcribe only if every symbol is legible; label image-only formulas non-editable and record the limitation. |
-| Missing font | Prefer template-safe available alternatives only when permitted; record requested/substituted fonts and rerender. Never claim original typography survived. |
-| Too few placeholders/layouts | Select another actual template layout or add ordinary editable shapes without altering the master. Record the adaptation; do not delete required evidence or silently change slide count. |
-| Export/render failure | Preserve the PPTX and plan, capture the real error, mark exports missing, and return nonzero/partial status internally. Do not fabricate PDFs/PNGs. |
-| Inputs disagree or constraints cannot fit | Keep the contradiction and alternatives in uncertainties; follow the explicit higher-priority task constraint and report the tradeoff. |
-| No supported PPTX library | Use careful OOXML package editing if feasible; otherwise deliver the evidence plan and partial result rather than a fake PPTX. |
+| Figure cannot be extracted from the PDF | Describe it in one bullet with the page locator; never redraw it from memory |
+| Figure is a raster with no data | Keep the image faithful, disclose limited editability |
+| Formula is an image | Place the image, cite the page; do not retype it as text |
+| PDF encrypted or unreadable | Report the exact error, deliver the partial deck from the readable parts |
+| Template has too few layouts | Reuse the closest real layout, record the substitution; never paste a background image |
+| Page count vs content conflict | Cut content to the fixed count; never add slides to fit words |
+| Export fails | Keep the PPTX and the render log; ship no placeholder PDF |
+| Font missing | Record requested vs actual, reflow within the type floor |
 
-This Skill does not perform independent reproduction of experiments, validate a paper’s conclusions, recover exact data from raster images, or guarantee cross-platform rendering. See [examples/minimal-invocation.md](examples/minimal-invocation.md) for a clearly synthetic invocation, and [references/runtime-and-result.md](references/runtime-and-result.md) for result/update rules.
+## Bundled example and self-test
+
+[examples/minimal-invocation.md](examples/minimal-invocation.md) shows a three-slide synthetic
+invocation. `python scripts/test_synthetic.py` exercises plan validation, layout binding, contain-fit,
+notes and failure paths on invented data in a temporary directory. A passing self-test is software
+evidence, not a case result.

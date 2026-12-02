@@ -1,0 +1,70 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" version="1.1" role="img" aria-labelledby="ga-title ga-alt-description">
+  <title id="ga-title">Synthetic treatment has a signal of 2 versus 1 synthetic-unit in the synthetic control.</title>
+  <desc id="ga-alt-description">Synthetic intervention/control graphical abstract. Two horizontal bars show synthetic control 1 and synthetic treatment 2 synthetic-unit; the treatment bar is twice as long. No variability or statistical significance is available. All entities and values are invented interface examples.</desc>
+  <metadata id="ga-source-metadata">{"case_id": "SYNTH-GRAPHICAL-ABSTRACT-001", "sources": [{"source_id": "SYNTH_SOURCE", "path": "synthetic://graphical-abstract-minimal", "kind": "text", "note": "Entirely synthetic interface example; do not use as case evidence."}], "visual_grammar": "intervention_comparator", "limitations": [{"text": "Synthetic example only; variability, sample size and statistical significance are not supplied.", "source_locators": [{"source_id": "SYNTH_SOURCE", "locator": "synthetic limitations sentence"}]}]}</metadata>
+  <g id="layer-panels">
+    <g id="panel-P_QUESTION" data-source-ids="SYNTH_SOURCE" data-claim-role="question" data-reading-order="1">
+      <rect id="BG_QUESTION" x="30" y="80" width="260" height="140" rx="14" fill="#f4f7fa" stroke="#a9b7c6" stroke-width="2" />
+      <g id="visual-V_QUESTION" data-source-ids="SYNTH_SOURCE" data-encoding="schematic" data-visual-channel="arrow">
+        <text id="TEXT_QUESTION" data-source-ids="SYNTH_SOURCE" data-claim-ids="CL_QUESTION" x="50" y="155" font-family="Arial, sans-serif" font-size="24.1" fill="#17202a">Does input</text>
+        <text id="TEXT_QUESTION_2" data-source-ids="SYNTH_SOURCE" data-claim-ids="CL_QUESTION" x="50" y="182" font-family="Arial, sans-serif" font-size="24.1" fill="#17202a">change signal?</text>
+        <g id="ARROW_QUESTION" data-source-ids="SYNTH_SOURCE" data-claim-ids="CL_QUESTION">
+          <line x1="215" y1="175" x2="265" y2="175" stroke="#356a8a" stroke-width="3" />
+          <path d="M 265 175 L 253 179.56 L 253 170.44 Z" fill="#356a8a" stroke="none" />
+        </g>
+      </g>
+      <text id="TITLE_QUESTION" data-source-ids="SYNTH_SOURCE" x="50" y="115" font-family="Arial, sans-serif" font-size="26.8" fill="#17202a" font-weight="bold">1  Question</text>
+    </g>
+    <g id="panel-P_METHOD" data-source-ids="SYNTH_SOURCE" data-claim-role="method" data-reading-order="2">
+      <rect id="BG_METHOD" x="30" y="250" width="260" height="320" rx="14" fill="#f4f7fa" stroke="#a9b7c6" stroke-width="2" />
+      <g id="visual-V_METHOD" data-source-ids="SYNTH_SOURCE" data-encoding="schematic" data-visual-channel="position">
+        <text id="METHOD_CONTROL" data-source-ids="SYNTH_SOURCE" data-claim-ids="CL_METHOD" x="55" y="340" font-family="Arial, sans-serif" font-size="24.1" fill="#17202a">Control</text>
+        <text id="METHOD_TREATED" data-source-ids="SYNTH_SOURCE" data-claim-ids="CL_METHOD" x="55" y="405" font-family="Arial, sans-serif" font-size="24.1" fill="#17202a">Input</text>
+        <text id="METHOD_RECORD" data-source-ids="SYNTH_SOURCE" data-claim-ids="CL_METHOD" x="55" y="485" font-family="Arial, sans-serif" font-size="24.1" fill="#17202a">Measure both</text>
+        <g id="ARROW_METHOD_1" data-source-ids="SYNTH_SOURCE" data-claim-ids="CL_METHOD">
+          <line x1="160" y1="360" x2="160" y2="385" stroke="#356a8a" stroke-width="3" />
+          <path d="M 160 385 L 156.2 375 L 163.8 375 Z" fill="#356a8a" stroke="none" />
+        </g>
+        <g id="ARROW_METHOD_2" data-source-ids="SYNTH_SOURCE" data-claim-ids="CL_METHOD">
+          <line x1="160" y1="425" x2="160" y2="465" stroke="#356a8a" stroke-width="3" />
+          <path d="M 160 465 L 155.44 453 L 164.56 453 Z" fill="#356a8a" stroke="none" />
+        </g>
+      </g>
+      <text id="TITLE_METHOD" data-source-ids="SYNTH_SOURCE" x="50" y="285" font-family="Arial, sans-serif" font-size="26.8" fill="#17202a" font-weight="bold">2  Design</text>
+    </g>
+    <g id="panel-P_RESULT" data-source-ids="SYNTH_SOURCE" data-claim-role="result" data-reading-order="3">
+      <rect id="BG_RESULT" x="320" y="80" width="600" height="490" rx="14" fill="#ffffff" stroke="#356a8a" stroke-width="4" />
+      <g id="visual-V_RESULT" data-source-ids="SYNTH_SOURCE" data-encoding="quantitative" data-visual-channel="length">
+        <line id="AXIS_ORIGIN" data-source-ids="SYNTH_SOURCE" data-claim-ids="CL_RESULT" x1="530" y1="175" x2="530" y2="400" stroke="#5d6d7e" stroke-width="2" />
+        <text id="LABEL_CONTROL" data-source-ids="SYNTH_SOURCE" data-claim-ids="CL_RESULT" x="370" y="240" font-family="Arial, sans-serif" font-size="26.8" fill="#17202a">Control</text>
+        <rect id="BAR_CONTROL" data-source-ids="SYNTH_SOURCE" data-claim-ids="CL_RESULT" x="530" y="210" height="45" width="75" data-value="1" data-encoded-value="75" data-unit="synthetic-unit" data-evidence-id="EV_RESULT_CONTROL" fill="#7f8c8d" />
+        <text id="VALUE_CONTROL" data-source-ids="SYNTH_SOURCE" data-claim-ids="CL_RESULT" x="685" y="240" font-family="Arial, sans-serif" font-size="21" fill="#17202a" font-weight="bold" data-evidence-id="EV_RESULT_CONTROL" data-value="1" data-unit="synthetic-unit">1 synthetic-unit</text>
+        <text id="LABEL_TREATED" data-source-ids="SYNTH_SOURCE" data-claim-ids="CL_RESULT" x="370" y="340" font-family="Arial, sans-serif" font-size="26.8" fill="#17202a">Treatment</text>
+        <rect id="BAR_TREATED" data-source-ids="SYNTH_SOURCE" data-claim-ids="CL_RESULT" x="530" y="310" height="45" width="150" data-value="2" data-encoded-value="150" data-unit="synthetic-unit" data-evidence-id="EV_RESULT_TREATED" fill="#0072b2" />
+        <text id="VALUE_TREATED" data-source-ids="SYNTH_SOURCE" data-claim-ids="CL_RESULT" x="685" y="340" font-family="Arial, sans-serif" font-size="21" fill="#17202a" font-weight="bold" data-evidence-id="EV_RESULT_TREATED" data-value="2" data-unit="synthetic-unit">2 synthetic-unit</text>
+        <text id="NOTE_UNCERTAINTY" data-source-ids="SYNTH_SOURCE" data-claim-ids="CL_RESULT" x="370" y="490" font-family="Arial, sans-serif" font-size="22.8" fill="#6b4e16">Point values only.</text>
+      </g>
+      <text id="TITLE_RESULT" data-source-ids="SYNTH_SOURCE" x="350" y="120" font-family="Arial, sans-serif" font-size="30.8" fill="#17202a" font-weight="bold">3  Result: input doubles signal</text>
+    </g>
+    <g id="panel-P_CONCLUSION" data-source-ids="SYNTH_SOURCE" data-claim-role="conclusion" data-reading-order="4">
+      <rect id="BG_CONCLUSION" x="950" y="80" width="220" height="490" rx="14" fill="#eef6f2" stroke="#4e7d68" stroke-width="2" />
+      <g id="visual-V_CONCLUSION" data-source-ids="SYNTH_SOURCE" data-encoding="schematic" data-visual-channel="label">
+        <text id="CONCLUSION_1" data-source-ids="SYNTH_SOURCE" data-claim-ids="CL_CONCLUSION" x="970" y="175" font-family="Arial, sans-serif" font-size="25.5" fill="#17202a">Input raises</text>
+        <text id="CONCLUSION_2" data-source-ids="SYNTH_SOURCE" data-claim-ids="CL_CONCLUSION" x="970" y="205" font-family="Arial, sans-serif" font-size="25.5" fill="#17202a">signal in this</text>
+        <text id="CONCLUSION_3" data-source-ids="SYNTH_SOURCE" data-claim-ids="CL_CONCLUSION" x="970" y="235" font-family="Arial, sans-serif" font-size="25.5" fill="#17202a">synthetic case.</text>
+        <text id="LIMITATION_1" data-source-ids="SYNTH_SOURCE" data-claim-ids="CL_CONCLUSION" x="970" y="300" font-family="Arial, sans-serif" font-size="22.8" fill="#6b4e16">No inference</text>
+        <text id="LIMITATION_2" data-source-ids="SYNTH_SOURCE" data-claim-ids="CL_CONCLUSION" x="970" y="328" font-family="Arial, sans-serif" font-size="22.8" fill="#6b4e16">beyond this case.</text>
+      </g>
+      <text id="TITLE_CONCLUSION" data-source-ids="SYNTH_SOURCE" x="970" y="120" font-family="Arial, sans-serif" font-size="26.8" fill="#17202a" font-weight="bold">4  Conclusion</text>
+    </g>
+  </g>
+  <g id="layer-arrows" />
+  <g id="layer-labels">
+    <text id="TITLE_MAIN" data-source-ids="SYNTH_SOURCE" data-claim-ids="CL_RESULT" x="30" y="48" font-family="Arial, sans-serif" font-size="33.5" fill="#17202a" font-weight="bold">Synthetic input doubles the signal (2 vs 1 unit)</text>
+    <text id="SOURCE_NOTE" data-source-ids="SYNTH_SOURCE" x="30" y="630" font-family="Arial, sans-serif" font-size="21.4" fill="#52616f">Source: SYNTH_SOURCE (synthetic).</text>
+  </g>
+  <g id="layer-legend">
+    <text id="LEGEND_SCALE" data-source-ids="SYNTH_SOURCE" data-claim-ids="CL_RESULT" x="370" y="445" font-family="Arial, sans-serif" font-size="24.1" fill="#17202a">Bar length 0–2 units; baseline 0</text>
+  </g>
+</svg>

@@ -43,7 +43,7 @@ class IRValidationTests(unittest.TestCase):
         data = copy.deepcopy(self.data)
         data["data_mappings"][0]["values"][1]["encoded_value"] = 200
         errors = self.errors(data)
-        self.assertTrue(any("expected 240" in error for error in errors))
+        self.assertTrue(any("expected 150" in error for error in errors))
 
     def test_source_value_outside_domain_is_rejected(self):
         data = copy.deepcopy(self.data)

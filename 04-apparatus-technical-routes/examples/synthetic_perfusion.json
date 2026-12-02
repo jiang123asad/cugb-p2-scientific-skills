@@ -1,0 +1,620 @@
+{
+  "example_status": "SYNTHETIC EXAMPLE - NOT AN OFFICIAL CASE OR RESULT",
+  "schema_version": "1.0",
+  "case_id": "SYNTH-APPARATUS-002",
+  "title": "Synthetic perfusion rig (interface example only)",
+  "canvas": {
+    "width": "1200",
+    "height": "800",
+    "viewBox": "0 0 1200 800"
+  },
+  "sources": [
+    {
+      "source_id": "SYNTH_SOURCE",
+      "path": "synthetic://perfusion-rig",
+      "kind": "text",
+      "note": "Entirely synthetic; every sentence is invented for interface testing."
+    }
+  ],
+  "entities": [
+    {
+      "id": "E_RESERVOIR",
+      "label": "Synthetic reservoir",
+      "kind": "vessel",
+      "object_role": "sample",
+      "subsystem": "synthetic_feed",
+      "source_locators": [
+        {
+          "source_id": "SYNTH_SOURCE",
+          "locator": "S1: the synthetic medium is held in a reservoir."
+        }
+      ],
+      "ports": [
+        {
+          "id": "P_RES_OUT",
+          "label": "medium out",
+          "direction": "bidirectional",
+          "cardinality": "many",
+          "required": true,
+          "source_locators": [
+            {
+              "source_id": "SYNTH_SOURCE",
+              "locator": "S1: reservoir outlet"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E_PUMP",
+      "label": "Synthetic peristaltic pump",
+      "kind": "pump",
+      "object_role": "instrument",
+      "subsystem": "synthetic_feed",
+      "source_locators": [
+        {
+          "source_id": "SYNTH_SOURCE",
+          "locator": "S2: a pump moves medium from the reservoir."
+        }
+      ],
+      "ports": [
+        {
+          "id": "P_PUMP_IN",
+          "label": "suction",
+          "direction": "in",
+          "cardinality": "one",
+          "required": true,
+          "source_locators": [
+            {
+              "source_id": "SYNTH_SOURCE",
+              "locator": "S2: pump inlet"
+            }
+          ]
+        },
+        {
+          "id": "P_PUMP_OUT",
+          "label": "discharge",
+          "direction": "out",
+          "cardinality": "one",
+          "required": true,
+          "source_locators": [
+            {
+              "source_id": "SYNTH_SOURCE",
+              "locator": "S2: pump outlet"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E_CHAMBER",
+      "label": "Synthetic perfusion chamber",
+      "kind": "chamber",
+      "object_role": "instrument",
+      "subsystem": "synthetic_reactor",
+      "source_locators": [
+        {
+          "source_id": "SYNTH_SOURCE",
+          "locator": "S3: the chamber receives perfusate."
+        }
+      ],
+      "ports": [
+        {
+          "id": "P_CH_IN",
+          "label": "perfusate in",
+          "direction": "in",
+          "cardinality": "one",
+          "required": true,
+          "source_locators": [
+            {
+              "source_id": "SYNTH_SOURCE",
+              "locator": "S3: chamber inlet"
+            }
+          ]
+        },
+        {
+          "id": "P_CH_OUT",
+          "label": "effluent out",
+          "direction": "out",
+          "cardinality": "many",
+          "required": true,
+          "source_locators": [
+            {
+              "source_id": "SYNTH_SOURCE",
+              "locator": "S3: chamber outlet"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E_SENSOR",
+      "label": "Synthetic inline sensor",
+      "kind": "sensor",
+      "object_role": "instrument",
+      "subsystem": "synthetic_monitor",
+      "source_locators": [
+        {
+          "source_id": "SYNTH_SOURCE",
+          "locator": "S4: a sensor monitors the effluent line."
+        }
+      ],
+      "ports": [
+        {
+          "id": "P_SEN_IN",
+          "label": "sample in",
+          "direction": "in",
+          "cardinality": "one",
+          "required": true,
+          "source_locators": [
+            {
+              "source_id": "SYNTH_SOURCE",
+              "locator": "S4: sensor inlet"
+            }
+          ]
+        },
+        {
+          "id": "P_SEN_OUT",
+          "label": "sample out",
+          "direction": "out",
+          "cardinality": "many",
+          "required": true,
+          "source_locators": [
+            {
+              "source_id": "SYNTH_SOURCE",
+              "locator": "S4: sensor outlet"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E_WASTE",
+      "label": "Synthetic waste",
+      "kind": "waste",
+      "object_role": "terminator",
+      "subsystem": "synthetic_waste",
+      "source_locators": [
+        {
+          "source_id": "SYNTH_SOURCE",
+          "locator": "S5: effluent leaves to waste."
+        }
+      ],
+      "ports": [
+        {
+          "id": "P_WASTE_IN",
+          "label": "waste in",
+          "direction": "in",
+          "cardinality": "one",
+          "required": true,
+          "source_locators": [
+            {
+              "source_id": "SYNTH_SOURCE",
+              "locator": "S5: waste inlet"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E_CONTROLLER",
+      "label": "Synthetic controller",
+      "kind": "computer",
+      "object_role": "control",
+      "subsystem": "synthetic_monitor",
+      "source_locators": [
+        {
+          "source_id": "SYNTH_SOURCE",
+          "locator": "S6: a controller logs the sensor signal."
+        }
+      ],
+      "ports": [
+        {
+          "id": "P_CTRL_IN",
+          "label": "signal in",
+          "direction": "in",
+          "cardinality": "one",
+          "required": true,
+          "source_locators": [
+            {
+              "source_id": "SYNTH_SOURCE",
+              "locator": "S6: controller input"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "C_FEED1",
+      "kind": "tubing",
+      "endpoints": [
+        {
+          "entity_id": "E_RESERVOIR",
+          "port_id": "P_RES_OUT"
+        },
+        {
+          "entity_id": "E_PUMP",
+          "port_id": "P_PUMP_IN"
+        }
+      ],
+      "crosses_subsystem": false,
+      "flow_required": true,
+      "source_locators": [
+        {
+          "source_id": "SYNTH_SOURCE",
+          "locator": "S2: reservoir feeds the pump"
+        }
+      ]
+    },
+    {
+      "id": "C_FEED2",
+      "kind": "tubing",
+      "endpoints": [
+        {
+          "entity_id": "E_PUMP",
+          "port_id": "P_PUMP_OUT"
+        },
+        {
+          "entity_id": "E_CHAMBER",
+          "port_id": "P_CH_IN"
+        }
+      ],
+      "crosses_subsystem": true,
+      "flow_required": true,
+      "source_locators": [
+        {
+          "source_id": "SYNTH_SOURCE",
+          "locator": "S3: pump feeds the chamber"
+        }
+      ]
+    },
+    {
+      "id": "C_EFF1",
+      "kind": "tubing",
+      "endpoints": [
+        {
+          "entity_id": "E_CHAMBER",
+          "port_id": "P_CH_OUT"
+        },
+        {
+          "entity_id": "E_SENSOR",
+          "port_id": "P_SEN_IN"
+        }
+      ],
+      "crosses_subsystem": true,
+      "flow_required": true,
+      "source_locators": [
+        {
+          "source_id": "SYNTH_SOURCE",
+          "locator": "S4: effluent passes the sensor"
+        }
+      ]
+    },
+    {
+      "id": "C_EFF2",
+      "kind": "tubing",
+      "endpoints": [
+        {
+          "entity_id": "E_SENSOR",
+          "port_id": "P_SEN_OUT"
+        },
+        {
+          "entity_id": "E_WASTE",
+          "port_id": "P_WASTE_IN"
+        }
+      ],
+      "crosses_subsystem": true,
+      "flow_required": true,
+      "source_locators": [
+        {
+          "source_id": "SYNTH_SOURCE",
+          "locator": "S5: sensor outlet to waste"
+        }
+      ]
+    },
+    {
+      "id": "C_SIGNAL",
+      "kind": "tubing",
+      "endpoints": [
+        {
+          "entity_id": "E_SENSOR",
+          "port_id": "P_SEN_OUT"
+        },
+        {
+          "entity_id": "E_CONTROLLER",
+          "port_id": "P_CTRL_IN"
+        }
+      ],
+      "crosses_subsystem": true,
+      "flow_required": true,
+      "source_locators": [
+        {
+          "source_id": "SYNTH_SOURCE",
+          "locator": "S6: sensor signal to controller"
+        }
+      ]
+    },
+    {
+      "id": "C_RECYCLE",
+      "kind": "tubing",
+      "endpoints": [
+        {
+          "entity_id": "E_CHAMBER",
+          "port_id": "P_CH_OUT"
+        },
+        {
+          "entity_id": "E_RESERVOIR",
+          "port_id": "P_RES_OUT"
+        }
+      ],
+      "crosses_subsystem": true,
+      "flow_required": true,
+      "source_locators": [
+        {
+          "source_id": "SYNTH_SOURCE",
+          "locator": "S7: part of the effluent is recycled"
+        }
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "F_FEED1",
+      "connection_id": "C_FEED1",
+      "from": {
+        "entity_id": "E_RESERVOIR",
+        "port_id": "P_RES_OUT"
+      },
+      "to": {
+        "entity_id": "E_PUMP",
+        "port_id": "P_PUMP_IN"
+      },
+      "medium": "material",
+      "channel": "bulk",
+      "role": "main",
+      "bulk_transport": true,
+      "source_locators": [
+        {
+          "source_id": "SYNTH_SOURCE",
+          "locator": "S2: medium is pumped at 2.0 mL/min"
+        }
+      ],
+      "label": "2.0 mL/min"
+    },
+    {
+      "id": "F_FEED2",
+      "connection_id": "C_FEED2",
+      "from": {
+        "entity_id": "E_PUMP",
+        "port_id": "P_PUMP_OUT"
+      },
+      "to": {
+        "entity_id": "E_CHAMBER",
+        "port_id": "P_CH_IN"
+      },
+      "medium": "material",
+      "channel": "bulk",
+      "role": "main",
+      "bulk_transport": true,
+      "source_locators": [
+        {
+          "source_id": "SYNTH_SOURCE",
+          "locator": "S3: perfusate enters the chamber"
+        }
+      ],
+      "label": "2.0 mL/min"
+    },
+    {
+      "id": "F_EFF1",
+      "connection_id": "C_EFF1",
+      "from": {
+        "entity_id": "E_CHAMBER",
+        "port_id": "P_CH_OUT"
+      },
+      "to": {
+        "entity_id": "E_SENSOR",
+        "port_id": "P_SEN_IN"
+      },
+      "medium": "material",
+      "channel": "bulk",
+      "role": "main",
+      "bulk_transport": true,
+      "source_locators": [
+        {
+          "source_id": "SYNTH_SOURCE",
+          "locator": "S4: effluent leaves the chamber"
+        }
+      ]
+    },
+    {
+      "id": "F_EFF2",
+      "connection_id": "C_EFF2",
+      "from": {
+        "entity_id": "E_SENSOR",
+        "port_id": "P_SEN_OUT"
+      },
+      "to": {
+        "entity_id": "E_WASTE",
+        "port_id": "P_WASTE_IN"
+      },
+      "medium": "material",
+      "channel": "bulk",
+      "role": "waste",
+      "bulk_transport": true,
+      "source_locators": [
+        {
+          "source_id": "SYNTH_SOURCE",
+          "locator": "S5: effluent is discarded"
+        }
+      ]
+    },
+    {
+      "id": "F_SIGNAL",
+      "connection_id": "C_SIGNAL",
+      "from": {
+        "entity_id": "E_SENSOR",
+        "port_id": "P_SEN_OUT"
+      },
+      "to": {
+        "entity_id": "E_CONTROLLER",
+        "port_id": "P_CTRL_IN"
+      },
+      "medium": "information",
+      "channel": "signal",
+      "role": "other",
+      "bulk_transport": false,
+      "source_locators": [
+        {
+          "source_id": "SYNTH_SOURCE",
+          "locator": "S6: the sensor reports a current signal"
+        }
+      ],
+      "label": "4-20 mA"
+    },
+    {
+      "id": "F_RECYCLE",
+      "connection_id": "C_RECYCLE",
+      "from": {
+        "entity_id": "E_CHAMBER",
+        "port_id": "P_CH_OUT"
+      },
+      "to": {
+        "entity_id": "E_RESERVOIR",
+        "port_id": "P_RES_OUT"
+      },
+      "medium": "material",
+      "channel": "bulk",
+      "role": "recycle",
+      "bulk_transport": true,
+      "source_locators": [
+        {
+          "source_id": "SYNTH_SOURCE",
+          "locator": "S7: a fraction is returned to the reservoir"
+        }
+      ],
+      "label": "0.4 mL/min"
+    }
+  ],
+  "steps": [
+    {
+      "id": "S_PREP",
+      "number": 1,
+      "numbering": "source",
+      "kind": "operation",
+      "label": "Equilibrate the synthetic circuit",
+      "depends_on": [],
+      "source_locators": [
+        {
+          "source_id": "SYNTH_SOURCE",
+          "locator": "S8: equilibrate before perfusion"
+        }
+      ]
+    },
+    {
+      "id": "S_PERFUSE",
+      "number": 2,
+      "numbering": "source",
+      "kind": "operation",
+      "label": "Perfuse at 2.0 mL/min",
+      "depends_on": [
+        "S_PREP"
+      ],
+      "source_locators": [
+        {
+          "source_id": "SYNTH_SOURCE",
+          "locator": "S2: perfuse at 2.0 mL/min"
+        }
+      ]
+    },
+    {
+      "id": "S_MONITOR",
+      "number": 3,
+      "numbering": "source",
+      "kind": "decision",
+      "label": "Signal within range?",
+      "condition": "4-20 mA window",
+      "depends_on": [
+        "S_PERFUSE"
+      ],
+      "on_failure": [
+        "S_STOP"
+      ],
+      "source_locators": [
+        {
+          "source_id": "SYNTH_SOURCE",
+          "locator": "S6: the controller checks the signal window"
+        }
+      ]
+    },
+    {
+      "id": "S_STOP",
+      "number": 4,
+      "numbering": "source",
+      "kind": "failure",
+      "label": "Stop perfusion and inspect",
+      "depends_on": [
+        "S_MONITOR"
+      ],
+      "source_locators": [
+        {
+          "source_id": "SYNTH_SOURCE",
+          "locator": "S9: out-of-range signal stops the run"
+        }
+      ]
+    }
+  ],
+  "visual_mappings": [
+    {
+      "element_id": "F_FEED1",
+      "channel": "line style",
+      "scale": "categorical",
+      "unit": "unitless",
+      "value": "bulk material",
+      "legend_label": "bulk medium flow",
+      "source_locators": [
+        {
+          "source_id": "SYNTH_SOURCE",
+          "locator": "S2: bulk medium flow"
+        }
+      ]
+    },
+    {
+      "element_id": "F_SIGNAL",
+      "channel": "line style",
+      "scale": "categorical",
+      "unit": "unitless",
+      "value": "current signal",
+      "legend_label": "4-20 mA signal",
+      "source_locators": [
+        {
+          "source_id": "SYNTH_SOURCE",
+          "locator": "S6: current signal"
+        }
+      ]
+    },
+    {
+      "element_id": "F_RECYCLE",
+      "channel": "line style",
+      "scale": "categorical",
+      "unit": "unitless",
+      "value": "recycle",
+      "legend_label": "recycle loop",
+      "source_locators": [
+        {
+          "source_id": "SYNTH_SOURCE",
+          "locator": "S7: recycle loop"
+        }
+      ]
+    }
+  ],
+  "uncertainties": [
+    {
+      "id": "U_SIGNAL",
+      "status": "open",
+      "description": "Synthetic example: the signal protocol is illustrative only.",
+      "impact": "No real instrument behaviour is asserted."
+    }
+  ]
+}

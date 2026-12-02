@@ -1,5 +1,5 @@
 {
-  "schema_version": "v11-manifest",
+  "schema_version": "v14-manifest",
   "files": [
     {
       "skill": "01-source-bound-schematics",
@@ -52,8 +52,8 @@
     {
       "skill": "01-source-bound-schematics",
       "path": "SKILL.md",
-      "bytes": 20878,
-      "sha256": "c0b08cdaf15b7511dffadaff32bdbd151595de0420aec1a949f973a36e402a23"
+      "bytes": 7896,
+      "sha256": "b394383b6ddc6126c332e74320bb8e107699fe9b8554c27a9d6b4058e7ee96ad"
     },
     {
       "skill": "01-source-bound-schematics",
@@ -136,38 +136,50 @@
     {
       "skill": "03-biological-pathway-diagrams",
       "path": "examples/synthetic_minimal.json",
-      "bytes": 5929,
-      "sha256": "ccf8ba483d66fe90d6affafdd2b21087693818c0e89a3715e2e09a01b585ffcf"
+      "bytes": 23102,
+      "sha256": "4202d7d4906942a459915ef832a55c12059d0da31d82e50437d24b5e1ad0d58a"
     },
     {
       "skill": "03-biological-pathway-diagrams",
       "path": "examples/synthetic_minimal.svg",
-      "bytes": 2508,
-      "sha256": "174ba7505cdb3f630e9c932548043a925b5ecb960c68fe61eb31c18dd815e49c"
+      "bytes": 14687,
+      "sha256": "b97ace7dc7016f720834ec0f33d11638be1bf6b23eb8630eb9d70b7ddcaa3f3c"
     },
     {
       "skill": "03-biological-pathway-diagrams",
       "path": "GITHUB_URL.txt",
       "bytes": 144,
-      "sha256": "dd4c3c7a92da02177b0e757a842c3e6e7b30d9e0f2484fa50950bf235e07ed66"
+      "sha256": "ffe8c81806551bdb3e6eeecf980cad0621bbb39eed004ec77d61df68f9221f48"
     },
     {
       "skill": "03-biological-pathway-diagrams",
       "path": "references/method.md",
-      "bytes": 21817,
-      "sha256": "3ad767d6cd5eb85767470f2d811386e9b04b4859c3429eadf593ecacdadcfd24"
+      "bytes": 7929,
+      "sha256": "ec916a08ca090d987e17cda8acd4ac3406ffc05d15ffb766e688f57da9372367"
     },
     {
       "skill": "03-biological-pathway-diagrams",
-      "path": "scripts/chart_tool.py",
-      "bytes": 26619,
-      "sha256": "a7f76d1140720391a9697df55c5a2a19fd21795f5590a19d26d25f2a611320bf"
+      "path": "scripts/engine.py",
+      "bytes": 85660,
+      "sha256": "62248f3e95772ef63e37648aa46113e4c3870ef02e45e4592eb3db2e1d0b2f82"
     },
     {
       "skill": "03-biological-pathway-diagrams",
-      "path": "scripts/edit_svg.py",
-      "bytes": 13783,
-      "sha256": "9ad33a2f3852023c3c29ddc6e985a0c431d85ab6e0f46448b79fdaf2be18cc4b"
+      "path": "scripts/layout_proof.py",
+      "bytes": 25928,
+      "sha256": "297bbe9c6139f73e7eafd39908a75c3e3de5f08162862a6af5ca25dbeccd275b"
+    },
+    {
+      "skill": "03-biological-pathway-diagrams",
+      "path": "scripts/pathway.py",
+      "bytes": 22487,
+      "sha256": "01c64895dd22fac92c5956acaf2329870dc833265e78e3a51c3aea6fd03d5e2a"
+    },
+    {
+      "skill": "03-biological-pathway-diagrams",
+      "path": "scripts/result_bootstrap.py",
+      "bytes": 9912,
+      "sha256": "81a71cfa07796777b63f37d0b1c3f4fd15cd37d2435582118f748780b4f382a5"
     },
     {
       "skill": "03-biological-pathway-diagrams",
@@ -184,20 +196,20 @@
     {
       "skill": "03-biological-pathway-diagrams",
       "path": "SKILL.md",
-      "bytes": 15639,
-      "sha256": "0cee7f45927c6f915fbdf3b54accb08ec3bd7e9674dab133d7f64d8237c608a1"
+      "bytes": 10126,
+      "sha256": "39e1d58f5e382f730c525af46bd0f6c62fb82b90edd1ed5fe2d0b7e5edd9ad29"
     },
     {
       "skill": "03-biological-pathway-diagrams",
-      "path": "tests/test_chart_tool.py",
-      "bytes": 11039,
-      "sha256": "2c59f70e6d02f6042d86d7e0fed359f05f3c9a5860ce085f0037e6748c02ffa0"
+      "path": "tests/test_engine.py",
+      "bytes": 12571,
+      "sha256": "55dff16bab22d7a1ef66d36db294efe25097e5b1f0377110680e4eee6a51aee7"
     },
     {
       "skill": "03-biological-pathway-diagrams",
-      "path": "tests/test_edit_svg.py",
-      "bytes": 6582,
-      "sha256": "2f967aeb753930b669600179b856e4935d54b940a64f5bcce2d18bc339a161ad"
+      "path": "tests/test_result_bootstrap.py",
+      "bytes": 5180,
+      "sha256": "9f215f977a5c58597561a0cc819348f2e2e121b9d0ea3e6f74cd334c020eb58b"
     },
     {
       "skill": "04-apparatus-technical-routes",
@@ -219,9 +231,27 @@
     },
     {
       "skill": "04-apparatus-technical-routes",
+      "path": "examples/synthetic_perfusion.json",
+      "bytes": 15116,
+      "sha256": "79b461c1fd5cbf5450ce92b06c0bc8f0a29845a2ece0a61f5a38caf55fe5c5bd"
+    },
+    {
+      "skill": "04-apparatus-technical-routes",
+      "path": "examples/synthetic_perfusion.svg",
+      "bytes": 18098,
+      "sha256": "192d1a265b13c381c5fa1f2e715950728b0efe7cb4d5c9b40a39242a15d97d9d"
+    },
+    {
+      "skill": "04-apparatus-technical-routes",
       "path": "GITHUB_URL.txt",
       "bytes": 143,
       "sha256": "261ab819ce40820211f89f510970c66836ef67c69c4b9dfd48c65cb9742a0e4e"
+    },
+    {
+      "skill": "04-apparatus-technical-routes",
+      "path": "references/apparatus-drawing-contract.md",
+      "bytes": 5586,
+      "sha256": "08c94d6f16e930b1a5747b3fa718aba9055309d31519b9a58493624d4dfaea12"
     },
     {
       "skill": "04-apparatus-technical-routes",
@@ -267,6 +297,18 @@
     },
     {
       "skill": "04-apparatus-technical-routes",
+      "path": "scripts/layout_proof.py",
+      "bytes": 25928,
+      "sha256": "297bbe9c6139f73e7eafd39908a75c3e3de5f08162862a6af5ca25dbeccd275b"
+    },
+    {
+      "skill": "04-apparatus-technical-routes",
+      "path": "scripts/render_route.py",
+      "bytes": 77012,
+      "sha256": "588da8bd5d085e303c8fbc418d31618780197016d9f310411483210d6ada5537"
+    },
+    {
+      "skill": "04-apparatus-technical-routes",
       "path": "scripts/update_result.py",
       "bytes": 4569,
       "sha256": "c552a05cc179027400492901974f62d9ecfb89b3880edcf86f63ce6df1776544"
@@ -292,8 +334,14 @@
     {
       "skill": "04-apparatus-technical-routes",
       "path": "SKILL.md",
-      "bytes": 19142,
-      "sha256": "cf4bae8dcb6c110fb2474922c77cbe603808aa63fe48f0d823848aef29368084"
+      "bytes": 10127,
+      "sha256": "9781f0a1e44a2e7fbdb1e8cd797e352d0be179209f83caba02cc9702a129456a"
+    },
+    {
+      "skill": "04-apparatus-technical-routes",
+      "path": "tests/test_render_route.py",
+      "bytes": 9766,
+      "sha256": "50fe6215f2be68438fc922b13bf46856ddb6a670812f0c0af393ff86275fc6f6"
     },
     {
       "skill": "04-apparatus-technical-routes",
@@ -322,8 +370,14 @@
     {
       "skill": "05-graphical-abstracts",
       "path": "examples/synthetic_minimal.json",
-      "bytes": 14621,
-      "sha256": "2ca81deec04cd1ef5bf210231b898ffcbd848d4a8a74df781cf5aeabc4094352"
+      "bytes": 20046,
+      "sha256": "ee9f09cab685f55719769c5fb3ad6ce7732f5535d93a686d12dcd4be9908b529"
+    },
+    {
+      "skill": "05-graphical-abstracts",
+      "path": "examples/synthetic_minimal.svg",
+      "bytes": 8781,
+      "sha256": "4966fa1f53206bc054df7f5746fb6a0b2b40ab1495ad9bfe8398aebd4f73f444"
     },
     {
       "skill": "05-graphical-abstracts",
@@ -357,6 +411,12 @@
     },
     {
       "skill": "05-graphical-abstracts",
+      "path": "scripts/thumbnail_check.py",
+      "bytes": 8769,
+      "sha256": "19b564e2c60ab0ced26abb5c26978f9d3ee404eb78133463504a9ab7163f82e3"
+    },
+    {
+      "skill": "05-graphical-abstracts",
       "path": "scripts/validate_ir.py",
       "bytes": 26256,
       "sha256": "329b6061721552752ee97e7a4d52c0df17f57f40e855f1d4874020c2cb62fa55"
@@ -370,8 +430,8 @@
     {
       "skill": "05-graphical-abstracts",
       "path": "SKILL.md",
-      "bytes": 14994,
-      "sha256": "feced87809740cfbd2d47f46f1b5b9c3a5c11fa8c4b2f2d56e263ede5d1c41a5"
+      "bytes": 6916,
+      "sha256": "f3af88285084ec7025ec2d9c696c3801084bdb8ea9b39c09565a99cd45fe98d3"
     },
     {
       "skill": "05-graphical-abstracts",
@@ -382,14 +442,20 @@
     {
       "skill": "05-graphical-abstracts",
       "path": "tests/test_scene_export.py",
-      "bytes": 7200,
-      "sha256": "92d5ce27260a564ea49844856805ffa6bd51d55b50b38a1763ac90866c4fa8c1"
+      "bytes": 7429,
+      "sha256": "605f1f51b4c33753daac5fa9877c7161cd26e3493c593b07ed9ed029cb7d23d5"
+    },
+    {
+      "skill": "05-graphical-abstracts",
+      "path": "tests/test_thumbnail_check.py",
+      "bytes": 3221,
+      "sha256": "d57bc8579f333d3581e07e4e003bd03d5510b2e626896fb202a1fbfdef2c5af8"
     },
     {
       "skill": "05-graphical-abstracts",
       "path": "tests/test_validate_ir.py",
-      "bytes": 3729,
-      "sha256": "894a5a52eaa70c4e3d9ce6a1bc7db9f53f9f0abff210c318cd6d6f7169514a6f"
+      "bytes": 3824,
+      "sha256": "77ce6dbf98b6e3cb8eace0345afa0b4027d6ce0b7ec4c2ca36ea5cb61323810a"
     },
     {
       "skill": "05-graphical-abstracts",
@@ -426,6 +492,12 @@
       "path": "references/runtime-and-result.md",
       "bytes": 5571,
       "sha256": "3dea4d4b856d28eded53346853a46a823ec54ae416e64b5e9bea02c7d01f1b13"
+    },
+    {
+      "skill": "06-paper-to-academic-slides",
+      "path": "references/slide-design-system.md",
+      "bytes": 6537,
+      "sha256": "64f47027deee06ef8cce8c6e8b9814b1ae96b00777eb1fcc2502fbcb932b3fad"
     },
     {
       "skill": "06-paper-to-academic-slides",
@@ -478,8 +550,8 @@
     {
       "skill": "06-paper-to-academic-slides",
       "path": "SKILL.md",
-      "bytes": 19373,
-      "sha256": "d309ed7cdd0de337c392978ca1d5fa868287650ce8b13fa2a0085a9b2021871d"
+      "bytes": 9526,
+      "sha256": "5d3fbbd4ea6fed648e28b896d4845336f3b571007356bd52362c624f7ba7b821"
     },
     {
       "skill": "06-paper-to-academic-slides",
@@ -522,6 +594,12 @@
       "path": "references/runtime-and-result.md",
       "bytes": 5021,
       "sha256": "14919880d396dc455b6864af946fe6594d4a7b84283b79f438b088ad3b878579"
+    },
+    {
+      "skill": "07-academic-slide-editor",
+      "path": "references/slide-design-system.md",
+      "bytes": 6537,
+      "sha256": "64f47027deee06ef8cce8c6e8b9814b1ae96b00777eb1fcc2502fbcb932b3fad"
     },
     {
       "skill": "07-academic-slide-editor",
@@ -580,8 +658,8 @@
     {
       "skill": "07-academic-slide-editor",
       "path": "SKILL.md",
-      "bytes": 19240,
-      "sha256": "afc3541e8084d55bcf4b4b199bc0de9f8cb6789f6949a57038a07c5daf21bf18"
+      "bytes": 9159,
+      "sha256": "3987ef087441a7b6948799a408860f6603c86fab7d3d1c812f83aa14087261e7"
     },
     {
       "skill": "08-research-talk-content",
@@ -634,14 +712,14 @@
     {
       "skill": "08-research-talk-content",
       "path": "SKILL.md",
-      "bytes": 20638,
-      "sha256": "f3fdcbdafd7189d7bc6e418e0492c50a1671ddf0ddf18455d1b7b6bb5d8383f7"
+      "bytes": 7191,
+      "sha256": "3e2c0c64353278fded4b5d91342c8e969b086448e70b4a329b6a54e35cd9b1e9"
     },
     {
       "skill": "08-research-talk-content",
       "path": "tests/test_production.py",
-      "bytes": 29720,
-      "sha256": "cafba09f5f20777721d668aed27f8ccf30dfbf36f589b7d4afb71a6e42b5de22"
+      "bytes": 30384,
+      "sha256": "a3d3d83a42997bfb6181d4a86a18a31338b25eab36d6da3b0d5cf666f37196a7"
     },
     {
       "skill": "09-slide-template-adapter",
@@ -669,6 +747,12 @@
     },
     {
       "skill": "09-slide-template-adapter",
+      "path": "references/slide-design-system.md",
+      "bytes": 6537,
+      "sha256": "64f47027deee06ef8cce8c6e8b9814b1ae96b00777eb1fcc2502fbcb932b3fad"
+    },
+    {
+      "skill": "09-slide-template-adapter",
       "path": "references/template-patterns.md",
       "bytes": 2415,
       "sha256": "383190e766a198fd37ba402f5bd3d9d8fdb4d2f662a62274693ac34ddc9470dd"
@@ -693,21 +777,33 @@
     },
     {
       "skill": "09-slide-template-adapter",
+      "path": "scripts/theme_tokens.py",
+      "bytes": 11970,
+      "sha256": "10749ddfcac0092ab5967abac390e59c055039de753f152ee27ef1a397d7b1fc"
+    },
+    {
+      "skill": "09-slide-template-adapter",
       "path": "SKILL.md",
-      "bytes": 18774,
-      "sha256": "db21dade8e88ac5cf4696e4d85241f6fbac4e70a767a9c17a728b35b0a34dc43"
+      "bytes": 12033,
+      "sha256": "e3682d31c7fdafc4795d69228f6408ab83d8b7f3cb21c14e78a820e3649a6de3"
     },
     {
       "skill": "09-slide-template-adapter",
       "path": "tests/test_production.py",
-      "bytes": 14070,
-      "sha256": "94f71eca5ff98a8a60e0bb06d75058a80b28aee01a163027a010107c9fab272c"
+      "bytes": 14562,
+      "sha256": "89ef7953966d55c1c91a16aaa75f5c34d4b39c53474878548c313d5f7c7e9324"
     },
     {
       "skill": "09-slide-template-adapter",
       "path": "tests/test_targeted_regressions.py",
-      "bytes": 12772,
-      "sha256": "c7e11b29fbaaeba556c827169250f9672c03471f3450261d374ad08e7be00812"
+      "bytes": 13282,
+      "sha256": "53442b86ac9a8ad85a34c3f746cd7f8840bbe999e98a679ea2cc1f02e69c0907"
+    },
+    {
+      "skill": "09-slide-template-adapter",
+      "path": "tests/test_theme_tokens.py",
+      "bytes": 11627,
+      "sha256": "26ab9187f8b3755adc8108192d194f7132b8e8d80a5d9dc1137cf977ca4a5600"
     }
   ]
 }
