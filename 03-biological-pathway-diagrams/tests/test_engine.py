@@ -265,6 +265,60 @@ class CommandTests(unittest.TestCase):
                 pathway.discover_renderer = saved
             self.assertEqual(code, 2)
 
+    def test_all_returns_nonzero_when_exports_are_unavailable(self):
+        with tempfile.TemporaryDirectory() as work:
+            import pathway
+
+            saved = pathway.discover_renderer
+            pathway.discover_renderer = lambda prefer="auto": None
+            try:
+                code = pathway.main(["all", "--ir", str(EXAMPLE), "--outdir", work])
+            finally:
+                pathway.discover_renderer = saved
+            self.assertNotEqual(code, 0)
+            self.assertTrue((Path(work) / "pathway.svg").exists())
+            self.assertFalse((Path(work) / "pathway.png").exists())
+            self.assertFalse((Path(work) / "pathway.pdf").exists())
+            report = json.loads((Path(work) / "verification_report.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["status"], "failed")
+            self.assertTrue(any("missing png" in error for error in report["errors"]))
+            self.assertTrue(any("missing pdf" in error for error in report["errors"]))
+
+    def test_check_uses_ir_canvas_without_hardcoded_dimensions(self):
+        with tempfile.TemporaryDirectory() as work:
+            ir = load_example()
+            ir["canvas"] = {"width": "900", "height": "600", "viewBox": "0 0 900 600"}
+            ir_path = Path(work) / "ir.json"
+            ir_path.write_text(json.dumps(ir), encoding="utf-8")
+            svg = Path(work) / "p.svg"
+            render = self.run_cli("render", "--ir", str(ir_path), "--svg", str(svg), "--strict")
+            self.assertEqual(render.returncode, 0, render.stderr)
+            check = self.run_cli("check", "--ir", str(ir_path), "--svg", str(svg), "--strict-ir")
+            self.assertEqual(check.returncode, 0, check.stderr)
+
+    def test_check_fails_when_a_bundled_validator_is_missing(self):
+        with tempfile.TemporaryDirectory() as work:
+            import pathway
+
+            svg = Path(work) / "p.svg"
+            svg.write_text(engine.build(str(EXAMPLE))[0], encoding="utf-8")
+            saved_ir, saved_svg = pathway.ir_validator, pathway.svg_validator
+            pathway.ir_validator = None
+            pathway.svg_validator = None
+            try:
+                code = pathway.main(["check", "--ir", str(EXAMPLE), "--svg", str(svg)])
+            finally:
+                pathway.ir_validator, pathway.svg_validator = saved_ir, saved_svg
+            self.assertEqual(code, 1)
+
+    def test_export_requires_at_least_one_target(self):
+        with tempfile.TemporaryDirectory() as work:
+            import pathway
+
+            svg = Path(work) / "p.svg"
+            svg.write_text(engine.build(str(EXAMPLE))[0], encoding="utf-8")
+            self.assertEqual(pathway.main(["export", "--svg", str(svg)]), 1)
+
     def test_layout_proof_writes_a_png(self):
         with tempfile.TemporaryDirectory() as work:
             svg = Path(work) / "p.svg"

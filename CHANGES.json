@@ -336,5 +336,20 @@
     ],
     "removed": [],
     "status": "candidate_not_submitted"
+  },
+  {
+    "challenge_id": "challenge-83d4f050",
+    "directory": "03-biological-pathway-diagrams",
+    "release": "v15",
+    "baseline_attempt_id": 125635,
+    "baseline_score": 66.3333,
+    "modified": [
+      "SKILL.md",
+      "scripts/pathway.py",
+      "tests/test_engine.py"
+    ],
+    "added": [],
+    "removed": [],
+    "status": "candidate_not_submitted"
   }
 ]

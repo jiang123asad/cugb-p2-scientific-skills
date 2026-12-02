@@ -31,7 +31,7 @@ whole method.
 
 ```bash
 mkdir -p /app/work /app/output
-python scripts/pathway.py init --case /input/case.json --output /app/output/result.json
+python /skills/weekly-skill/scripts/pathway.py init --case /input/case.json --output /app/output/result.json
 ```
 
 `init` copies `case_id` verbatim and instantiates every field of the original `output_contract`
@@ -97,8 +97,8 @@ Three rules that decide most of the score:
 ## 4. Validate, render, look
 
 ```bash
-python scripts/validate_ir.py /app/work/ir.json --strict
-python scripts/pathway.py render --ir /app/work/ir.json \
+python /skills/weekly-skill/scripts/validate_ir.py /app/work/ir.json --strict
+python /skills/weekly-skill/scripts/pathway.py render --ir /app/work/ir.json \
   --svg /app/output/pathway.svg --report /app/output/layout_report.json --strict
 ```
 
@@ -110,20 +110,25 @@ or a text/fill contrast below 4.5:1. Read the violation list, change the IR (kin
 Then export and inspect what a reader will actually see:
 
 ```bash
-python scripts/pathway.py export --svg /app/output/pathway.svg \
+python /skills/weekly-skill/scripts/pathway.py export --svg /app/output/pathway.svg \
   --png /app/output/pathway.png --pdf /app/output/pathway.pdf \
   --report /app/output/export_checks.json
-python scripts/pathway.py check --ir /app/work/ir.json --svg /app/output/pathway.svg \
+python /skills/weekly-skill/scripts/pathway.py check --ir /app/work/ir.json --svg /app/output/pathway.svg \
   --png /app/output/pathway.png --pdf /app/output/pathway.pdf \
-  --expect-width 1200 --expect-height 820 --strict-ir \
-  --output /app/output/verification_report.json
+  --strict-ir --output /app/output/verification_report.json
 ```
+
+`check` takes the expected canvas literals from `ir.json` by default, so a task that requires
+different dimensions does not silently keep the example's 1200×820. Pass `--expect-width` or
+`--expect-height` only when the task fixes a literal that intentionally differs from the IR canvas.
+A failed geometry check is always an error; it is not downgraded to a warning.
 
 `export` discovers a real renderer (cairosvg, rsvg-convert, resvg, Inkscape, Chromium, LibreOffice)
 and records the exact command and version. If none is installed it exits 2 and says so: keep the
-editable SVG, report the missing export, and never fabricate a preview. `check` re-runs the IR
-validator, the SVG document validator and the geometry audit against the final files, and fails on
-mismatch.
+editable SVG, report the missing export, and never fabricate a preview. If any requested export is
+missing, `pathway.py all` must return nonzero as well; do not report a complete result. `check`
+re-runs the IR validator, the SVG document validator and the geometry audit against the final files,
+and fails on mismatch or when either bundled validator cannot be imported.
 
 Open the PNG and the rendered PDF page and write `/app/output/visual_inspection.json` with the
 artifact paths you opened and what you saw: text fit, arrow terminals, membrane placement, branch
@@ -171,12 +176,15 @@ extracellular space, plasma membrane, cytosol and nucleus, with a branch and a n
 loop. Its rendered output `examples/synthetic_minimal.svg` is produced by the same engine.
 
 ```bash
-python scripts/pathway.py render --ir examples/synthetic_minimal.json \
+python /skills/weekly-skill/scripts/pathway.py render \
+  --ir /skills/weekly-skill/examples/synthetic_minimal.json \
   --svg /tmp/example.svg --report /tmp/example.json --strict
-python scripts/validate_ir.py examples/synthetic_minimal.json --strict
-python scripts/validate_svg.py /tmp/example.svg --ir examples/synthetic_minimal.json \
+python /skills/weekly-skill/scripts/validate_ir.py \
+  /skills/weekly-skill/examples/synthetic_minimal.json --strict
+python /skills/weekly-skill/scripts/validate_svg.py /tmp/example.svg \
+  --ir /skills/weekly-skill/examples/synthetic_minimal.json \
   --expect-width 1200 --expect-height 820
-python -m unittest discover -s tests -v
+python -B -m unittest discover -s /skills/weekly-skill/tests -v
 ```
 
 `scripts/layout_proof.py` is a diagnostic rasteriser for runs with no SVG renderer. It draws text

@@ -19,6 +19,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -90,7 +91,22 @@ def pdf_pages(path: Path) -> Optional[int]:
         return None
     if not data.startswith(b"%PDF") or b"%%EOF" not in data[-2048:]:
         return None
-    return data.count(b"/Type /Page") + data.count(b"/Type/Page")
+    hits = len(re.findall(rb"/Type\s*/Page\b", data))
+    if hits:
+        return hits
+    # Many PDF writers keep page dictionaries in Flate-compressed object streams.
+    for match in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", data, re.S):
+        try:
+            decoded = zlib.decompress(match.group(1))
+        except zlib.error:
+            continue
+        hits += len(re.findall(rb"/Type\s*/Page\b", decoded))
+    if hits:
+        return hits
+    counts = [int(value) for value in re.findall(
+        rb"/Type\s*/Pages\b.{0,2000}?/Count\s+(\d+)", data, re.S
+    )]
+    return max(counts) if counts else 0
 
 
 # --------------------------------------------------------------------------
@@ -231,7 +247,7 @@ def _svg_window(svg_path: Path) -> str:
     match = re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', text)
     if match:
         return f"{int(float(match.group(1)))},{int(float(match.group(2)))}"
-    return "1200,800"
+    return "1200,820"
 
 
 def _run(command: List[str], target: str, expected: Path) -> Dict[str, Any]:
@@ -306,28 +322,36 @@ def cmd_check(args: argparse.Namespace) -> int:
         return 1
 
     ir = engine.load_ir(str(ir_path))
-    if ir_validator is not None:
+    canvas = ir.get("canvas", {}) if isinstance(ir.get("canvas"), dict) else {}
+    expect_width = args.expect_width or str(canvas.get("width") or "1200")
+    expect_height = args.expect_height or str(canvas.get("height") or "820")
+    if ir_validator is None:
+        errors.append("bundled IR validator could not be imported")
+    else:
         for message in ir_validator.validate_document(ir, strict=args.strict_ir):
             errors.append(f"IR: {message}")
-    if svg_validator is not None:
+    if svg_validator is None:
+        errors.append("bundled SVG validator could not be imported")
+    else:
         import xml.etree.ElementTree as ET
-        root = ET.parse(str(svg_path)).getroot()
-        svg_errors: List[str] = []
-        svg_validator.validate_svg_document(
-            root, ir, (), args.expect_width, args.expect_height, svg_errors
-        )
-        errors.extend(f"SVG: {message}" for message in svg_errors)
+        try:
+            root = ET.parse(str(svg_path)).getroot()
+        except (ET.ParseError, OSError) as exc:
+            errors.append(f"cannot parse SVG: {exc}")
+        else:
+            svg_errors: List[str] = []
+            svg_validator.validate_svg_document(
+                root, ir, (), expect_width, expect_height, svg_errors
+            )
+            errors.extend(f"SVG: {message}" for message in svg_errors)
 
     layout = engine.PathwayLayout(ir, {"title": args.title, "subtitle": args.subtitle,
                                        "legend": args.legend, "edge_labels": args.edge_labels})
     report = layout.report()
     for violation in report["violations"]:
-        message = f"geometry: {violation['code']} {violation['subjects']}: {violation['detail']}"
-        if violation["code"] in {"node_overlap", "label_overflow", "edge_through_node",
-                                 "band_outside_content"}:
-            errors.append(message)
-        else:
-            warnings.append(message)
+        errors.append(
+            f"geometry: {violation['code']} {violation['subjects']}: {violation['detail']}"
+        )
 
     # Artifact-level checks that the document validators cannot make.
     for path, kind in ((args.png, "png"), (args.pdf, "pdf")):
@@ -342,9 +366,17 @@ def cmd_check(args: argparse.Namespace) -> int:
             if size is None:
                 errors.append(f"{candidate} is not a readable PNG")
             elif args.png_size:
-                expected = tuple(int(part) for part in args.png_size.lower().split("x"))
-                if size != expected:
-                    errors.append(f"PNG is {size[0]}x{size[1]}, expected {expected[0]}x{expected[1]}")
+                try:
+                    expected = tuple(int(part) for part in args.png_size.lower().split("x"))
+                    if len(expected) != 2:
+                        raise ValueError
+                except ValueError:
+                    errors.append(f"invalid --png-size {args.png_size!r}; expected WIDTHxHEIGHT")
+                else:
+                    if size != expected:
+                        errors.append(
+                            f"PNG is {size[0]}x{size[1]}, expected {expected[0]}x{expected[1]}"
+                        )
         else:
             pages = pdf_pages(candidate)
             if pages is None:
@@ -394,6 +426,9 @@ def cmd_export(args: argparse.Namespace) -> int:
     svg_path = Path(args.svg)
     if not svg_path.exists():
         print(f"ERROR: missing SVG {svg_path}", file=sys.stderr)
+        return 1
+    if not args.png and not args.pdf:
+        print("ERROR: request at least one of --png or --pdf", file=sys.stderr)
         return 1
     renderer = discover_renderer(args.renderer)
     if renderer is None:
@@ -445,8 +480,7 @@ def cmd_all(args: argparse.Namespace) -> int:
     export_code = cmd_export(export_args)
     check_args = argparse.Namespace(
         ir=args.ir, svg=str(outdir / f"{stem}.svg"),
-        png=str(png) if png.exists() else None,
-        pdf=str(pdf) if pdf.exists() else None,
+        png=str(png), pdf=str(pdf),
         png_size=args.png_size, expect_width=args.expect_width,
         expect_height=args.expect_height, strict_ir=True,
         output=str(outdir / "verification_report.json"),
@@ -454,9 +488,10 @@ def cmd_all(args: argparse.Namespace) -> int:
         edge_labels=args.edge_labels,
     )
     check_code = cmd_check(check_args)
-    if export_code == 2:
-        print("NOTE: exports are missing because no renderer is installed; the editable SVG "
-              "is still valid and the result must be reported as partial.", file=sys.stderr)
+    if export_code:
+        print("NOTE: one or more requested exports are missing; the editable SVG may still be "
+              "valid, but the result must be reported as partial.", file=sys.stderr)
+        return export_code if check_code == 0 else check_code
     return check_code
 
 

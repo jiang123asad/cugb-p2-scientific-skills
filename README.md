@@ -2,15 +2,15 @@
 
 本仓库包含九个可独立安装、独立运行的 Skill。每个目录直接包含 `SKILL.md`、运行所需脚本与明确标注的合成测试；不包含正式测试答案或预制案例输出。
 
-**当前版本：v14（2026-12-02）。** 本版做了什么、为什么、哪些已本地验证，全部写在 [OPTIMIZATION_V14.md](OPTIMIZATION_V14.md)；逐题差异清单见 [CHANGES.json](CHANGES.json)，历史结果见 [RESULTS_V11.json](RESULTS_V11.json)、[RESULTS_V12.json](RESULTS_V12.json)、[RESULTS_V14.json](RESULTS_V14.json)。
+**当前版本：v15 候选（2026-12-02）。** 在 v14 的确定性引擎基础上修正 03 的运行时路径、导出退出码、校验降级和画布尺寸问题；官方最终分尚未产生。03 历史最佳仍是 attempt 125635 的 66.3333。v14 的空 attempt 135935 已删除，避免产生 0 分记录。具体修正见 [OPTIMIZATION_V15.md](OPTIMIZATION_V15.md)，历史设计见 [OPTIMIZATION_V14.md](OPTIMIZATION_V14.md)，逐题差异见 [CHANGES.json](CHANGES.json)，历史结果见 [RESULTS_V11.json](RESULTS_V11.json)、[RESULTS_V12.json](RESULTS_V12.json)、[RESULTS_V14.json](RESULTS_V14.json)、[RESULTS_V15.json](RESULTS_V15.json)。
 
 ## 作品导航
 
-| 目录 | 用途 | 历史最佳 | v14 改动 |
+| 目录 | 用途 | 历史最佳 | v15 状态 |
 |---|---|---:|---|
-| [01-source-bound-schematics](01-source-bound-schematics/) | 来源约束的科研关系示意图与局部编辑 | 76.00 | 文档重写 |
+| [01-source-bound-schematics](01-source-bound-schematics/) | 来源约束的科研关系示意图与局部编辑 | 76.00 | v14 文档重写 |
 | [02-source-value-charts](02-source-value-charts/) | 源数值驱动的数据图表、映射与确定性重绘 | 80.33 | 未改 |
-| [03-biological-pathway-diagrams](03-biological-pathway-diagrams/) | 生物机制、通路、区室、分支与反馈图 | 66.33 | **整题重建**（新增渲染引擎） |
+| [03-biological-pathway-diagrams](03-biological-pathway-diagrams/) | 生物机制、通路、区室、分支与反馈图 | 66.33 | **v14 引擎 + v15 运行修正** |
 | [04-apparatus-technical-routes](04-apparatus-technical-routes/) | 实验装置、端口连接、流程与技术路线图 | 76.67 | **新增渲染引擎** + 文档重写 |
 | [05-graphical-abstracts](05-graphical-abstracts/) | 问题—方法—核心结果—结论单页图形摘要 | 78.00 | 可读性门禁 + 示例重做 |
 | [06-paper-to-academic-slides](06-paper-to-academic-slides/) | 论文到固定页数、模板绑定的学术 PPT | 76.00 | 文档重写 + 设计系统 |

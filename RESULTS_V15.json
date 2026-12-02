@@ -1,0 +1,37 @@
+{
+  "status": "candidate_not_submitted",
+  "release": "v15",
+  "date": "2026-12-02",
+  "parent_release": "v14",
+  "note": "Corrective revision of v14 runtime errors. No official v15 score exists yet.",
+  "baseline": {
+    "challenge_id": "challenge-83d4f050",
+    "directory": "03-biological-pathway-diagrams",
+    "best_attempt_id": 125635,
+    "best_score": 66.3333
+  },
+  "local_verification": {
+    "skill_03_tests": {
+      "status": "41/41 pass",
+      "command": "python -B -m unittest discover -s tests -v"
+    },
+    "skill_03_files": 13,
+    "skill_03_bytes": 273011,
+    "preflight": "0 failures, 0 warnings",
+    "audit_skills": "9 skills, 134 files, 0 errors",
+    "synthetic_tests": "9/9 pass",
+    "real_svg_renderer": false,
+    "note": "Synthetic tests and structural validation only; no real PNG/PDF visual claim."
+  },
+  "submission_state": {
+    "state": "pending",
+    "deleted_empty_attempt": 135935,
+    "deleted_reason": "v14 created an attempt without uploading a bundle; it had no forks and would otherwise be eligible for a 0 score.",
+    "attempts": []
+  },
+  "known_limits": [
+    "No local SVG renderer, so real PNG/PDF output was not visually inspected.",
+    "Official fixed cases are evaluated by Playground/Harbor, not locally.",
+    "The 03 engine was not redesigned; this revision fixes execution, contract and validation defects in v14."
+  ]
+}
