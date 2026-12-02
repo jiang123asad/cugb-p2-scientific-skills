@@ -1,0 +1,33 @@
+{
+  "status": "settled",
+  "release": "v12-experiment",
+  "content_commit": "cd9cd5bd5f26cd0c1c17017bc48258441d61e85e",
+  "release_commit": "cd9cd5bd5f26cd0c1c17017bc48258441d61e85e",
+  "code_tag": "v12-attempt-134913",
+  "restored_baseline": {
+    "attempt_id": 125635,
+    "score": 66.3333,
+    "reason": "v12 official score was lower than the historical best"
+  },
+  "submissions": [
+    {
+      "challenge_id": "challenge-83d4f050",
+      "name": "03-biological-pathway-diagrams",
+      "attempt_id": 134913,
+      "parent_attempt_id": 125635,
+      "state": "final",
+      "score_is_final": true,
+      "worker_status": "scored",
+      "harbor_errors": 0,
+      "previous_best_score": 66.3333,
+      "score": 63.0,
+      "delta": -3.3333,
+      "new_historical_best": false,
+      "retained_best_attempt_id": 125635,
+      "retained_best_score": 66.3333
+    }
+  ],
+  "best_of_all_mean_before": 75.5556,
+  "best_of_all_mean_after": 75.5556,
+  "other_eight_skills_modified": false
+}

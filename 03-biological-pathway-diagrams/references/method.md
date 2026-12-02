@@ -120,21 +120,7 @@ Each uncertainty requires `id`, `subject_type`, `subject_id`, `description`, `st
 
 `status` is `open` or `resolved`. Open items need a concrete impact; resolved items also need `resolution`. Add `evidence` when sources document the ambiguity or resolution. An open uncertainty does not license a guessed assertion. If it changes scientific meaning, final status remains partial until a human resolves it.
 
-## 3. Deterministic SVG drafting
-
-After the IR passes strict validation, `scripts/build_svg.py` can compile an editable starting SVG:
-
-```bash
-python /skills/weekly-skill/scripts/build_svg.py /app/work/ir.json \
-  --output /app/work/pathway.draft.svg \
-  --report /app/work/layout_report.json
-```
-
-The compiler uses only IR assertions. It preserves the declared canvas and root width/height, creates `layer-compartments`, `layer-membranes`, `layer-edges`, `layer-entities`, `layer-labels` and `layer-legend`, assigns entities to evidenced compartment panels when locations allow, places integral receptors on membrane boundaries, routes branches and feedback edges distinctly, applies mapping-driven markers/colors/opacities/sizes, and renders every legend item as editable text. It stages output, validates the generated SVG against the IR, and never writes a successful-looking file after an error.
-
-The draft is deliberately not a scientific or visual certification. Inspect text fit, edge crossings, receptor orientation, branch/loop clarity, marker/legend agreement and canvas constraints; edit the SVG and synchronize the IR when a layout choice changes the readable claim. Pass explicit `--width`/`--height` literals when the task canvas differs from the IR. Use `--force` only after reviewing an existing output. The report is a build record, not evidence of visual inspection.
-
-## 4. SVG implementation contract
+## 3. SVG implementation contract
 
 The final editable SVG must satisfy all of the following:
 
@@ -162,7 +148,7 @@ A minimal group pattern is:
 
 This pattern is structural documentation only; it is not case content.
 
-## 5. Source-preserving edits
+## 4. Source-preserving edits
 
 1. Hash and copy the actual original editable source into `/app/work`; never overwrite the input. Record its path, hash, format, root canvas, IDs, groups, fonts, and linked/embedded assets.
 2. Parse requested changes against the evidence ledger. For each changed object record parent version, stable object/element ID, operation, before value, after value, evidence, and timestamp if actually available. Do not falsify times.
@@ -172,7 +158,7 @@ This pattern is structural documentation only; it is not case content.
 
 `versions.json` should include version ID, parent version, input/source hashes, output hashes, and actual tool/runtime versions known. `change_log.json` should contain per-element operations, before/after values, evidence, and human confirmation. Do not invent version numbers for external tools or sources.
 
-## 6. Export, inspection, and result updates
+## 5. Export, inspection, and result updates
 
 Use only an available renderer. Record its exact invocation, version, exit code, stdout/stderr log paths, dimensions, DPI if requested/available, font handling/fallback, color mode if known, and SHA-256. Inspect both PNG and PDF renders visually, including the PDF rendered to an image when necessary. Check:
 
@@ -184,7 +170,7 @@ Use only an available renderer. Record its exact invocation, version, exit code,
 
 Container checks cannot replace this inspection. If export or inspection fails, retain logs, update uncertainty/limitations and status, and reference only artifacts that actually exist. Save `result.json` incrementally after IR validation, SVG creation, each export, validation, and final inspection. Preserve the exact original contract at every update.
 
-## 7. Validator CLI and limits
+## 6. Validator CLI and limits
 
 ```bash
 python /skills/weekly-skill/scripts/validate_ir.py IR.json --strict
@@ -195,14 +181,3 @@ python /skills/weekly-skill/scripts/validate_svg.py FIGURE.svg --ir IR.json \
 ```
 
 Both scripts print errors to stderr and return nonzero on invalid input, malformed JSON/XML, failed checks, or unreadable/missing files. Success returns 0. `--strict` enables ambiguity/uncertainty cross-checks in the IR validator. SVG validation always validates the supplied IR strictly. The scripts do not access a network, install software, render files, establish biological truth, verify locators against source content, assess aesthetic quality, or perform visual inspection.
-
-## 8. Early result bootstrap
-
-For a new run, initialize the contractual result before detailed extraction:
-
-```bash
-python /skills/weekly-skill/scripts/result_bootstrap.py \
-  --case /input/case.json --output /app/output/result.json
-```
-
-The helper copies the exact `case_id`, preserves declared JSON types (`integer`, `number`, `boolean`, `string`, `array`, `object`), chooses an honest status such as `partial` or `in_progress` when the contract permits it, and writes atomically. It does not invent scientific observations or completed checks. Use `--merge` only to fill absent fields in an existing truthful result; existing values are preserved. If a strict schema omits runtime fields or the status enum has no honest in-progress value, stop and reconcile the contract manually. Update the same result after each real validation or export step.
