@@ -1,14 +1,26 @@
 {
-  "status": "candidate_not_submitted",
+  "status": "submitted_final",
   "release": "v15",
   "date": "2026-12-02",
   "parent_release": "v14",
-  "note": "Corrective revision of v14 runtime errors. No official v15 score exists yet.",
+  "note": "Corrective revision of v14 runtime errors. Official score is final and below the retained baseline.",
   "baseline": {
     "challenge_id": "challenge-83d4f050",
     "directory": "03-biological-pathway-diagrams",
     "best_attempt_id": 125635,
     "best_score": 66.3333
+  },
+  "official_result": {
+    "challenge_id": "challenge-83d4f050",
+    "attempt_id": 136053,
+    "score": 62.6667,
+    "score_is_final": true,
+    "harbor_errors": 0,
+    "exec_status": "completed",
+    "delta_vs_best": -3.6666,
+    "retained_best_attempt_id": 125635,
+    "retained_best_score": 66.3333,
+    "decision": "Retain attempt 125635. The v15 runtime fixes did not improve the official score and must not replace the historical best."
   },
   "local_verification": {
     "skill_03_tests": {
@@ -24,14 +36,25 @@
     "note": "Synthetic tests and structural validation only; no real PNG/PDF visual claim."
   },
   "submission_state": {
-    "state": "pending",
-    "deleted_empty_attempt": 135935,
-    "deleted_reason": "v14 created an attempt without uploading a bundle; it had no forks and would otherwise be eligible for a 0 score.",
-    "attempts": []
+    "state": "scored",
+    "attempts": [
+      136053
+    ],
+    "discarded_attempts": [
+      {
+        "attempt_id": 135935,
+        "reason": "v14 created an attempt without uploading a bundle; it had no forks and was deleted before scoring."
+      },
+      {
+        "attempt_id": 136049,
+        "reason": "An official-bundle upload was followed by an incorrect direct /score call, producing a non-Harbor 0; the owner-only attempt had no forks and was deleted."
+      }
+    ]
   },
   "known_limits": [
     "No local SVG renderer, so real PNG/PDF output was not visually inspected.",
     "Official fixed cases are evaluated by Playground/Harbor, not locally.",
-    "The 03 engine was not redesigned; this revision fixes execution, contract and validation defects in v14."
+    "The 03 engine was not redesigned; this revision fixes execution, contract and validation defects in v14.",
+    "The official v15 score is 62.6667, below the retained 66.3333 baseline."
   ]
 }

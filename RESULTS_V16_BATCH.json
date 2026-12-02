@@ -1,0 +1,190 @@
+{
+  "status": "batch_scored",
+  "release": "v16",
+  "date": "2026-12-02",
+  "scope": "Seven modified Skills resubmitted; 03 already submitted in v15; 02 intentionally not resubmitted.",
+  "content_commit": "a0527c4481d5c89cb6875ec2bf006f1554c55868",
+  "link_commit": "a19e924344e8152f72d5f7dc75ed540b4c620627",
+  "new_attempts": {
+    "01": {
+      "attempt_id": 136230,
+      "score": 68.6667,
+      "score_is_final": true,
+      "harbor_errors": 0,
+      "exec_status": "completed"
+    },
+    "03": {
+      "attempt_id": 136053,
+      "score": 62.6667,
+      "score_is_final": true,
+      "harbor_errors": 0,
+      "exec_status": "completed"
+    },
+    "04": {
+      "attempt_id": 136231,
+      "score": null,
+      "score_is_final": false,
+      "harbor_errors": 0,
+      "exec_status": "failed",
+      "failure": "JudgeUnavailable",
+      "note": "No valid Harbor score; the historical best remains in force."
+    },
+    "05": {
+      "attempt_id": 136232,
+      "score": 73.0,
+      "score_is_final": true,
+      "harbor_errors": 0,
+      "exec_status": "completed"
+    },
+    "06": {
+      "attempt_id": 136233,
+      "score": 76.0,
+      "score_is_final": true,
+      "harbor_errors": 0,
+      "exec_status": "completed"
+    },
+    "07": {
+      "attempt_id": 136234,
+      "score": 71.6667,
+      "score_is_final": true,
+      "harbor_errors": 0,
+      "exec_status": "completed"
+    },
+    "08": {
+      "attempt_id": 136235,
+      "score": 78.6667,
+      "score_is_final": true,
+      "harbor_errors": 0,
+      "exec_status": "completed"
+    },
+    "09": {
+      "attempt_id": 136236,
+      "score": 73.0,
+      "score_is_final": true,
+      "harbor_errors": 0,
+      "exec_status": "completed"
+    }
+  },
+  "best_by_skill": [
+    {
+      "number": "01",
+      "title": "科研示意图生成与编辑",
+      "challenge_id": "challenge-98e5a474",
+      "best_score": 76.0,
+      "best_attempt_ids": [128376],
+      "competition_rank": 5,
+      "dense_rank": 4,
+      "attempts_above": 4,
+      "ties_including_mine": 2,
+      "final_attempts": 596,
+      "global_best": 79.0
+    },
+    {
+      "number": "02",
+      "title": "科研数据图表生成与编辑",
+      "challenge_id": "challenge-1bd90d8a",
+      "best_score": 80.3333,
+      "best_attempt_ids": [128377],
+      "competition_rank": 2,
+      "dense_rank": 2,
+      "attempts_above": 1,
+      "ties_including_mine": 1,
+      "final_attempts": 572,
+      "global_best": 81.3333
+    },
+    {
+      "number": "03",
+      "title": "生物机制图与通路图",
+      "challenge_id": "challenge-83d4f050",
+      "best_score": 66.3333,
+      "best_attempt_ids": [125635],
+      "competition_rank": 170,
+      "dense_rank": 35,
+      "attempts_above": 169,
+      "ties_including_mine": 8,
+      "final_attempts": 578,
+      "global_best": 83.0
+    },
+    {
+      "number": "04",
+      "title": "实验装置与技术路线图",
+      "challenge_id": "challenge-9034312d",
+      "best_score": 76.6667,
+      "best_attempt_ids": [128995],
+      "competition_rank": 6,
+      "dense_rank": 4,
+      "attempts_above": 5,
+      "ties_including_mine": 1,
+      "final_attempts": 468,
+      "global_best": 83.0
+    },
+    {
+      "number": "05",
+      "title": "Graphical Abstract",
+      "challenge_id": "graphical-abstract-7030fff2",
+      "best_score": 78.0,
+      "best_attempt_ids": [125637],
+      "competition_rank": 3,
+      "dense_rank": 2,
+      "attempts_above": 2,
+      "ties_including_mine": 2,
+      "final_attempts": 505,
+      "global_best": 83.0
+    },
+    {
+      "number": "06",
+      "title": "论文转学术 PPT",
+      "challenge_id": "ppt-c7b80f0d",
+      "best_score": 76.0,
+      "best_attempt_ids": [134608, 136233],
+      "competition_rank": 28,
+      "dense_rank": 14,
+      "attempts_above": 27,
+      "ties_including_mine": 4,
+      "final_attempts": 717,
+      "global_best": 83.0
+    },
+    {
+      "number": "07",
+      "title": "学术 PPT 生成与编辑",
+      "challenge_id": "ppt-6ad93034",
+      "best_score": 76.0,
+      "best_attempt_ids": [129984],
+      "competition_rank": 8,
+      "dense_rank": 4,
+      "attempts_above": 7,
+      "ties_including_mine": 3,
+      "final_attempts": 616,
+      "global_best": 83.0
+    },
+    {
+      "number": "08",
+      "title": "学术汇报内容组织",
+      "challenge_id": "challenge-20870c35",
+      "best_score": 78.6667,
+      "best_attempt_ids": [136235],
+      "competition_rank": 3,
+      "dense_rank": 2,
+      "attempts_above": 2,
+      "ties_including_mine": 1,
+      "final_attempts": 568,
+      "global_best": 83.0
+    },
+    {
+      "number": "09",
+      "title": "学术 PPT 模板与格式适配",
+      "challenge_id": "ppt-710fbc72",
+      "best_score": 73.6667,
+      "best_attempt_ids": [128384],
+      "competition_rank": 5,
+      "dense_rank": 3,
+      "attempts_above": 4,
+      "ties_including_mine": 1,
+      "final_attempts": 605,
+      "global_best": 83.0
+    }
+  ],
+  "best_mean": 75.7407,
+  "rank_method": "Competition rank = 1 + number of final attempts with a strictly higher score; equal scores share the rank. Dense rank = 1 + number of distinct higher scores.",
+  "conclusion": "Only 08 improved its historical best (78.6667, +1.6667); 06 tied 76.0; 01, 03, 05, 07 and 09 scored below their retained bests; 04 produced no valid score because the judge was unavailable."
+}
