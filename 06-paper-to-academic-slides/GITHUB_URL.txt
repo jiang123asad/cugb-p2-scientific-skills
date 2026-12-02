@@ -1,2 +1,2 @@
-https://github.com/jiang123asad/cugb-p2-scientific-skills/tree/main/06-paper-to-academic-slides
+https://github.com/jiang123asad/cugb-p2-scientific-skills/tree/0bf79bfb22ddc6152ff34237b22b78699b559a32/06-paper-to-academic-slides
 SKILL.md

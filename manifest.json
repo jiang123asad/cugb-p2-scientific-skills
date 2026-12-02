@@ -148,8 +148,8 @@
     {
       "skill": "03-biological-pathway-diagrams",
       "path": "GITHUB_URL.txt",
-      "bytes": 108,
-      "sha256": "e902b1da493ac73005005c66ce8acbd343a22ffc68817bb69654b1d36e133a78"
+      "bytes": 144,
+      "sha256": "dd4c3c7a92da02177b0e757a842c3e6e7b30d9e0f2484fa50950bf235e07ed66"
     },
     {
       "skill": "03-biological-pathway-diagrams",
@@ -406,8 +406,8 @@
     {
       "skill": "06-paper-to-academic-slides",
       "path": "GITHUB_URL.txt",
-      "bytes": 105,
-      "sha256": "d5a7f535ad756e4bd5e7b696b391b3b49489af985497ccddfc5ee8dca031f53e"
+      "bytes": 141,
+      "sha256": "93e4a63c63108fe6dc622d13b6fa705a73916d5cddaa8f4f4480b1d074e6bde7"
     },
     {
       "skill": "06-paper-to-academic-slides",
@@ -652,8 +652,8 @@
     {
       "skill": "09-slide-template-adapter",
       "path": "GITHUB_URL.txt",
-      "bytes": 103,
-      "sha256": "9faa21e559ee275d1f2194d6853c7c98887dd229b32a6ce287d62ab838fdc3f4"
+      "bytes": 139,
+      "sha256": "3b133d3d4c54cefa8035a73f0c5c37a22dea0936b45b6ea061c2be1aed276986"
     },
     {
       "skill": "09-slide-template-adapter",
