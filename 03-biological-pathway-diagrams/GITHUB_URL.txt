@@ -1,2 +1,2 @@
-https://github.com/jiang123asad/cugb-p2-scientific-skills/tree/5180ec6c8e3b4e87a8ba0884aa382fdaefbc4cf8/03-biological-pathway-diagrams
+https://github.com/jiang123asad/cugb-p2-scientific-skills/tree/main/03-biological-pathway-diagrams
 SKILL.md
