@@ -120,7 +120,21 @@ Each uncertainty requires `id`, `subject_type`, `subject_id`, `description`, `st
 
 `status` is `open` or `resolved`. Open items need a concrete impact; resolved items also need `resolution`. Add `evidence` when sources document the ambiguity or resolution. An open uncertainty does not license a guessed assertion. If it changes scientific meaning, final status remains partial until a human resolves it.
 
-## 3. SVG implementation contract
+## 3. Deterministic SVG drafting
+
+After the IR passes strict validation, `scripts/build_svg.py` can compile an editable starting SVG:
+
+```bash
+python /skills/weekly-skill/scripts/build_svg.py /app/work/ir.json \
+  --output /app/work/pathway.draft.svg \
+  --report /app/work/layout_report.json
+```
+
+The compiler uses only IR assertions. It preserves the declared canvas and root width/height, creates `layer-compartments`, `layer-membranes`, `layer-edges`, `layer-entities`, `layer-labels` and `layer-legend`, assigns entities to evidenced compartment panels when locations allow, places integral receptors on membrane boundaries, routes branches and feedback edges distinctly, applies mapping-driven markers/colors/opacities/sizes, and renders every legend item as editable text. It stages output, validates the generated SVG against the IR, and never writes a successful-looking file after an error.
+
+The draft is deliberately not a scientific or visual certification. Inspect text fit, edge crossings, receptor orientation, branch/loop clarity, marker/legend agreement and canvas constraints; edit the SVG and synchronize the IR when a layout choice changes the readable claim. Pass explicit `--width`/`--height` literals when the task canvas differs from the IR. Use `--force` only after reviewing an existing output. The report is a build record, not evidence of visual inspection.
+
+## 4. SVG implementation contract
 
 The final editable SVG must satisfy all of the following:
 
@@ -148,7 +162,7 @@ A minimal group pattern is:
 
 This pattern is structural documentation only; it is not case content.
 
-## 4. Source-preserving edits
+## 5. Source-preserving edits
 
 1. Hash and copy the actual original editable source into `/app/work`; never overwrite the input. Record its path, hash, format, root canvas, IDs, groups, fonts, and linked/embedded assets.
 2. Parse requested changes against the evidence ledger. For each changed object record parent version, stable object/element ID, operation, before value, after value, evidence, and timestamp if actually available. Do not falsify times.
@@ -158,7 +172,7 @@ This pattern is structural documentation only; it is not case content.
 
 `versions.json` should include version ID, parent version, input/source hashes, output hashes, and actual tool/runtime versions known. `change_log.json` should contain per-element operations, before/after values, evidence, and human confirmation. Do not invent version numbers for external tools or sources.
 
-## 5. Export, inspection, and result updates
+## 6. Export, inspection, and result updates
 
 Use only an available renderer. Record its exact invocation, version, exit code, stdout/stderr log paths, dimensions, DPI if requested/available, font handling/fallback, color mode if known, and SHA-256. Inspect both PNG and PDF renders visually, including the PDF rendered to an image when necessary. Check:
 
@@ -170,7 +184,7 @@ Use only an available renderer. Record its exact invocation, version, exit code,
 
 Container checks cannot replace this inspection. If export or inspection fails, retain logs, update uncertainty/limitations and status, and reference only artifacts that actually exist. Save `result.json` incrementally after IR validation, SVG creation, each export, validation, and final inspection. Preserve the exact original contract at every update.
 
-## 6. Validator CLI and limits
+## 7. Validator CLI and limits
 
 ```bash
 python /skills/weekly-skill/scripts/validate_ir.py IR.json --strict
@@ -182,28 +196,13 @@ python /skills/weekly-skill/scripts/validate_svg.py FIGURE.svg --ir IR.json \
 
 Both scripts print errors to stderr and return nonzero on invalid input, malformed JSON/XML, failed checks, or unreadable/missing files. Success returns 0. `--strict` enables ambiguity/uncertainty cross-checks in the IR validator. SVG validation always validates the supplied IR strictly. The scripts do not access a network, install software, render files, establish biological truth, verify locators against source content, assess aesthetic quality, or perform visual inspection.
 
-## 7. Optional auxiliary tool routes
+## 8. Early result bootstrap
 
-These routes do not alter the default mechanism workflow: original evidence-bound IR, strict validation, manual layered SVG, SVG validation, real exports, and visual inspection remain mandatory for mechanism/pathway figures.
-
-### 7.1 Explicit CSV-column source-data charts
+For a new run, initialize the contractual result before detailed extraction:
 
 ```bash
-python "$SKILL_DIR/scripts/chart_tool.py" SPEC.json \
-  --source SOURCE.csv --output NEW_OR_EMPTY_DIRECTORY
+python /skills/weekly-skill/scripts/result_bootstrap.py \
+  --case /input/case.json --output /app/output/result.json
 ```
 
-Use only for a requested chart. `SPEC.json` requires nonempty `kind` (`line`, `scatter`, or `bar`), `x`, `y`, `title`, `x_label`, `y_label`, and `source_locator`. The `x`/`y` and optional `group`/`error` values are explicit CSV column names. The CSV alone supplies plotted values; optional `error` is a source-provided nonnegative symmetric Y-error column, never an estimate. Missing cells fail unless `missing: "skip"` is explicit; skipped rows retain source row numbers/reasons. Duplicate X within a group, non-finite values, and out-of-range values/errors fail rather than being silently repaired.
-
-An already available Matplotlib Agg backend is required. Success creates exactly `chart.svg`, `chart.png`, `chart.pdf`, `chart_source_map.json`, and `chart_build.json` in a new or empty directory, with per-row raw/parsed values, units, source/input hashes, versions, checks, and warnings. Pillow/pypdf checks are reported unavailable when those readers are absent. Inspect the real exports; this route neither creates a mechanism IR nor performs biological/statistical inference. Unit tests generate their own synthetic fixtures.
-
-### 7.2 Expected-value-checked local SVG edits
-
-```bash
-python "$SKILL_DIR/scripts/edit_svg.py" PLAN.json \
-  --source ORIGINAL_EDITABLE.svg --output EDIT_DIRECTORY
-```
-
-`PLAN.json` contains an `operations` array; every operation requires `id`, `field`, `expected`, `value`, and `reason`. `field: "text"` changes only a direct DOM text node and refuses structured text with children. Other fields are restricted to the presentation-attribute allowlist or controlled lowercase `data-*` names. Event handlers, `href`/`:href`, active content, and external `url(...)` values are rejected. Each `expected` string (or `null` for an absent attribute) must match current state, so stale plans fail without a successful SVG.
-
-Success writes `edited.svg` and `edit_report.json` with original/edited SHA-256, before/after records, and touched IDs. Failure writes a failed report and removes stale `edited.svg` from the dedicated output directory. The original is untouched. ElementTree reserializes the whole XML document, so unrelated nodes remain structurally but whitespace, prefixes, attribute order, and empty-element spelling are not guaranteed byte-identical. Synchronize affected IR/evidence/change records, rerun both validators where applicable, and use the resulting final `edited.svg` for the existing real export and visual-inspection workflow. Unit tests use independent synthetic SVG/plan fixtures.
+The helper copies the exact `case_id`, preserves declared JSON types (`integer`, `number`, `boolean`, `string`, `array`, `object`), chooses an honest status such as `partial` or `in_progress` when the contract permits it, and writes atomically. It does not invent scientific observations or completed checks. Use `--merge` only to fill absent fields in an existing truthful result; existing values are preserved. If a strict schema omits runtime fields or the status enum has no honest in-progress value, stop and reconcile the contract manually. Update the same result after each real validation or export step.

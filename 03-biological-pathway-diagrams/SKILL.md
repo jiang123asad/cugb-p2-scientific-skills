@@ -1,21 +1,21 @@
 ---
 name: 03-biological-pathway-diagrams
 description: >-
-  Create or source-preservingly edit evidence-bound biological mechanism and pathway diagrams with disambiguated genes, proteins, families, complexes and species; explicit compartments, membranes and receptors; directed activation, inhibition, binding, modification and transport; branches and feedback; legend-data mappings; and layered editable SVG with real PNG/PDF exports. Trigger for biological_mechanism_pathway workorders, mechanism/pathway figure generation, or revisions of such figures. Do not trigger for statistical analysis or numerical fitting, experimental design or causal validation, manuscript writing/journal formatting, graphical abstracts whose main structure is question-method-result-conclusion, apparatus wiring, or decorative biological art without source-bound mechanism claims.
+  Create or source-preservingly edit evidence-bound biological mechanism and pathway diagrams with disambiguated genes, proteins, families, complexes and species; explicit compartments, membranes and receptors; directed activation, inhibition, binding, modification and transport; branches and feedback; legend-data mappings; deterministic IR-to-editable-SVG compilation; layered SVG groups; and real PNG/PDF exports. Trigger for biological_mechanism_pathway workorders, mechanism/pathway figure generation, or revisions of such figures. Do not trigger for statistical analysis or numerical fitting, experimental design or causal validation, manuscript writing/journal formatting, graphical abstracts whose main structure is question-method-result-conclusion, apparatus wiring, or decorative biological art without source-bound mechanism claims.
 ---
 
 # Biological mechanism and pathway diagrams
 
-Treat the figure as a set of reviewable biological statements, not as a collection of attractive icons. The evidence-bound intermediate representation (IR) is the scientific source of truth; SVG is an editable view of it. Read [references/method.md](references/method.md) before extraction or drawing. Use only actual case materials as evidence. The synthetic example is an interface illustration, never biological evidence or an official case result.
+Treat the figure as a set of reviewable biological statements, not as a collection of attractive icons. The evidence-bound intermediate representation (IR) is the scientific source of truth; SVG is an editable view of it. Read [references/method.md](references/method.md) before extraction or drawing, and consult [references/visual-grammar.md](references/visual-grammar.md) when choosing shapes, edge terminals, layout patterns, legends or compiler overrides. Use only actual case materials as evidence. The synthetic example is an interface illustration, never biological evidence or an official case result.
 
 ## Runtime contract and invocation
 
 1. Create `/app/work` and `/app/output`. Inventory all of `/input`; read `/input/task.md`, `/input/case.json`, and `environment/resources.yaml` first. Do not trust filenames, domain labels, memory, or a pre-extracted answer layer.
 2. Copy `case_id` exactly from `case.json`. Snapshot the complete, unmodified `output_contract` at `/app/work/output_contract.snapshot.json`.
-3. **Before detailed scientific extraction, layout, or rendering, save `/app/output/result.json`.** Copy the exact `case_id`; instantiate every original `output_contract` field in its original shape, including required fields and schema types; use an honest `partial` status (or a valid contract equivalent); and record current limitations and uncertainty in designated fields. Do not rename, drop, retype, or wrap contract fields. If it is JSON Schema, preserve unknown/future properties, instantiate all required properties with valid container/scalar types, and add audit properties only where `additionalProperties` permits; otherwise use contract-designated fields and sidecar files. Write a sibling temporary file and atomically replace `result.json` whenever status, artifacts, checks, or limitations change.
+3. **Before detailed scientific extraction, layout, or rendering, save `/app/output/result.json`.** Copy the exact `case_id`; instantiate every original `output_contract` field in its original shape, including required fields and schema types; use an honest `partial` status (or a valid contract equivalent); and record current limitations and uncertainty in designated fields. Do not rename, drop, retype, or wrap contract fields. If it is JSON Schema, preserve unknown/future properties, instantiate all required properties with valid container/scalar types, and add audit properties only where `additionalProperties` permits; otherwise use contract-designated fields and sidecar files. Use `scripts/result_bootstrap.py --case /input/case.json --output /app/output/result.json` when available. Write a sibling temporary file and atomically replace `result.json` whenever status, artifacts, checks, or limitations change.
 4. Read every supplied primary biological source, PDF, table/data file, image, and editable figure. Inspect actual PDF text, figures, captions and tables; actual table cells and units; visible image content; and source SVG structure. Record unreadable/unsupported inputs. Put extracted text, page renders, drafts, logs, and temporary manifests in `/app/work`. Put final IR, editable SVG, actual exports, mappings, provenance, version/change records, export checks, and `result.json` in `/app/output`. Never use dummy preview bytes, nonexistent paths, invented software state, or prepared answers.
 
-No package installation is needed or permitted for this Skill. Its validators use Python 3 standard library only. Use PDF/image/table readers and SVG-to-PNG/PDF renderers only when actually available in `environment/resources.yaml`; record the real command and version. If no renderer is available, retain the editable source and report the missing export honestly.
+No package installation is needed or permitted for this Skill. Its validators, compiler, and result bootstrap use Python 3 standard library only. Use PDF/image/table readers and SVG-to-PNG/PDF renderers only when actually available in `environment/resources.yaml`; record the real command and version. If no renderer is available, retain the editable source and report the missing export honestly.
 
 ## Method
 
@@ -48,6 +48,16 @@ Any nonzero exit blocks final asserted export. Resolve errors from actual eviden
 
 Honor the requested canvas and reading direction. Place compartments as labeled containers and membranes as explicit boundaries; position receptor and membrane domains only as evidenced. Route source-to-target activation with an arrow, inhibition with a bar terminal, binding without an invented direction, modification with a type label, and transport across the declared locations. Keep branches visibly separate and feedback paths visibly closed. Avoid crossings that reverse apparent direction or suggest unsupported interactions.
 
+For a new figure, first compile a deterministic editable draft from the strict IR:
+
+```bash
+python /skills/weekly-skill/scripts/build_svg.py /app/work/ir.json \
+  --output /app/work/pathway.draft.svg \
+  --report /app/work/layout_report.json
+```
+
+The compiler preserves the IR's canvas, compartment/panel assignments, membrane-localized receptors, branches, feedback edges, marker grammar, data-driven colors/widths/components and legend items. It writes only after strict IR validation and its own SVG/IR self-check. Pass the exact task width/height literals with `--width`/`--height` when they differ from the IR canvas. Treat the draft as a starting point: inspect text fit, crossings, membrane placement, and scientific meaning, then revise the SVG and synchronize the IR. Never submit an uninspected auto-layout or use a generated draft to invent a missing entity, direction, location, or value.
+
 Use a declared `viewBox`, real `<text>`/`<tspan>` labels, stable IDs, and named groups `layer-compartments`, `layer-membranes`, `layer-entities`, `layer-edges`, `layer-labels`, and `layer-legend`. Each IR entity has `entity-<id>` with `data-kind`, `data-label`, `data-source-ids`, and editable text; each edge has `edge-<id>` with `data-kind` and `data-source-ids`; each legend item has `legend-item-<id>` and `data-mapping-id`. Use `data-encoding-ids` on mapped targets and resolve all SVG marker references. Do not deliver a raster screenshot in an SVG wrapper as the editable source.
 
 For an edit task, copy the supplied editable source into `/app/work` and edit that copy. Preserve original IDs, groups, styles, embedded assets, viewBox, unaffected text and geometry. Modify only evidenced targets, put additions in named groups, and log before/after values and parent/child hashes. Do not flatten, screenshot-replace, or redraw unaffected content. A raster-only original cannot recover full editability: disclose this and vectorize only evidence-backed additions if requested.
@@ -71,35 +81,9 @@ Use the exact literals parsed from `task.md` for `REQUESTED_WIDTH` and `REQUESTE
 
 Deliver applicable original-contract outputs plus final `pathway.svg`, real `pathway.png`/`pathway.pdf` when requested, `ir.json`, `source_map.json`, `data_visual_map.json` (or the IR equivalent), `versions.json`, `change_log.json`, `export_checks.json`, and updated `result.json`. Versions include case/source/model-or-tool versions actually known, parent/source hashes, and artifact hashes. Change records identify each added/removed/modified entity, edge, localization, legend item, and data mapping with before/after content and evidence. Record open uncertainty and human-confirmation needs. `result.json` must retain every original contract field and point only to existing final artifacts.
 
-## Optional auxiliary routes
-
-The default mechanism/pathway route remains exactly sections 1–5 above: evidence-bound IR, strict IR validation, manual layered SVG, SVG validation, then real PNG/PDF export and visual inspection. Neither optional route replaces that workflow.
-
-### Explicit CSV-column source-data chart
-
-Only for a requested source-data chart, not a mechanism diagram, use `chart_tool.py` with an explicit JSON specification. Required fields are `kind` (`line`, `scatter`, or `bar`), `x`, `y`, `title`, `x_label`, `y_label`, and `source_locator`; `x`/`y` and optional `group`/`error` are literal CSV column names. Never guess columns, average replicates, infer statistics, or estimate errors. Missing cells fail unless `missing: "skip"` is explicit. Matplotlib with a usable Agg backend must already be available; do not install it.
-
-```bash
-python "$SKILL_DIR/scripts/chart_tool.py" SPEC.json \
-  --source SOURCE.csv --output NEW_OR_EMPTY_DIRECTORY
-```
-
-The tool writes chart SVG/PNG/PDF plus source-map/build reports. Inspect the real exports and retain source rows, units, hashes, warnings, and limitations. Tests create independent synthetic fixtures; no chart data files are bundled.
-
-### Expected-value-checked local SVG edit
-
-Only for a requested local edit, use `edit_svg.py` on a copy of the actual editable SVG. Each plan operation requires `id`, `field`, `expected`, `value`, and `reason`. It edits only direct text nodes or allowlisted presentation/`data-*` attributes; stale `expected` values, unknown IDs, structured-text destruction, unsafe attributes, and external URLs fail. The source is not overwritten, and full XML reserialization is not byte-preserving.
-
-```bash
-python "$SKILL_DIR/scripts/edit_svg.py" PLAN.json \
-  --source ORIGINAL_EDITABLE.svg --output EDIT_DIRECTORY
-```
-
-Success writes `edited.svg` and `edit_report.json`; failure reports the error and removes a stale `edited.svg` in that output directory. For mechanism edits, synchronize the IR/evidence/change log, rerun the original validators, and render/inspect the resulting final `edited.svg` through the real export workflow above. Tests use only independent synthetic SVG/plan fixtures.
-
 ## Dependencies, limits, and failure handling
 
-- **Dependencies:** Python 3 standard library for validation; actual supplied readers/renderers listed in resources. No network, install, personal files, hidden answer, or manual desktop step is assumed.
+- **Dependencies:** Python 3 standard library for validation, IR-to-SVG compilation, and `result.json` initialization; actual supplied readers/renderers listed in resources. No network, install, personal files, hidden answer, or manual desktop step is assumed.
 - **Missing source:** state exactly what is absent; omit unsupported entities/edges/values from asserted graphics and preserve a partial result.
 - **Ambiguous identity/species/kind:** retain candidates and locators in `uncertainties`; do not merge or choose by plausibility. Request human confirmation when it changes the figure.
 - **Unknown direction/location/modification/conflict:** do not invent an arrow, membrane crossing, site, branch, or feedback sign. Use an explicit unresolved note only if the task permits, and keep it out of asserted mechanism geometry.
@@ -110,15 +94,16 @@ Success writes `edited.svg` and `edit_report.json`; failure reports the error an
 
 ## Clearly labeled synthetic minimal example
 
-[examples/synthetic_minimal.json](examples/synthetic_minimal.json) and [examples/synthetic_minimal.svg](examples/synthetic_minimal.svg) are a **SYNTHETIC MINIMAL INPUT AND ILLUSTRATIVE OUTPUT — NOT AN OFFICIAL CASE, REAL BIOLOGICAL CLAIM, OR RESULT**. They demonstrate one fictional membrane receptor, one fictional cytosolic protein, an evidenced synthetic activation edge, species/name fields, and a categorical legend mapping. Copy only the interface after reading real inputs; never reuse its names, source, or assertions.
+[examples/synthetic_minimal.json](examples/synthetic_minimal.json), [examples/synthetic_minimal.svg](examples/synthetic_minimal.svg) and [examples/synthetic_generated.svg](examples/synthetic_generated.svg) are a **SYNTHETIC MINIMAL INPUT, HANDWRITTEN ILLUSTRATION, AND COMPILER OUTPUT — NOT AN OFFICIAL CASE, REAL BIOLOGICAL CLAIM, OR RESULT**. They demonstrate one fictional membrane receptor, one fictional cytosolic protein, an evidenced synthetic activation edge, species/name fields, and a categorical legend mapping. `synthetic_generated.svg` is produced from the JSON by `build_svg.py`; it is not evidence that auto-layout is publication-ready. Copy only the interface after reading real inputs; never reuse its names, source, or assertions.
 
 ```bash
 python /skills/weekly-skill/scripts/validate_ir.py \
   /skills/weekly-skill/examples/synthetic_minimal.json --strict
 python /skills/weekly-skill/scripts/validate_svg.py \
-  /skills/weekly-skill/examples/synthetic_minimal.svg \
+  /skills/weekly-skill/examples/synthetic_generated.svg \
   --ir /skills/weekly-skill/examples/synthetic_minimal.json \
   --expect-width 800 --expect-height 500
+python -B -m unittest discover -s /skills/weekly-skill/tests -v
 ```
 
-Both commands return 0 for the bundled synthetic pair. No synthetic PNG/PDF or `result.json` is supplied as a substitute for actual runtime exports and case-specific results.
+The validators and the standard-library synthetic tests return 0 for the bundled fictional fixtures. No synthetic PNG/PDF or `result.json` is supplied as a substitute for actual runtime exports and case-specific results. The detailed shape/edge/layout rules and compiler limits are in [references/visual-grammar.md](references/visual-grammar.md).
