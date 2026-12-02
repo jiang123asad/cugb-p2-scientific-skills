@@ -10,6 +10,8 @@ This reference defines the implemented IR accepted by `scripts/validate_ir.py` a
 4. Build graph statements only after identity and direction are supported. Layout cannot repair an uncertain scientific graph. If a statement remains unresolved, put it in `uncertainties`, not in asserted edges.
 5. Map each asserted graph object and datum to visual semantics, then generate SVG. Render and inspect actual exports. Validation is iterative: IR before layout, SVG/IR after layout, and rendered visual inspection after export.
 
+Maintain `/app/work/mechanism_ledger.json` as the source-to-coverage bridge. Each row has a stable ledger ID, object type, source ID/locator, exact source wording or cell, intended IR ID, requested status and ambiguity/disposition. Include unresolved required rows. After IR construction, every asserted ledger row resolves to an IR object and every IR object resolves back to a ledger row; after SVG construction, the same asserted rows resolve to visible stable IDs. Required-but-unresolved rows remain visible as limitations rather than disappearing from completeness counts.
+
 ## 2. IR top-level object
 
 `ir.json` is one JSON object with these required properties:
@@ -122,7 +124,7 @@ Each uncertainty requires `id`, `subject_type`, `subject_id`, `description`, `st
 
 ## 3. SVG implementation contract
 
-The final editable SVG must satisfy all of the following:
+The final editable SVG must satisfy the contract below. For new figures, also apply the concrete biological reading-axis, spacing, shape, terminal, typography and legend rules in `references/visual-rules.md`; for source edits, the original visual system takes precedence. Generic auto-layout does not replace rendered inspection or mechanism-order review. The required structural contract is:
 
 1. XML parses safely; no DOCTYPE/ENTITY, duplicate IDs, missing `viewBox`, or external linked dependencies. Embedded data assets are allowed only when part of a genuinely editable source, not as a substitute for vector mechanism content.
 2. Root `width`/`height` match requested literals when supplied to the validator. `viewBox` has four finite numbers and positive width/height.
@@ -181,3 +183,28 @@ python /skills/weekly-skill/scripts/validate_svg.py FIGURE.svg --ir IR.json \
 ```
 
 Both scripts print errors to stderr and return nonzero on invalid input, malformed JSON/XML, failed checks, or unreadable/missing files. Success returns 0. `--strict` enables ambiguity/uncertainty cross-checks in the IR validator. SVG validation always validates the supplied IR strictly. The scripts do not access a network, install software, render files, establish biological truth, verify locators against source content, assess aesthetic quality, or perform visual inspection.
+
+## 7. Delivery audit and inspection evidence
+
+Initialize the original result contract before detailed work:
+
+```bash
+python /skills/weekly-skill/scripts/result_bootstrap.py \
+  --case /input/case.json --output /app/output/result.json
+```
+
+After real rendering and inspection, write `visual_inspection.json` using the schema in `references/visual-rules.md`, then run:
+
+```bash
+python /skills/weekly-skill/scripts/audit_delivery.py \
+  --ir /app/work/ir.json --svg /app/output/pathway.svg \
+  --png /app/output/pathway.png --pdf /app/output/pathway.pdf \
+  --case /input/case.json --result /app/output/result.json \
+  --visual-inspection /app/output/visual_inspection.json \
+  --expect-width "$REQUESTED_WIDTH" --expect-height "$REQUESTED_HEIGHT" \
+  --output /app/output/verification_report.json
+```
+
+Use only paths that exist and were actually requested/inspected; omit unrequested exports and their inspection paths. Add `--original-svg /app/work/original.svg` for a source-preserving edit. Add `--png-size WIDTHxHEIGHT` when the task fixes pixel dimensions.
+
+The audit runs both strict validators, reconciles the exact case ID and original contract fields, checks declared JSON types and required nested properties, checks SVG/IR group coverage, records PNG/PDF container facts and SHA-256 hashes, and optionally compares original/revised SVG IDs. It never renders or views an image. Without a visual record its overall status is `automated_passed_visual_inspection_pending`; a limited record remains `automated_passed_visual_limitations_recorded`; failed automated checks or failed/incomplete visual records return nonzero. Write `validation_history.jsonl` with every actual invocation and exit status, preserving failed attempts and subsequent corrections.
