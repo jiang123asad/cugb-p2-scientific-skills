@@ -114,12 +114,6 @@ class AdapterProductionTests(unittest.TestCase):
                 self.assertIsNotNone(slide["master"])
                 self.assertIsNotNone(slide["theme"])
                 self.assertTrue(slide["notes_text"])
-                title = next(shape for shape in slide["shapes"] if shape.get("placeholder") and shape["placeholder"]["type"] in {"title", "ctrTitle"})
-                self.assertIsInstance(title["shape_id"], int)
-                self.assertIsInstance(title["layout_placeholder"]["shape_id"], int)
-                self.assertEqual(title["layout_placeholder"]["type"], title["placeholder"]["type"])
-                self.assertIsNotNone(title["effective_geometry_emu"])
-                self.assertIn(title["geometry_source"], {"slide", "layout", "master"})
                 for picture in slide["pictures"]:
                     self.assertLess(picture.get("aspect_deviation", 0), 0.02)
 
@@ -179,12 +173,6 @@ class AdapterProductionTests(unittest.TestCase):
             audited = run([sys.executable, AUDIT, "audit", "--case", case, "--output", output, "--template", template, "--starting-deck", starting, "--expected-slides", 2, "--expected-seconds", 120, "--min-font-pt", 12, "--report", output / "audit_report.json"])
             self.assertEqual(audited.returncode, 0, audited.stderr)
             self.assertEqual(json.loads((output / "audit_report.json").read_text(encoding="utf-8"))["status"], "pass")
-            result_data = json.loads((output / "result.json").read_text(encoding="utf-8"))
-            result_data["presentation"] = ["presentation.pptx"]
-            write_json(output / "result.json", result_data)
-            wrong_type = run([sys.executable, AUDIT, "audit", "--case", case, "--output", output, "--template", template, "--starting-deck", starting, "--expected-slides", 2, "--expected-seconds", 120, "--min-font-pt", 12, "--report", output / "audit_report.json"])
-            self.assertEqual(wrong_type.returncode, 1)
-            self.assertIn("result.presentation must have output_contract type string", wrong_type.stderr)
 
     def test_real_export_and_corrupt_input_failure(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

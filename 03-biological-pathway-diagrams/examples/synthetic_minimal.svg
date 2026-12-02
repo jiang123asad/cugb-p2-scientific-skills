@@ -23,8 +23,8 @@
       <text x="35" y="165">SYNTHETIC cytosol</text>
     </g>
     <g id="entity-receptor-a" data-kind="receptor" data-label="SYNTH_RECEPTOR_A" data-source-ids="src-synthetic">
-      <rect id="shape-receptor-a" x="260" y="85" width="45" height="100" rx="10" fill="#fca5a5"/>
-      <text id="label-receptor-a" x="190" y="75">SYNTH_RECEPTOR_A</text>
+      <rect x="170" y="85" width="45" height="100" rx="10" fill="#fca5a5"/>
+      <text x="120" y="205">SYNTH_RECEPTOR_A</text>
     </g>
     <g id="entity-protein-b" data-kind="protein" data-label="SYNTH_PROTEIN_B" data-source-ids="src-synthetic">
       <circle cx="590" cy="285" r="45" fill="#93c5fd"/>
@@ -33,7 +33,7 @@
   </g>
   <g id="layer-edges">
     <g id="edge-activation-a-b" data-kind="activation" data-source-ids="src-synthetic" data-encoding-ids="map-mechanism">
-      <path d="M 305 135 L 545 285" stroke="#1f2937" stroke-width="3" fill="none" marker-end="url(#marker-activation)"/>
+      <path d="M 215 185 L 545 285" stroke="#1f2937" stroke-width="3" fill="none" marker-end="url(#marker-activation)"/>
     </g>
   </g>
   <g id="layer-labels"/>

@@ -2,7 +2,7 @@
 
 本仓库包含九个可独立安装、独立运行的 Skill。每个目录均直接包含 `SKILL.md`、必要脚本与明确标注的合成测试；不包含正式测试答案或预制案例输出。
 
-当前 v10 版本按各题历史最高分从低到高逐题优化，分别从该题实际最高分提交出发，避免整包套用曾造成退化的自动布局或通用门禁。逐题来源见 [baseline.json](baseline.json)，公开高分作品调查与 v10 修改见 [OPTIMIZATION_V10.md](OPTIMIZATION_V10.md)，既往版本见 [OPTIMIZATION_V9.md](OPTIMIZATION_V9.md)，通用开源项目调查见 [OPENSOURCE_RESEARCH.md](OPENSOURCE_RESEARCH.md)，完整公开评分细则位于 [rubrics/](rubrics/)。
+当前 03、06、09 为 v11，其余六题为 v10。v11 仅处理历史最高分低于 75 的题目，从各题实际最高分包恢复并实施窄范围修复，避免继续叠加已退化的复杂改动。逐题来源见 [baseline.json](baseline.json)，v11 细节见 [OPTIMIZATION_V11.md](OPTIMIZATION_V11.md)，公开高分作品调查与 v10 修改见 [OPTIMIZATION_V10.md](OPTIMIZATION_V10.md)，通用开源项目调查见 [OPENSOURCE_RESEARCH.md](OPENSOURCE_RESEARCH.md)，完整公开评分细则位于 [rubrics/](rubrics/)。
 
 ## 作品导航
 

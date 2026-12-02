@@ -198,14 +198,6 @@ def validate_plan(plan, verify_sources=True):
             page = entry.get("pdf_page")
             if not isinstance(page, int) or isinstance(page, bool) or page < 1:
                 errors.append("slide %d evidence requires one-based integer pdf_page" % position)
-            literals = entry.get("numeric_literals", [])
-            if not isinstance(literals, list) or any(not nonempty(literal) for literal in literals):
-                errors.append("slide %d evidence numeric_literals must be a list of nonempty exact strings" % position)
-            elif nonempty(entry.get("verbatim")):
-                for literal in literals:
-                    if normalized(literal) not in normalized(entry["verbatim"]):
-                        errors.append("slide %d numeric literal %r is absent from verbatim evidence" %
-                                      (position, literal))
         notes = slide.get("notes")
         if not isinstance(notes, dict) or any(not nonempty(notes.get(key))
                                               for key in ("transition", "emphasis", "backup")):
@@ -223,19 +215,6 @@ def validate_plan(plan, verify_sources=True):
                 errors.append("slide %d sourced visual lacks asset_path" % position)
             elif verify_sources and not Path(visual["asset_path"]).is_file():
                 errors.append("slide %d visual asset is missing: %s" % (position, visual["asset_path"]))
-        elif visual.get("kind") == "editable_table":
-            table = visual.get("table", slide.get("table"))
-            headers = table.get("headers") if isinstance(table, dict) else None
-            rows = table.get("rows") if isinstance(table, dict) else None
-            if (not isinstance(headers, list) or not headers or any(not nonempty(cell) for cell in headers)
-                    or not isinstance(rows, list)):
-                errors.append("slide %d editable_table requires text headers and rectangular rows" % position)
-            else:
-                for row in rows:
-                    if (not isinstance(row, list) or len(row) != len(headers)
-                            or any(not isinstance(cell, str) for cell in row)):
-                        errors.append("slide %d table cells must be plan-supplied text in rectangular rows" % position)
-                        break
     if errors:
         raise BuildError("evidence plan validation failed:\n - " + "\n - ".join(errors))
 
@@ -391,7 +370,7 @@ def crop_source(asset, crop, work_dir, position, image_module):
             target = work_dir / ("slide-%03d-crop.png" % position)
             source.crop((left, top, right, bottom)).save(str(target), format="PNG")
         return target, {"pixel_rect": coords, "source_size": [width, height],
-                        "derived_path": str(target.resolve()), "derived_sha256": sha256_file(target)}
+                        "derived_sha256": sha256_file(target)}
     except (OSError, ValueError) as exc:
         raise BuildError("cannot crop slide %d source image: %s" % (position, exc))
 
@@ -431,9 +410,8 @@ def add_native_table(slide, table_spec, box, util):
         raise BuildError("editable_table headers must be nonempty strings and rows must be a list")
     width = len(headers)
     for row in rows:
-        if (not isinstance(row, list) or len(row) != width
-                or any(not isinstance(cell, str) for cell in row)):
-            raise BuildError("editable_table rows must be rectangular and contain only plan-supplied text")
+        if not isinstance(row, list) or len(row) != width:
+            raise BuildError("editable_table rows must have the same number of cells as headers")
     left, top, box_width, box_height = box
     graphic = slide.shapes.add_table(len(rows) + 1, width, left, top, box_width, box_height)
     table = graphic.table
@@ -469,20 +447,6 @@ def add_callout(slide, spec, slide_width, slide_height, util, enum_shapes):
     return shape
 
 
-def evidence_locator(entry, include_section=True):
-    parts = [str(entry["source_id"]), "PDF p. %s" % entry["pdf_page"]]
-    if nonempty(entry.get("printed_page")) and str(entry["printed_page"]) != str(entry["pdf_page"]):
-        parts.append("printed p. %s" % entry["printed_page"])
-    if include_section and nonempty(entry.get("section")):
-        parts.append(entry["section"])
-    if nonempty(entry.get("object")):
-        parts.append(entry["object"])
-    for key, label in (("panel", "panel"), ("table_cell", "cell"), ("paragraph", "paragraph")):
-        if nonempty(entry.get(key)):
-            parts.append("%s %s" % (label, entry[key]))
-    return ", ".join(parts)
-
-
 def notes_text(slide):
     notes = slide["notes"]
     lines = ["Transition", notes["transition"], "", "Emphasis", notes["emphasis"], "",
@@ -490,7 +454,8 @@ def notes_text(slide):
     locators = []
     limitations = []
     for entry in slide.get("evidence", []):
-        locators.append(evidence_locator(entry))
+        locators.append("%s, PDF p. %s, %s, %s" %
+                        (entry["source_id"], entry["pdf_page"], entry.get("section", ""), entry.get("object", "")))
         if nonempty(entry.get("limitations")):
             limitations.append(entry["limitations"])
     lines.extend(["", "Evidence locators", "\n".join(locators)])
@@ -507,7 +472,7 @@ def notes_text(slide):
 def citation_text(slide):
     citations = []
     for entry in slide.get("evidence", []):
-        value = evidence_locator(entry, include_section=False)
+        value = "%s p.%s %s" % (entry["source_id"], entry["pdf_page"], entry.get("object", ""))
         if value not in citations:
             citations.append(value)
     return "Sources: " + "; ".join(citations)
@@ -650,80 +615,28 @@ def normalize_pptx_package(output):
     return {"zip_timestamp": "1980-01-01T00:00:00Z", "core_timestamp": "2000-01-01T00:00:00Z", "entries": len(payloads)}
 
 
-def replace_from_staged(staged, final):
-    """Copy across volumes if needed, then atomically replace the final file."""
-    fd, local = tempfile.mkstemp(prefix=".b", suffix=".tmp", dir=str(final.parent))
-    os.close(fd)
-    try:
-        shutil.copyfile(str(staged), local)
-        os.replace(local, str(final))
-    finally:
-        if os.path.exists(local):
-            os.unlink(local)
-
-
-def commit_build_files(pairs):
-    """Commit staged PPTX/plan/report together, restoring prior files on failure."""
-    backups = {}
-    committed = []
-    try:
-        for index, (staged, final) in enumerate(pairs):
-            final.parent.mkdir(parents=True, exist_ok=True)
-            if final.exists():
-                backup = staged.parent / ("backup-%d-%s" % (index, final.name))
-                shutil.copy2(str(final), str(backup))
-                backups[final] = backup
-        for staged, final in pairs:
-            replace_from_staged(staged, final)
-            committed.append(final)
-    except Exception as exc:
-        rollback_errors = []
-        for final in reversed(committed):
-            try:
-                if final in backups:
-                    replace_from_staged(backups[final], final)
-                elif final.exists():
-                    final.unlink()
-            except OSError as rollback_exc:
-                rollback_errors.append("%s: %s" % (final, rollback_exc))
-        if rollback_errors:
-            raise BuildError("build commit failed (%s); rollback also failed: %s" %
-                             (exc, "; ".join(rollback_errors)))
-        raise
-
-
 def build_deck(plan_path, template_path, output_path, resolved_plan_path, report_path,
                overwrite=False):
     plan = load_json(plan_path)
     validate_plan(plan)
     template = Path(template_path).resolve()
-    final_output = Path(output_path).resolve()
-    final_resolved_plan = Path(resolved_plan_path).resolve()
-    final_report = Path(report_path).resolve()
-    if template == final_output:
+    output = Path(output_path).resolve()
+    if template == output:
         raise BuildError("output PPTX must differ from the immutable template")
-    if len({final_output, final_resolved_plan, final_report}) != 3:
-        raise BuildError("output PPTX, resolved plan, and build report must be distinct files")
     if not template.is_file():
         raise BuildError("actual template does not exist: %s" % template)
-    if final_output.exists() and not overwrite:
-        raise BuildError("output exists; use --overwrite only for a deliberate rebuild: %s" % final_output)
+    if output.exists() and not overwrite:
+        raise BuildError("output exists; use --overwrite only for a deliberate rebuild: %s" % output)
     pptx, util, enum_text, enum_shapes, image_module = require_pptx()
     template_hash = sha256_file(template)
     declared_template_hash = plan.get("constraints", {}).get("template_sha256")
     if declared_template_hash and declared_template_hash != template_hash:
         raise BuildError("template SHA-256 differs from constraints.template_sha256")
-    final_output.parent.mkdir(parents=True, exist_ok=True)
-    if os.name == "nt" and len(str(final_output)) > 180:
-        # Avoid Win32 legacy path-length failures in deeply nested local test roots.
-        staging_dir = Path(tempfile.mkdtemp(prefix="academic-slides-build-"))
-    else:
-        staging_dir = Path(tempfile.mkdtemp(prefix=".build-", dir=str(final_output.parent)))
-    output = staging_dir / "deck.pptx"
+    output.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(str(template), str(output))
     if template.suffix.casefold() == ".potx":
         normalize_potx_copy(output)
-    work_dir = final_output.parent / (final_output.stem + "-assets")
+    work_dir = output.parent / (output.stem + "-assets")
     try:
         prs = pptx.Presentation(str(output))
         inventory = inventory_template(prs)
@@ -743,13 +656,7 @@ def build_deck(plan_path, template_path, output_path, resolved_plan_path, report
             if body is not None and slide_plan.get("role") != "title" and \
                     enum_name(body.placeholder_format.type) == "SUBTITLE":
                 body = None
-            citation_value = citation_text(slide_plan)
-            citation_width = int(prs.slide_width - util.Inches(1.0))
-            chars_per_line = max(40, int((citation_width / 914400.0) * 9))
-            citation_lines = max(1, sum(max(1, (len(value) + chars_per_line - 1) // chars_per_line)
-                                        for value in citation_value.split("; ")))
-            citation_height = int(util.Inches(min(0.9, max(0.3, 0.2 * citation_lines + 0.08))))
-            citation_top = int(prs.slide_height - util.Inches(0.42) - citation_height)
+            citation_top = int(prs.slide_height - util.Inches(0.72))
             fallback = [int(util.Inches(0.65)), int(util.Inches(1.45)),
                         int(prs.slide_width - util.Inches(1.3)),
                         int(citation_top - util.Inches(1.55))]
@@ -780,18 +687,12 @@ def build_deck(plan_path, template_path, output_path, resolved_plan_path, report
                 set_body(body, slide_plan.get("bullets", []), slide_plan["audience_takeaway"], util)
             visual_report = {"kind": kind, "native": False}
             if kind in ("source_figure", "source_crop", "source_formula_image"):
-                source_asset = Path(visual["asset_path"])
-                source_asset_hash = sha256_file(source_asset)
-                if visual.get("asset_sha256") and source_asset_hash != visual["asset_sha256"]:
-                    raise BuildError("slide %d visual asset SHA-256 differs from plan" % position)
-                slide_plan["visual"]["asset_sha256"] = source_asset_hash
-                slide_plan["visual"]["asset_bytes"] = source_asset.stat().st_size
-                asset, crop_report = crop_source(source_asset, visual.get("crop"), work_dir,
+                asset, crop_report = crop_source(visual["asset_path"], visual.get("crop"), work_dir,
                                                  position, image_module)
+                if visual.get("asset_sha256") and sha256_file(visual["asset_path"]) != visual["asset_sha256"]:
+                    raise BuildError("slide %d visual asset SHA-256 differs from plan" % position)
                 picture, placement = add_image_contain(slide, asset, visual_box, image_module)
                 visual_report.update({"shape_id": int(picture.shape_id), "placement": placement,
-                                      "source_path": str(source_asset.resolve()), "source_sha256": source_asset_hash,
-                                      "source_bytes": source_asset.stat().st_size,
                                       "crop": crop_report, "distortion": "none; contain fit with one free dimension"})
             elif kind == "editable_table":
                 table = add_native_table(slide, visual.get("table", slide_plan.get("table")), visual_box, util)
@@ -806,14 +707,12 @@ def build_deck(plan_path, template_path, output_path, resolved_plan_path, report
             callout_ids = [int(add_callout(slide, item, prs.slide_width, prs.slide_height,
                                            util, enum_shapes).shape_id) for item in callouts]
             citation = slide.shapes.add_textbox(int(util.Inches(0.5)), citation_top,
-                                                citation_width, citation_height)
+                                                int(prs.slide_width - util.Inches(1.0)),
+                                                int(util.Inches(0.3)))
             citation.text_frame.clear()
-            citation.text_frame.word_wrap = True
-            citation.text_frame.margin_top = 0
-            citation.text_frame.margin_bottom = 0
-            citation.text_frame.paragraphs[0].text = citation_value
+            citation.text_frame.paragraphs[0].text = citation_text(slide_plan)
             for run in citation.text_frame.paragraphs[0].runs:
-                run.font.size = util.Pt(12)
+                run.font.size = util.Pt(10)
             actual_notes = notes_text(slide_plan)
             slide.notes_slide.notes_text_frame.text = actual_notes
             slide_plan["layout_part"] = layout_part(layout)
@@ -837,9 +736,7 @@ def build_deck(plan_path, template_path, output_path, resolved_plan_path, report
         with zipfile.ZipFile(str(output), "r") as archive:
             if archive.testzip():
                 raise BuildError("built PPTX has a corrupt ZIP member")
-        staged_resolved_plan = staging_dir / "resolved.json"
-        staged_report = staging_dir / "report.json"
-        atomic_json(staged_resolved_plan, resolved)
+        atomic_json(resolved_plan_path, resolved)
         report = {
             "schema_version": "1.0",
             "status": "built",
@@ -847,9 +744,9 @@ def build_deck(plan_path, template_path, output_path, resolved_plan_path, report
             "dependencies": {"python-pptx": getattr(pptx, "__version__", "unknown"),
                              "Pillow": getattr(image_module, "__version__", "unknown")},
             "template": {"path": str(template), "sha256": template_hash},
-            "output": {"path": str(final_output), "sha256": sha256_file(output), "bytes": output.stat().st_size,
+            "output": {"path": str(output), "sha256": sha256_file(output), "bytes": output.stat().st_size,
                        "potx_converted_to_presentation": template.suffix.casefold() == ".potx"},
-            "resolved_plan": str(final_resolved_plan),
+            "resolved_plan": str(Path(resolved_plan_path).resolve()),
             "template_inventory": inventory,
             "removed_template_slide_count": removed,
             "restored_template_parts": protected["restored"],
@@ -859,16 +756,12 @@ def build_deck(plan_path, template_path, output_path, resolved_plan_path, report
             "limitations": ["Layout selection is deterministic but still requires rendered visual review.",
                             "Template sections or macros in unusual packages require separate compatibility review."]
         }
-        atomic_json(staged_report, report)
-        commit_build_files([(output, final_output), (staged_resolved_plan, final_resolved_plan),
-                            (staged_report, final_report)])
-        shutil.rmtree(str(staging_dir), ignore_errors=True)
+        atomic_json(report_path, report)
         return report
     except Exception:
-        # A failed rebuild leaves the last good final PPTX/plan/report untouched.
+        # Keep a real partial package for diagnosis, but never write a successful report.
         if output.exists() and not zipfile.is_zipfile(str(output)):
             output.unlink()
-        shutil.rmtree(str(staging_dir), ignore_errors=True)
         raise
 
 

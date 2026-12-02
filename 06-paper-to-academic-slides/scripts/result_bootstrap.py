@@ -197,26 +197,18 @@ def main(argv=None):
                     continue
                 skeleton[key] = value
         skeleton["case_id"] = case["case_id"]
-        output = Path(args.output)
-        existing = None
-        if output.exists():
-            if not args.merge:
-                raise ContractError("output exists; use --merge only for deliberate resume")
-            existing = load_json(output)
-            existing_case = existing.get("case_id")
-            if existing_case not in (None, "") and existing_case != case["case_id"]:
-                raise ContractError("refusing to resume result for a different case_id: %r versus %r" %
-                                    (existing_case, case["case_id"]))
         status_descriptor = fields.get("status")
-        if ((existing is None or existing.get("status") in (None, ""))
-                and isinstance(status_descriptor, dict) and isinstance(status_descriptor.get("enum"), list)
+        if (isinstance(status_descriptor, dict) and isinstance(status_descriptor.get("enum"), list)
                 and "partial" not in status_descriptor["enum"]):
             raise ContractError("status enum does not permit honest 'partial'; reconcile actual status vocabulary manually")
         if skeleton.get("status") in (None, ""):
             skeleton["status"] = "partial"
 
-        if existing is not None:
-            result = existing
+        output = Path(args.output)
+        if output.exists():
+            if not args.merge:
+                raise ContractError("output exists; use --merge only for deliberate resume")
+            result = load_json(output)
             merge_missing(result, skeleton)
             result["case_id"] = case["case_id"]
             if result.get("status") in (None, ""):
@@ -227,7 +219,7 @@ def main(argv=None):
         for message in ambiguities:
             print("AMBIGUOUS: " + message.encode("ascii", "backslashreplace").decode("ascii"), file=sys.stderr)
         print(json.dumps({"output": str(output), "case_id": case["case_id"],
-                          "contract_fields": list(fields), "status": result.get("status"),
+                          "contract_fields": list(fields), "status": "partial",
                           "ambiguities": ambiguities}, ensure_ascii=True))
         return 0
     except ContractError as exc:

@@ -13,7 +13,7 @@ A source record contains:
 - `access`: `readable`, `encrypted`, `scanned`, `partial`, or `unreadable`.
 - `extraction`: tool/version actually used and any OCR/page-label caveats.
 
-An assertion record contains the exact source span, one-based PDF page, printed page if different, section heading, original object number and caption, plus `panel` (for example `Fig. 2b`), `table_cell`/`table_range`, and `paragraph` locators whenever those narrower mappings apply. Keep unknown or parser-limited locators explicitly unresolved rather than guessing. Record attribution (`this_work`, `prior_work`, or `unclear`), evidence kind, strength and qualifiers, conditions, limitations, and extraction provenance. Preserve signs, decimal precision, ranges, intervals, units, and mathematical relations as literal strings before any layout rewriting.
+An assertion record contains the exact source span, one-based PDF page, printed page if different, section heading, original object number and caption, plus `panel`, `table_cell`, and `paragraph` locators whenever those narrower mappings apply. Keep unknown or parser-limited locators explicitly unresolved rather than guessing. Record attribution (`this_work`, `prior_work`, or `unclear`), evidence kind, strength and qualifiers, conditions, limitations, and extraction provenance. Preserve signs, decimal precision, ranges, intervals, units, and mathematical relations as literal strings before any layout rewriting.
 
 Evidence labels describe the source, not the auditor’s belief:
 
@@ -91,6 +91,7 @@ Use the table to detect duplicate claims, unsupported transitions, evidence-poor
         "source_id": "S1",
         "object": "original identifier or none",
         "asset_path": "actual extracted asset or empty",
+        "asset_sha256": "actual extracted asset hash for identity binding",
         "crop": "actual crop coordinates or empty",
         "editable": false,
         "limitation": "explicit non-editable or extraction limitation"
@@ -122,12 +123,14 @@ The example values above describe shape only; they are not scientific content to
 6. For every visual, record original object number, caption, asset/crop, whether it is schematic or data, and editability. Never use a figure because it is attractive if it does not support the slide claim.
 7. Notes form spoken links: `transition` refers to the preceding logic, `emphasis` tells the speaker what matters, and `backup` gives a source-bounded detail or caveat. Repeating slide text in a different order is insufficient.
 
-## Independent evidence matrix
+## Optional independent evidence matrix
 
-After the resolved plan and PPTX exist, run `scripts/evidence_matrix.py` with `$SKILL_DIR` as shown in `SKILL.md`. Its JSON and optional CSV expose each slide's claim, timing, evidence support, PDF/printed page, section, original object, optional panel/cell/paragraph, exact verbatim span, numeric literal results, and source-text status. Visual rows bind original asset hashes, crop bounds, dimensions, and builder aspect-ratio evidence.
+When a resolved plan and PPTX already exist, the optional `scripts/evidence_matrix.py` invocation in `SKILL.md` writes JSON and an optional CSV with each slide's claim, timing, evidence support, PDF/printed page, section, original object, optional panel/cell/paragraph, exact verbatim span, numeric literal results, and source-text status. Visual rows record asset hashes, crop bounds, dimensions, and available builder aspect-ratio evidence. It is independent of build/render/export and does not add a global gate.
 
-The tool verifies source file hashes and byte sizes, checks known PDF page bounds, compares exact literals in both directions, and checks timing/density. PDF parser absence, encryption, scanned pages, or unknown page count yield warnings and `partial`; they are not silently treated as either success or deterministic scientific errors. A known out-of-range page, missing slide literal, changed asset hash, or invalid crop is an error. Source-text mismatches require inspection because PDF extraction can alter spacing and symbols. Neither `pass` nor `partial` certifies scientific interpretation.
+The helper checks source hashes and byte sizes, known PDF page bounds, exact literals on the slide and in evidence, visual crops, and fixed timing. Known out-of-range pages/crops, hash mismatches, and missing key slide/evidence numbers are errors. PDF parser absence, encryption, scanned pages, or unknown page counts yield warnings and `partial` unless an independent deterministic error exists; source-text mismatches also require inspection because extraction can alter spacing and symbols. Neither `pass` nor `partial` certifies scientific interpretation.
 
 ## Review that mechanics cannot automate
 
 Read each slide together with its cited page/caption and ask whether the claim overstates causality, generality, significance, novelty, or certainty; whether conditions and comparisons are retained; and whether a source figure is being asked to show something it does not. Record these judgments separately from package/render checks. Technical success cannot answer them.
+
+Perform a final **question → method → key results → limitations (问题—方法—关键结果—限制)** content review across the deck and on the relevant slides. Confirm that the question matches the source rather than a generic summary; the described method actually supports the inference; each key result retains its exact numbers, units, comparisons, conditions, and attribution; and limitations remain visible wherever omitting them would change the conclusion. Record unresolved judgments rather than converting them into a technical pass.

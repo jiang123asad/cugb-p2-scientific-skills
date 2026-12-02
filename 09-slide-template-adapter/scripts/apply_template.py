@@ -553,7 +553,7 @@ def adapt(plan: dict[str, Any], template_path: Path, starting_path: Path | None,
                 element = copy.deepcopy(source_shape.element)
                 context.remap_relationship_ids(element, source, slide)
                 # Additional semantic placeholders become bounded native shapes;
-                # their inherited source geometry is materialized before scaling.
+                # materialize inherited source geometry before scaling.
                 for ph in list(element.xpath(".//p:ph")):
                     ph.getparent().remove(ph)
                 id_allocator.assign(element)

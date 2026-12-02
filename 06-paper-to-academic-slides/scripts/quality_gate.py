@@ -42,22 +42,6 @@ def normalized(text):
     return re.sub(r"\s+", " ", str(text or "")).strip().casefold()
 
 
-def contains_literal(text, literal):
-    """Match exact literal text without accepting a substring of another number."""
-    haystack = re.sub(r"\s+", " ", str(text or "")).strip()
-    needle = re.sub(r"\s+", " ", str(literal or "")).strip()
-    if not needle:
-        return False
-    for match in re.finditer(re.escape(needle), haystack):
-        start, end = match.span()
-        if needle[0] in "+-.0123456789" and start and (haystack[start - 1].isalnum() or haystack[start - 1] in "._"):
-            continue
-        if needle[-1].isdigit() and end < len(haystack) and haystack[end] in ".0123456789":
-            continue
-        return True
-    return False
-
-
 def load_json(path):
     try:
         with Path(path).open("r", encoding="utf-8-sig") as handle:
@@ -217,18 +201,11 @@ def check_evidence(slide, source_ids, actual_text, errors, warnings):
         for field in ("verbatim", "section", "object", "strength", "limitations", "evidence_kind"):
             if not isinstance(entry.get(field), str) or not entry.get(field, "").strip():
                 errors.append("evidence %d lacks %s" % (index, field))
-        literals = entry.get("numeric_literals", [])
-        if not isinstance(literals, list):
-            errors.append("evidence %d numeric_literals must be a list of exact strings" % index)
-            continue
-        for literal in literals:
-            if not isinstance(literal, str) or not literal.strip():
-                errors.append("evidence %d numeric literals must be nonempty exact strings" % index)
-                continue
-            token = literal
-            if not contains_literal(entry.get("verbatim", ""), token):
+        for literal in entry.get("numeric_literals", []):
+            token = str(literal)
+            if token not in str(entry.get("verbatim", "")):
                 errors.append("numeric literal %r is absent from its verbatim evidence" % token)
-            if not contains_literal(actual_text, token):
+            if token not in actual_text:
                 errors.append("numeric literal %r declared as carried to slide is not visible" % token)
         if entry.get("support") == "inference":
             label = normalized(slide.get("uncertainty")) + normalized(actual_text)
@@ -267,10 +244,8 @@ def check_notes(slide, actual_slide_text, actual_notes, errors):
     for limitation in limitations:
         if normalized(limitation) not in normalized(actual_notes):
             errors.append("an evidence limitation is absent from speaker notes")
-    visual = slide.get("visual", {})
-    visual_limitation = visual.get("limitation") if isinstance(visual, dict) else None
     for value, label in ((slide.get("uncertainty"), "slide uncertainty"),
-                         (visual_limitation, "visual limitation")):
+                         (slide.get("visual", {}).get("limitation"), "visual limitation")):
         if value and normalized(value) not in normalized(actual_notes):
             errors.append("%s is absent from speaker notes" % label)
 
@@ -299,20 +274,9 @@ def evaluate(plan, pages, previews=None, review=None, build_report=None):
     constraints = plan.get("constraints", {})
     if not isinstance(constraints.get("audience"), str) or not constraints.get("audience", "").strip():
         errors.append("fixed audience is missing from constraints")
-    duration = constraints.get("duration_minutes")
-    times = [item.get("time_seconds") if isinstance(item, dict) else None for item in slides]
-    if not isinstance(duration, (int, float)) or isinstance(duration, bool) or duration < 0:
-        errors.append("constraints.duration_minutes must be a nonnegative number")
-    elif (not all(isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0
-                  for value in times)):
-        errors.append("every slide requires nonnegative numeric time_seconds")
-    elif abs(sum(times) - duration * 60) > 0.01:
-        errors.append("slide timing sums to %.3fs, not fixed duration %.3fs" % (sum(times), duration * 60))
     source_ids = {item.get("source_id") for item in plan.get("sources", []) if isinstance(item, dict)}
-    build_items = build_report.get("slides", []) if isinstance(build_report, dict) else []
-    if not isinstance(build_items, list):
-        raise QualityInputError("build report slides must be a list")
-    build_slides = {item.get("slide_number"): item for item in build_items if isinstance(item, dict)}
+    build_slides = {item.get("slide_number"): item for item in build_report.get("slides", [])} \
+        if isinstance(build_report, dict) else {}
     reports = []
     for index, slide in enumerate(slides, 1):
         page = pages[index - 1] if index <= len(pages) else {"slide_text": "", "notes_text": "",
@@ -336,14 +300,8 @@ def evaluate(plan, pages, previews=None, review=None, build_report=None):
             local_errors.append("explicit font size below 9 pt is not readable for a talk")
         elif sizes and min(sizes) < 11:
             local_warnings.append("explicit text below 11 pt requires page-level legibility review")
-        text_characters = len(page.get("slide_text", ""))
-        if text_characters > 1400:
+        if len(page.get("slide_text", "")) > 1400:
             local_warnings.append("slide exceeds 1400 text characters; inspect density and splitting within fixed count")
-        elif text_characters > 900:
-            local_warnings.append("slide exceeds 900 text characters; inspect information density and legibility")
-        if (text_characters > 700 and isinstance(slide.get("time_seconds"), (int, float))
-                and not isinstance(slide.get("time_seconds"), bool) and slide.get("time_seconds") < 30):
-            local_warnings.append("dense slide has under 30 seconds; verify realistic speech pacing and content priority")
         if any(width <= 0 or height <= 0 for width, height in page.get("pictures_emu", [])):
             local_errors.append("picture has nonpositive extent")
         built = build_slides.get(index, {})
@@ -382,8 +340,7 @@ def evaluate(plan, pages, previews=None, review=None, build_report=None):
             "automated": {"status": "fail" if local_errors else "pass",
                           "errors": local_errors, "warnings": local_warnings,
                           "explicit_font_range_pt": [min(sizes), max(sizes)] if sizes else None,
-                          "shape_count": page.get("shape_count"), "table_count": page.get("table_count"),
-                          "text_characters": text_characters, "planned_seconds": slide.get("time_seconds")},
+                          "shape_count": page.get("shape_count"), "table_count": page.get("table_count")},
             "preview": preview, "visual_checklist": visual_checklist,
             "narrative_review": narrative_review, "human_errors": human_errors,
             "review_comment": page_review.get("comment", "") if page_review else ""

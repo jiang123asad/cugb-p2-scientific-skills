@@ -18,7 +18,7 @@ Treat the supplied PPTX as a package of masters, layouts, placeholders, themes, 
 
 Read [references/pptx_inheritance.md](references/pptx_inheritance.md) for package mechanics and [references/quality_gates.md](references/quality_gates.md) for fitting/export rules and schemas.
 
-**Installed helper resolution:** set `SKILL_DIR` to the actual directory containing this loaded `SKILL.md` (under the official harness, normally `/skills/weekly-skill`). Invoke every bundled helper as `"$SKILL_DIR/scripts/…"` so a legacy or unrelated Skill cannot be selected accidentally. For example: `SKILL_DIR=/skills/weekly-skill; python "$SKILL_DIR/scripts/audit_deck.py" --help`.
+**Installed helper resolution:** resolve the Skill root as the directory containing this loaded `SKILL.md`; run the commands below with that actual directory as the working directory. Thus `scripts/apply_template.py` means the installed Skill's own helper, not a global or legacy Skill location. If invoking from elsewhere, prefix the same relative paths with that resolved Skill root.
 
 ## Procedure
 
@@ -29,7 +29,7 @@ Read [references/pptx_inheritance.md](references/pptx_inheritance.md) for packag
 3. Initialize the contract-preserving result:
 
 ```bash
-python "$SKILL_DIR/scripts/audit_deck.py" init-result \
+python scripts/audit_deck.py init-result \
   --case /input/case.json --output /app/output/result.json
 ```
 
@@ -40,9 +40,9 @@ python "$SKILL_DIR/scripts/audit_deck.py" init-result \
 Run the standard-library OPC inspector on both template and starting deck (when present):
 
 ```bash
-python "$SKILL_DIR/scripts/audit_deck.py" inspect-pptx \
+python scripts/audit_deck.py inspect-pptx \
   --pptx /input/template.pptx --report /app/work/template_inspection.json
-python "$SKILL_DIR/scripts/audit_deck.py" inspect-pptx \
+python scripts/audit_deck.py inspect-pptx \
   --pptx /input/starting_deck.pptx --report /app/work/starting_inspection.json
 ```
 
@@ -52,7 +52,7 @@ Render the template and starting deck if an exporter is available to see actual 
 
 ### 3. Build a page-by-page adaptation plan
 
-Create `deck_plan.json` with exactly one row per final slide: source slide/content IDs, audience/goal role, selected template layout part/name, required placeholders, source locators, notes, planned seconds, and known fitting risks. Choose layouts by semantic role and placeholder compatibility, not merely layout index, because indices differ between files.
+Create `deck_plan.json` with exactly one row per final slide: source slide/content IDs, audience/goal role, selected template layout part/name, required placeholders, source locators, notes, planned seconds, and known fitting risks. Choose layouts by semantic role and placeholder compatibility, not merely layout index, because indices differ between files. If layout names are duplicated, use the exact layout part name; the helper rejects ambiguous names rather than silently choosing the first.
 
 For an edit/adapt task, map each starting slide to a final slide and record retained/reworded/moved/removed objects in the change log. Preserve scientific numbers, figure identity, source numbering, and uncertainty. For a new deck from source materials, first maintain a source-backed page plan; this Skill must not invent results to fill a layout.
 
@@ -60,15 +60,14 @@ When placeholders are missing, prefer another actual compatible layout. If none 
 
 ### 4. Apply the real template without breaking inheritance
 
-Apply the template manually through the actual layout objects, remapping slide-layout relationships deliberately. For a simple, fully resolved `deck_plan.json`, the optional helper `python "$SKILL_DIR/scripts/apply_template.py" --plan /app/output/deck_plan.json --template /input/template.pptx --starting-deck /input/starting_deck.pptx --output-dir /app/output --min-font-pt 12` can produce the initial adaptation; inspect its actual inheritance and rendered pages, and discard it in favor of a manual OOXML/`python-pptx` edit whenever it damages relationships, media, notes, or layout quality. Never claim template inheritance merely because the helper ran.
+Apply the template manually through the actual layout objects, remapping slide-layout relationships deliberately. For a simple, fully resolved `deck_plan.json`, the optional helper `python scripts/apply_template.py --plan /app/output/deck_plan.json --template /input/template.pptx --starting-deck /input/starting_deck.pptx --output-dir /app/output --min-font-pt 12` can produce the initial adaptation; inspect its actual inheritance and rendered pages, and discard it in favor of a manual OOXML/`python-pptx` edit whenever it damages relationships, media, notes, or layout quality. Never claim template inheritance merely because the helper ran.
 
 - Load the actual template package with the available editable-PPTX library. Add slides through its actual layout objects, or remap existing slide-layout relationships deliberately. Preserve master/layout/theme parts and their relationships.
 - Put titles, body, figures, footers, dates, and slide numbers in the appropriate placeholders where present. Prefer inherited formatting over explicit local overrides. Do not paste a template page as a full-slide background or flatten the deck into images.
 - Preserve theme font tokens and theme colors. Use direct font/color overrides only for a documented semantic or readability need. Check actual font availability and rendered glyph coverage, including math, Greek, CJK, and subscripts. A declared font name does not prove the font is installed.
 - Preserve inherited footer/date/slide-number behavior. Do not create a second hand-drawn footer on top of an active placeholder, and do not remove required footer content when remapping layouts.
 - Keep notes attached to the correct slide after reordering or duplication. Relationships for images, hyperlinks, charts, and notes must be copied/remapped, not left pointing to the old slide or missing media.
-- Keep every `p:cNvPr` shape ID unique within its slide, including shapes nested in groups. When copied IDs collide, allocate new IDs and remap connector start/end references; never leave duplicate IDs for Office to repair silently. Materialize inherited source geometry before converting an extra source placeholder to a bounded non-placeholder shape.
-- When page numbers are required, use a real `a:fld type="slidenum"` in the actual slide-number placeholder where available. Its cached text must match the current ordered page; do not substitute an unrelated static textbox and call it an inherited page number. If two template layouts share the requested name, select by exact layout part rather than silently taking the first.
+- When copying native objects, keep every `p:cNvPr` shape ID unique and remap connector start/end IDs after reassignment. Materialize inherited geometry before turning an extra source placeholder into a normal shape. Use a native `a:fld type="slidenum"` field for page numbers, with the current page number retained as visible cached text.
 
 ### 5. Fit content with readable, aspect-preserving rules
 
@@ -80,21 +79,21 @@ Retain native text and editable shapes/charts where the available tools support 
 
 ### 6. Batch-check every page and export the final deck
 
-Save `/app/output/presentation.pptx`. Inspect its actual package again, then export that exact file to a real `/app/output/presentation.pdf` and `/app/output/previews/slide-001.png` through `slide-NNN.png` using an actually available Office-compatible renderer. Do not export from an intermediate or separate reconstruction. Record commands, versions, font substitutions, warnings, and failures in `render_report.json`. The optional wrapper `python "$SKILL_DIR/scripts/render_deck.py" --pptx /app/output/presentation.pptx --output-dir /app/output --expected-slides 12 --exporter auto` discovers real exporters, records final-file hashes, validates any review before publication, and rolls back to the last good PDF/PNG set if publication fails. Without actual review, **all** page checks—including `export_consistency`—remain `unknown`; successful file creation is not visual approval.
+Save `/app/output/presentation.pptx`. Inspect its actual package again, then export that exact file to a real `/app/output/presentation.pdf` and `/app/output/previews/slide-001.png` through `slide-NNN.png` using an actually available Office-compatible renderer. Do not export from an intermediate or separate reconstruction. Record commands, versions, font substitutions, warnings, and failures in `render_report.json`. The optional wrapper `python scripts/render_deck.py --pptx /app/output/presentation.pptx --output-dir /app/output --expected-slides 12 --exporter auto` discovers real exporters, records final-file hashes, and does not turn file existence into visual approval.
 
 Review **all** pages in the PPTX structure, PDF, and PNGs. Check title/body positions, margins, footers, page numbers, colors, font floors, clipping, overflow, overlap, image distortion/cropping, missing media/glyphs, figure references, notes alignment, and scientific locator continuity. A cover/sample-page check is not a batch check. Thumbnail/contact-sheet review may supplement but never replace page-level inspection at readable resolution.
 
 Run the final audit with the actual template and optional starting deck:
 
 ```bash
-python "$SKILL_DIR/scripts/audit_deck.py" audit \
+python scripts/audit_deck.py audit \
   --case /input/case.json --output /app/output \
   --template /input/template.pptx --starting-deck /input/starting_deck.pptx \
   --expected-slides 12 --expected-seconds 720 --min-font-pt 12 \
   --report /app/output/audit_report.json
 ```
 
-Omit `--starting-deck` when none is required; replace all other values with actual inputs. The audit verifies package-wide internal relationship targets and `r:*` references, unique relationship/shape IDs, layout/master/theme continuity, placeholder **type + idx + shape ID** matches and effective inherited geometry, bounds, explicit font floors, image aspect ratios, native chart/table identity, counts, PDF/PNG integrity, notes back-links, source locators, plan timing, page-level review records, and contract field presence plus declared JSON types. Conservative text-fit checks can produce false positives/negatives; visually adjudicate and record them rather than editing the checker to obtain a pass.
+Omit `--starting-deck` when none is required; replace all other values with actual inputs. The audit verifies package relationships, layout/master/theme continuity and placeholder geometry, bounds, explicit font floors, image aspect ratios, counts, PDF/PNG integrity, notes, source locators, plan timing, page-level review records, and contract completeness. Conservative text-fit checks can produce false positives/negatives; visually adjudicate and record them rather than editing the checker to obtain a pass.
 
 ### 7. Version and finalize honestly
 
@@ -139,17 +138,17 @@ Check the public dimensions before finalizing:
 
 ## Executable synthetic tests
 
-Run `python -m unittest discover -s "$SKILL_DIR/tests" -v`. The tests use temporary directories and invented data only. They cover deterministic byte-identical adaptation, actual layout/master/theme inheritance, semantic placeholder type/ID/effective geometry, unique grouped shape IDs and connector-safe allocation, native annotation/hyperlink/notes/media/chart/table/workbook preservation, contain-fit, native slide-number fields, fixed-count/layout failures, genuine PDF/PNG content readback, corrupt-input failure, contract primitive types, transactional PPTX/export rollback, and the original audit CLI. Test passes are not official-case metrics.
+From the installed Skill root, run `python -m unittest discover -s tests -v`. The tests use temporary directories and invented data only. They cover deterministic byte-identical adaptation, actual layout/master/theme inheritance, semantic placeholders, native annotation/hyperlink/notes/media preservation, contain-fit, fixed-count/layout failures, genuine PDF/PNG rendering, corrupt-input failure, and the original audit CLI. Test passes are not official-case metrics.
 
 ## Clearly labeled synthetic minimal example
 
 This is a **synthetic interface example only**, not an official case or prepared answer. An invented case `synthetic-layout-001` supplies a two-slide source deck, a two-layout template, and a two-slide/120-second requirement. The template has one master, `Title` and `Evidence` layouts, theme fonts `Synthetic Sans`, and a slide-number footer. The source note contains only: “Synthetic observation: value 4 under condition C.” No such official files are bundled.
 
 ```bash
-python "$SKILL_DIR/scripts/audit_deck.py" inspect-pptx --pptx /input/template.pptx --report /app/work/template_inspection.json
-python "$SKILL_DIR/scripts/audit_deck.py" init-result --case /input/case.json --output /app/output/result.json
+python scripts/audit_deck.py inspect-pptx --pptx /input/template.pptx --report /app/work/template_inspection.json
+python scripts/audit_deck.py init-result --case /input/case.json --output /app/output/result.json
 # Adapt both slides using actual Title and Evidence layout relationships.
-python "$SKILL_DIR/scripts/audit_deck.py" audit --case /input/case.json --output /app/output --template /input/template.pptx --starting-deck /input/starting_deck.pptx --expected-slides 2 --expected-seconds 120 --min-font-pt 12 --report /app/output/audit_report.json
+python scripts/audit_deck.py audit --case /input/case.json --output /app/output --template /input/template.pptx --starting-deck /input/starting_deck.pptx --expected-slides 2 --expected-seconds 120 --min-font-pt 12 --report /app/output/audit_report.json
 ```
 
 The expected slide map is `1 → Title`, `2 → Evidence`, both pointing through their layout to the template master. The source sentence is transcribed without adding significance or causality. A 1600×900 figure placed in a 4-inch × 3-inch box would fail contain-fit unless cropped intentionally; a uniform fit is 4 inches × 2.25 inches. See [examples/synthetic_minimal.md](examples/synthetic_minimal.md) for the synthetic plan and result shape.

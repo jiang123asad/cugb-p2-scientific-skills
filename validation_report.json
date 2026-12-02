@@ -15,8 +15,8 @@
     },
     {
       "name": "03-biological-pathway-diagrams",
-      "files": 17,
-      "bytes": 217362,
+      "files": 11,
+      "bytes": 154434,
       "errors": []
     },
     {
@@ -33,8 +33,8 @@
     },
     {
       "name": "06-paper-to-academic-slides",
-      "files": 14,
-      "bytes": 261689,
+      "files": 15,
+      "bytes": 240205,
       "errors": []
     },
     {
@@ -52,7 +52,7 @@
     {
       "name": "09-slide-template-adapter",
       "files": 11,
-      "bytes": 199221,
+      "bytes": 172461,
       "errors": []
     }
   ],

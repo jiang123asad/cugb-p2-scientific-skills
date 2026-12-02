@@ -13,7 +13,8 @@
       "tests/test_schematic_tool.py"
     ],
     "added": [],
-    "removed": []
+    "removed": [],
+    "release": "v10"
   },
   {
     "challenge_id": "challenge-1bd90d8a",
@@ -29,7 +30,8 @@
       "tests/test_chart_tool.py"
     ],
     "added": [],
-    "removed": []
+    "removed": [],
+    "release": "v10"
   },
   {
     "challenge_id": "challenge-83d4f050",
@@ -38,25 +40,17 @@
     "baseline_score": 66.3333,
     "modified": [
       "SKILL.md",
-      "examples/synthetic_minimal.svg",
-      "references/method.md",
-      "scripts/validate_svg.py"
+      "references/method.md"
     ],
     "added": [
-      "examples/synthetic_chart.csv",
-      "examples/synthetic_chart.json",
-      "examples/synthetic_edit_plan.json",
-      "references/layout-recipes.md",
       "scripts/chart_tool.py",
       "scripts/edit_svg.py",
-      "scripts/export_svg.py",
       "tests/test_chart_tool.py",
-      "tests/test_export_and_edit.py",
-      "tests/test_pathway_validators.py"
+      "tests/test_edit_svg.py",
+      "GITHUB_URL.txt"
     ],
-    "removed": [
-      "tests/test_validators.py"
-    ]
+    "removed": [],
+    "release": "v11"
   },
   {
     "challenge_id": "challenge-9034312d",
@@ -83,7 +77,8 @@
       "scripts/verify_exports.py",
       "tests/test_routes_and_edits.py"
     ],
-    "removed": []
+    "removed": [],
+    "release": "v10"
   },
   {
     "challenge_id": "graphical-abstract-7030fff2",
@@ -108,7 +103,8 @@
     ],
     "removed": [
       "tests/test_validators.py"
-    ]
+    ],
+    "release": "v10"
   },
   {
     "challenge_id": "ppt-c7b80f0d",
@@ -117,21 +113,14 @@
     "baseline_score": 74.0,
     "modified": [
       "SKILL.md",
-      "examples/minimal-invocation.md",
-      "references/narrative-and-evidence.md",
-      "references/production-and-qa.md",
-      "references/runtime-and-result.md",
-      "scripts/audit_presentation.py",
-      "scripts/build_deck.py",
-      "scripts/quality_gate.py",
-      "scripts/render_deck.py",
-      "scripts/result_bootstrap.py",
-      "scripts/test_synthetic.py"
+      "references/narrative-and-evidence.md"
     ],
     "added": [
-      "scripts/evidence_matrix.py"
+      "scripts/evidence_matrix.py",
+      "tests/test_evidence_matrix.py"
     ],
-    "removed": []
+    "removed": [],
+    "release": "v11"
   },
   {
     "challenge_id": "ppt-6ad93034",
@@ -152,7 +141,8 @@
       "scripts/test_synthetic.py"
     ],
     "added": [],
-    "removed": []
+    "removed": [],
+    "release": "v10"
   },
   {
     "challenge_id": "challenge-20870c35",
@@ -171,7 +161,8 @@
       "tests/test_production.py"
     ],
     "added": [],
-    "removed": []
+    "removed": [],
+    "release": "v10"
   },
   {
     "challenge_id": "ppt-710fbc72",
@@ -180,17 +171,15 @@
     "baseline_score": 73.6667,
     "modified": [
       "SKILL.md",
-      "examples/synthetic_minimal.md",
       "references/pptx_inheritance.md",
       "references/quality_gates.md",
       "scripts/apply_template.py",
-      "scripts/audit_deck.py",
-      "scripts/render_deck.py",
-      "tests/test_production.py"
+      "scripts/audit_deck.py"
     ],
     "added": [
-      "tests/test_regressions.py"
+      "tests/test_targeted_regressions.py"
     ],
-    "removed": []
+    "removed": [],
+    "release": "v11"
   }
 ]

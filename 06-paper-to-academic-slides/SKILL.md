@@ -32,13 +32,13 @@ Build the talk from the supplied evidence, not from a generic paper-summary patt
 - Initialize the result, merging only when deliberately resuming:
 
 ```bash
-: "${SKILL_DIR:?Set this to the actual installed directory containing this SKILL.md}"
-test -f "$SKILL_DIR/scripts/result_bootstrap.py"
-python "$SKILL_DIR/scripts/result_bootstrap.py" \
+: "${PAPER_SLIDES_SKILL_DIR:?Set this to the actual installed directory containing this SKILL.md}"
+test -f "$PAPER_SLIDES_SKILL_DIR/scripts/result_bootstrap.py"
+python "$PAPER_SLIDES_SKILL_DIR/scripts/result_bootstrap.py" \
   --case /input/case.json --output /app/output/result.json
 ```
 
-Resolve `SKILL_DIR` from the runtime's installed-Skill manifest/location, not a global guessed path. The helper is standard-library-only. Inspect its output and manually adapt any contract construct it reports as ambiguous; never discard original contract fields.
+Resolve `PAPER_SLIDES_SKILL_DIR` from the runtime's installed-Skill manifest/location, not a global guessed path. The helper is standard-library-only. Inspect its output and manually adapt any contract construct it reports as ambiguous; never discard original contract fields.
 
 - Save `/app/work/constraints.json` with literal constraints and their input locators. Save an initial `/app/output/version_record.json`, `/app/output/change_record.json`, `/app/output/font_record.json`, and `/app/output/export_record.json` with `status: "pending"` and no fabricated successes.
 
@@ -46,7 +46,7 @@ Resolve `SKILL_DIR` from the runtime's installed-Skill manifest/location, not a 
 
 Use the actual PDF parser/renderer available. Keep page-number convention explicit: zero-based internal indexes must be converted to one-based PDF page labels in deliverables, and printed paper page numbers must be recorded separately when different.
 
-For each candidate claim, capture a verbatim source excerpt, one-based PDF page, separately observed printed page label, section, original figure/table/equation identifier, panel (when applicable), table cell/range (when applicable), body paragraph identifier or exact locator (when applicable), caption context, evidence kind (experiment, observation, simulation, derivation, review, schematic, prior work, or author interpretation), strength/qualifiers, and limitations. Read caption and nearby results/discussion text together. Record extracted asset path, SHA-256, and crop rectangle where relevant; an image’s existence does not establish what it proves.
+For each candidate claim, capture a verbatim source excerpt, PDF page, section, original figure/table/equation identifier, caption context, evidence kind (experiment, observation, simulation, derivation, review, schematic, prior work, or author interpretation), strength/qualifiers, and limitations. Read caption and nearby results/discussion text together. Record extracted asset path and crop rectangle where relevant; an image’s existence does not establish what it proves.
 
 Follow [references/narrative-and-evidence.md](references/narrative-and-evidence.md). Keep extraction failures and uncertain mappings visible. Encrypted PDFs, scanned text, image-only formulas, and unextractable figures are handled by the failure protocol below, not by guessing.
 
@@ -67,7 +67,7 @@ If using `python-pptx`, start with the supplied template and add slides through 
 Run the standalone builder after validating the draft plan and source hashes. It imports `python-pptx` lazily and exits `2` with a dependency error if it or Pillow is unavailable:
 
 ```bash
-python "$SKILL_DIR/scripts/build_deck.py" \
+python "$PAPER_SLIDES_SKILL_DIR/scripts/build_deck.py" \
   --plan /app/work/evidence_map.draft.json --template /actual/path/template.pptx \
   --output /app/work/build/deck.pptx \
   --resolved-plan /app/output/evidence_map.json \
@@ -75,7 +75,7 @@ python "$SKILL_DIR/scripts/build_deck.py" \
 cp /app/work/build/deck.pptx /app/output/academic_talk.pptx
 ```
 
-The builder verifies exact count/time and every registered source hash/size; chooses actual layouts by declared part/name or deterministic role/visual semantics; fills real placeholders; creates native text/tables/callouts; contain-fits sourced PNG/JPEG images without stretching; binds source/derived image hashes and crop paths; writes real notes; and restores exact template master/layout/theme parts after library serialization. Builds are staged and committed with rollback, so a failed deliberate overwrite does not replace the last good PPTX/resolved plan/report. It never accepts missing evidence or silently invents a replacement visual. Inspect `/app/work/build_report.json` and keep the original template unchanged.
+The builder verifies exact count/time and every registered source hash/size; chooses actual layouts by declared part/name or deterministic role/visual semantics; fills real placeholders; creates native text/tables/callouts; contain-fits sourced PNG/JPEG images without stretching; writes real notes; and restores exact template master/layout/theme parts after library serialization. It never accepts missing evidence or silently invents a replacement visual. Inspect `/app/work/build_report.json` and keep the original template unchanged.
 
 Keep source figure/table numbering in captions and references. Crop without changing meaning; never stretch or selectively erase error bars/labels. Tables may be simplified only with all displayed values and units traceable and omitted rows/columns disclosed. Redraw only from legitimate source data, label it “redrawn from …”, and retain the original reference. Otherwise insert the original visual with provenance.
 
@@ -83,10 +83,10 @@ Keep source figure/table numbering in captions and references. Crop without chan
 
 Export the actual PPTX to PDF using an available real Office-compatible renderer, then render each PDF page to PNG at a legible deterministic resolution. Name previews `slide-001.png`, `slide-002.png`, etc. Inspect every slide, not a contact sheet alone, for overflow, clipping, tiny text, distorted images, placeholder collisions, font substitution, missing glyphs, wrong numbering, and unreadable evidence citations. Record renderer command/version, timestamps, output hashes, page/image counts, failures, and any fallback in `export_record.json`.
 
-The rendering wrapper discovers declared tools in the actual resources file, PATH, and importable PyMuPDF; supports LibreOffice or PowerPoint COM export and common PDF rasterizers; and verifies versions, outputs, and all available counts. Unknown PDF page counts are explicit warnings with a real-render PNG/PPTX cross-check, never invented counts:
+The rendering wrapper discovers declared tools in the actual resources file and then PATH, supports LibreOffice or PowerPoint COM export and common PDF rasterizers, and refuses unverified counts/versions:
 
 ```bash
-python "$SKILL_DIR/scripts/render_deck.py" \
+python "$PAPER_SLIDES_SKILL_DIR/scripts/render_deck.py" \
   --pptx /app/output/academic_talk.pptx --resources environment/resources.yaml \
   --pdf /app/output/academic_talk.pdf --preview-dir /app/output/previews \
   --record /app/output/export_record.json --dpi 150
@@ -95,27 +95,28 @@ python "$SKILL_DIR/scripts/render_deck.py" \
 Then run the page-level narrative/visual gate. Without `--review`, it writes actionable per-page checklists and exits `1` with `review_required`; `accepted` requires every page, every substantive narrative check, actual PNGs, and an explicit review record. Its report is not a score:
 
 ```bash
-python "$SKILL_DIR/scripts/quality_gate.py" \
+python "$PAPER_SLIDES_SKILL_DIR/scripts/quality_gate.py" \
   --plan /app/output/evidence_map.json --pptx /app/output/academic_talk.pptx \
   --preview-dir /app/output/previews --build-report /app/work/build_report.json \
   --review /app/work/page_review.json --report /app/output/quality_report.json
 ```
 
-Run the independent evidence-matrix audit to retain one row per slide/evidence assertion, including PDF/printed page, section, object, panel/cell/paragraph locators, exact numeric checks, source text status, visual hashes/crops, timing, and density:
+After the resolved plan and PPTX exist, **optionally** run the independent evidence-matrix helper to retain one row per slide/evidence assertion, including PDF/printed page, section, object, panel/cell/paragraph locators, verbatim evidence, exact numeric checks, source-text status, visual hashes/crops, timing, and density. It is not a build/render/export dependency and does not add a global completion gate:
 
 ```bash
+: "${SKILL_DIR:?Set this to the actual installed directory containing SKILL.md}"
 python "$SKILL_DIR/scripts/evidence_matrix.py" \
   --plan /app/output/evidence_map.json --pptx /app/output/academic_talk.pptx \
   --build-report /app/work/build_report.json \
-  --output /app/output/evidence_audit.json --csv /app/output/evidence_matrix.csv
+  --output /app/work/evidence_audit.json --csv /app/work/evidence_matrix.csv
 ```
 
-This audit is best-effort for actual PDF text: unavailable parsers, encryption, scans, and unknown page counts produce explicit warnings and `partial`, not an automatic hard failure. Deterministic defects such as an out-of-range known page, changed source/asset hash, missing slide literal, invalid crop, or wrong duration remain errors. `--no-source-text` deliberately skips source-text comparison and records partial verification. Warnings do not certify the affected evidence; inspect the source visually.
+Known out-of-range pages or crops, source/asset hash mismatches, key numeric literals missing from evidence or the slide, and wrong timing are deterministic errors. Unknown page counts, encryption, scans, or unavailable parsers yield warnings and `partial` when no independent deterministic error exists; inspect the affected source visually. `--no-source-text` explicitly records partial source-text verification. Neither `pass` nor `partial` certifies scientific interpretation.
 
 Inventory requested/embedded/available fonts and observed substitutions in `font_record.json`; “not observed” is not “available on all machines.” After any content or layout change, rerender all affected outputs and update hashes. Run the deterministic audit:
 
 ```bash
-python "$SKILL_DIR/scripts/audit_presentation.py" \
+python "$PAPER_SLIDES_SKILL_DIR/scripts/audit_presentation.py" \
   --case /input/case.json --result /app/output/result.json \
   --pptx /app/output/academic_talk.pptx --template /actual/path/template.pptx \
   --plan /app/output/evidence_map.json --pdf /app/output/academic_talk.pdf \
@@ -124,18 +125,18 @@ python "$SKILL_DIR/scripts/audit_presentation.py" \
   --version-record /app/output/version_record.json --report /app/work/audit.json
 ```
 
-The audit checks mechanics and declared provenance only. **A zero exit does not certify scientific correctness, narrative quality, or visual quality.** Perform a separate source-to-slide scientific review and record unresolved judgments.
+The audit checks mechanics and declared provenance only. **A zero exit does not certify scientific correctness, narrative quality, or visual quality.** Perform a separate source-to-slide scientific review and record unresolved judgments. Review the narrative as **question → method → key results → limitations (问题—方法—关键结果—限制)**: verify that the question is the paper’s actual question, the method supports the inference, the key results retain their evidence and conditions, and the limitations are not overstated or omitted.
 
 ### 6. Finalize honestly
 
-Ensure `/app/output` contains the editable `academic_talk.pptx`, real `academic_talk.pdf`, `previews/slide-*.png`, `evidence_map.json`, `quality_report.json`, `result.json`, `version_record.json`, `change_record.json`, `font_record.json`, and `export_record.json`, or a partial result explicitly listing each missing artifact and blocker. When the independent evidence audit is run, also retain `evidence_audit.json` and `evidence_matrix.csv`. The result should point to actual relative paths, include source/uncertainty/change information, preserve the contract, and distinguish `complete`, `partial`, and `failed`. Do not mark complete with missing required exports, unresolved contradictions, unreviewed slides, a wrong slide count, or deterministic evidence-audit errors.
+Ensure `/app/output` contains the editable `academic_talk.pptx`, real `academic_talk.pdf`, `previews/slide-*.png`, `evidence_map.json`, `quality_report.json`, `result.json`, `version_record.json`, `change_record.json`, `font_record.json`, and `export_record.json`, or a partial result explicitly listing each missing artifact and blocker. The result should point to actual relative paths, include source/uncertainty/change information, preserve the contract, and distinguish `complete`, `partial`, and `failed`. Do not mark complete with missing required exports, unresolved contradictions, unreviewed slides, or a wrong slide count.
 
 ## Synthetic production self-test
 
 Run the original, local synthetic fixture (never an official answer or score) to test build/determinism/failure behavior before relying on a runtime:
 
 ```bash
-python "$SKILL_DIR/scripts/test_synthetic.py" \
+python "$PAPER_SLIDES_SKILL_DIR/scripts/test_synthetic.py" \
   --work-dir /app/work/synthetic-test --report /app/work/synthetic-test-report.json
 ```
 
