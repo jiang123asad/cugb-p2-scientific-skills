@@ -1,0 +1,98 @@
+{
+  "status": "submitted_partially_scored",
+  "release": "v20",
+  "date": "2026-12-03",
+  "source": "Codex-authored v20 handoff; format and submission verified by SciMaster",
+  "content_commit": "f4fed8081b7c05be4d2b64e163c0fdb836beeffc",
+  "link_commit": "182233ca3621fa470d854e6d7fbe79c0ee1f46cd",
+  "source_zip_sha256": "200780ebe0708bd823813d5d9dd3995dedb0e497877b21e756c8fcbde3e0aeb9",
+  "format_verification": {
+    "arm_bundles": "6/6 pass",
+    "worker_shape": "6/6 pass",
+    "bundle_sha256": "6/6 match v20_submission_plan.json",
+    "anonymous_github_links": "6/6 directory and raw SKILL.md links returned HTTP 200",
+    "repository_preflight": "0 failures, 0 warnings",
+    "repository_audit": "9 Skills, 139 files, 0 errors",
+    "synthetic_tests": "9/9 PASS",
+    "binary_resources_removed_from_arm": true
+  },
+  "submissions": [
+    {
+      "number": "03",
+      "challenge_id": "challenge-83d4f050",
+      "attempt_id": 138431,
+      "job_id": 109385,
+      "bundle_sha256": "cb0a5bf3d68ee2c550a4344fbc70b93a75c483506408b87ab517ebbea6d6f1da",
+      "state": "final",
+      "score_is_final": true,
+      "score": 58.0,
+      "exec_status": "completed",
+      "harbor_errors": 0,
+      "previous_best_attempt_id": 125635,
+      "previous_best_score": 66.3333,
+      "decision": "retain 125635; v20 is 8.3333 points below the historical best"
+    },
+    {
+      "number": "06",
+      "challenge_id": "ppt-c7b80f0d",
+      "attempt_id": 138549,
+      "job_id": 109503,
+      "bundle_sha256": "b572b06d9c49f960a4f44266b5eb12b6868078785ecc08fd4bc157c765693919",
+      "state": "queued",
+      "score_is_final": false,
+      "score": null,
+      "retained_best_attempt_ids": [134608, 136233],
+      "retained_best_score": 76.0
+    },
+    {
+      "number": "01",
+      "challenge_id": "challenge-98e5a474",
+      "attempt_id": 138550,
+      "job_id": 109504,
+      "bundle_sha256": "e7aa6cba94317ad08fe530e0029f9c55bfc8b6fa518d10a14d20211b513c8779",
+      "state": "queued",
+      "score_is_final": false,
+      "score": null,
+      "retained_best_attempt_id": 128376,
+      "retained_best_score": 76.0
+    },
+    {
+      "number": "04",
+      "challenge_id": "challenge-9034312d",
+      "attempt_id": 138551,
+      "job_id": 109505,
+      "bundle_sha256": "1f4978770ef4d6e0c6ccc95271f377c31ced78ac7f2a6801b239d7ca80e4f48e",
+      "state": "queued",
+      "score_is_final": false,
+      "score": null,
+      "retained_best_attempt_id": 128995,
+      "retained_best_score": 76.6667
+    },
+    {
+      "number": "07",
+      "challenge_id": "ppt-6ad93034",
+      "attempt_id": 138552,
+      "job_id": 109506,
+      "bundle_sha256": "53717a0a8d7111214ce2a19f3879b77277358ed48b5326c802b79ba29af35fa7",
+      "state": "queued",
+      "score_is_final": false,
+      "score": null,
+      "retained_best_attempt_id": 129984,
+      "retained_best_score": 76.0
+    },
+    {
+      "number": "09",
+      "challenge_id": "ppt-710fbc72",
+      "attempt_id": 138553,
+      "job_id": 109507,
+      "bundle_sha256": "776305b179362bdf7d21f23854a2d68e2214187b647534d67b3ee79b3808ea29",
+      "state": "queued",
+      "score_is_final": false,
+      "score": null,
+      "retained_best_attempt_id": 128384,
+      "retained_best_score": 73.6667
+    }
+  ],
+  "unchanged_not_submitted": ["02", "05", "08"],
+  "note": "Only scoreIsFinal=true is an official result. Queued submissions must not be represented as improvements."
+}

@@ -3,56 +3,56 @@
   "skills": [
     {
       "name": "01-source-bound-schematics",
-      "files": 10,
-      "bytes": 156347,
+      "files": 11,
+      "bytes": 163136,
       "errors": []
     },
     {
       "name": "02-source-value-charts",
       "files": 12,
-      "bytes": 269416,
+      "bytes": 269342,
       "errors": []
     },
     {
       "name": "03-biological-pathway-diagrams",
-      "files": 13,
-      "bytes": 273011,
+      "files": 14,
+      "bytes": 279722,
       "errors": []
     },
     {
       "name": "04-apparatus-technical-routes",
-      "files": 26,
-      "bytes": 337033,
+      "files": 27,
+      "bytes": 342254,
       "errors": []
     },
     {
       "name": "05-graphical-abstracts",
       "files": 16,
-      "bytes": 167525,
+      "bytes": 167762,
       "errors": []
     },
     {
       "name": "06-paper-to-academic-slides",
-      "files": 16,
-      "bytes": 236897,
+      "files": 17,
+      "bytes": 246116,
       "errors": []
     },
     {
       "name": "07-academic-slide-editor",
-      "files": 17,
-      "bytes": 297857,
+      "files": 18,
+      "bytes": 305565,
       "errors": []
     },
     {
       "name": "08-research-talk-content",
       "files": 10,
-      "bytes": 194628,
+      "bytes": 194905,
       "errors": []
     },
     {
       "name": "09-slide-template-adapter",
       "files": 14,
-      "bytes": 196858,
+      "bytes": 200279,
       "errors": []
     }
   ],
