@@ -96,6 +96,17 @@ Narrative rules (these decide whether the deck reads as an argument):
 
 ## 4. Bind to the actual template
 
+Before building, check the plan against the original PDF with PyMuPDF:
+
+```bash
+python /skills/weekly-skill/scripts/verify_pdf_evidence.py --plan /app/output/evidence_map.json \
+  --report /app/output/pdf_evidence_checks.json
+```
+
+Fix wrong page numbers or wrong quotes against the page itself. Scans, panel
+labels, and quotations outside the extracted text layer require a manual check
+against the visible page. A text match does not by itself support the claim.
+
 ```bash
 python /skills/weekly-skill/scripts/build_deck.py --plan /app/output/evidence_map.json \
   --template /input/template.pptx --output /app/output/presentation.pptx \

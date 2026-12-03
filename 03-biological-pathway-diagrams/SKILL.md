@@ -137,6 +137,22 @@ biological correctness.
 
 ## 5. Edit tasks
 
+For a display-only, single-line label revision, use the original SVG as the
+baseline, with a stable SVG ID, exact current text and a source locator:
+
+```bash
+python /skills/weekly-skill/scripts/revise_label.py --input /app/work/baseline.svg \
+  --output /app/output/revised.svg --id entity-E1 --old OLD --new NEW \
+  --evidence 'source page and passage authorizing the display label' \
+  --report /app/output/edit_scope.json
+```
+
+This compares the serialized SVG against the baseline with the one text edit
+reverted. It leaves scientific identity metadata, edge geometry, and layer IDs
+intact. Re-export and check the edited label at final size. If the instruction
+changes scientific identity, topology, or wrapping, use the IR path below and
+record the affected elements.
+
 Copy the supplied editable source into `/app/work` and edit the copy. Change only the evidenced
 targets, keep every other id, group, style and text intact, put additions in named groups, and log
 before/after values. Re-render and re-check the edited file. If the source is raster only, say so:

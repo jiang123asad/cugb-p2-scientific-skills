@@ -35,6 +35,18 @@ suggestions: the export audit compares literals.
 
 ## 2. Build the IR
 
+Resolve each uncertain locator directly against the source. For a unique quotation,
+the following command returns a ready-to-use `source_refs` entry (UTF-8 byte range
+for text, or verified page text for a PDF). Supply `--page`, `--sidecar` and
+`--sidecar-ref` for PDF mode (PyMuPDF required). The sidecar reference must resolve
+from the IR file; `--source-ref` must match the source manifest path exactly.
+Read the surrounding source before using the quotation to support an arrow.
+
+```bash
+python /skills/weekly-skill/scripts/locate_evidence.py --source /input/source.txt \
+  --source-id S1 --quote 'the exact source wording'
+```
+
 The schema and its semantics are specified in [references/ir-and-audit.md](references/ir-and-audit.md);
 composition choices are in [references/composition-patterns.md](references/composition-patterns.md).
 Read both before the first IR — retrofitting structure after rendering is wasted work.

@@ -96,7 +96,7 @@ Rules that decide whether the deck reads as an argument:
   `claim` column alone: it must form a coherent argument, in order, with no slide that only says
   "Background".
 - **`layout`** is the exact layout part name, not an index — indices differ between files. If two
-  layouts share a name, disambiguate by part name; the helper refuses ambiguity rather than guessing.
+  layouts share a name across masters, disambiguate by part name; the helper searches all masters.
 - **`claim`** is a full sentence with the finding in it ("Knockdown cuts colony number by 62%"),
   not a label ("Results"). If you cannot write the claim, the slide has no job.
 - **`sources`** is a locator a reviewer can reopen: file + page + figure/table/panel.
@@ -124,7 +124,8 @@ the audit in step 6 is.
 Non-negotiables while applying:
 
 - Titles, body, figures, footers, dates and slide numbers go into the **matching placeholders** where
-  they exist. Inherited formatting beats a local override.
+  they exist. An absent local title or body size stays inherited; the builder raises only explicit
+  sizes below the floor. Measure the effective rendered size before accepting the deck.
 - Keep every `p:cNvPr/@id` unique when copying shapes, and remap connector `stCxn`/`endCxn` ids.
 - Notes travel with their slide through reordering and duplication.
 - Slide numbers use `a:fld type="slidenum"` with the current number as cached text — not a text box

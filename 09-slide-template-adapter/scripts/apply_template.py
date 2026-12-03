@@ -140,16 +140,17 @@ def remove_all_slides(prs: Any) -> None:
 
 
 def select_layout(prs: Any, requested: str) -> Any:
+    layouts = [layout for master in prs.slide_masters for layout in master.slide_layouts]
     matches = [
-        layout for layout in prs.slide_layouts
-        if requested in {layout.name, str(layout.part.partname).lstrip("/")}
+        layout for layout in layouts
+        if requested in {layout.name, str(layout.part.partname).lstrip("/"), str(layout.part.partname)}
     ]
     if len(matches) == 1:
         return matches[0]
     if len(matches) > 1:
         parts = ", ".join(str(layout.part.partname).lstrip("/") for layout in matches)
         raise AdaptError(f"requested layout {requested!r} is ambiguous; use an exact layout part name: {parts}")
-    available = ", ".join(layout.name for layout in prs.slide_layouts)
+    available = ", ".join(layout.name for layout in layouts)
     raise AdaptError(f"requested layout {requested!r} is absent from actual template; available: {available}")
 
 
@@ -194,14 +195,23 @@ def transfer_text(source_shape: Any, destination_shape: Any, source_slide: Any, 
         destination_shape.element.find("p:spPr", NS).remove(xfrm)
 
 
-def fill_frame(shape: Any, lines: list[str], size: float) -> None:
+def fill_frame(shape: Any, lines: list[str], size: float | None) -> None:
     frame = shape.text_frame
     frame.clear()
     frame.word_wrap = True
     for i, line in enumerate(lines or [""]):
         paragraph = frame.paragraphs[0] if i == 0 else frame.add_paragraph()
         paragraph.text = line
-    apply_font_floor_to_frame(frame, size)
+    if size is not None:
+        apply_font_floor_to_frame(frame, size)
+
+
+def keep_inherited_font_floor(frame: Any, floor: float) -> None:
+    """Raise explicit small sizes; leave undefined values bound to the theme."""
+    for paragraph in frame.paragraphs:
+        for font in [paragraph.font, *(run.font for run in paragraph.runs)]:
+            if font.size is not None and font.size.pt < floor:
+                font.size = Pt(floor)
 
 
 def add_textbox(slide: Any, box: tuple[int, int, int, int], lines: list[str], size: float, name: str) -> Any:
@@ -579,9 +589,9 @@ def adapt(plan: dict[str, Any], template_path: Path, starting_path: Path | None,
             if title_shape is None:
                 title_shape = add_textbox(slide, (Inches(0.55), Inches(0.30), destination_size[0] - Inches(1.1), Inches(0.65)), [title_text], max(24, min_font), "Plan title")
             elif not title_shape.text.strip() or spec.get("action_title") or spec.get("title"):
-                fill_frame(title_shape, [title_text], max(24, min_font))
+                fill_frame(title_shape, [title_text], None if title_shape.is_placeholder else max(24, min_font))
         if title_shape is not None:
-            apply_font_floor_to_frame(title_shape.text_frame, max(24, min_font))
+            keep_inherited_font_floor(title_shape.text_frame, min_font)
         if title_shape is None or not title_shape.text.strip():
             raise AdaptError(f"slide {number} has no nonempty title after template/source reconciliation")
         bullets = spec.get("bullets", [])
@@ -593,15 +603,15 @@ def adapt(plan: dict[str, Any], template_path: Path, starting_path: Path | None,
             if body_shape is None:
                 body_shape = add_textbox(slide, (Inches(0.65), Inches(1.3), destination_size[0] - Inches(1.3), destination_size[1] - Inches(2.0)), bullets, max(18, min_font), "Plan body")
             else:
-                fill_frame(body_shape, bullets, max(18, min_font))
+                fill_frame(body_shape, bullets, None if body_shape.is_placeholder else max(18, min_font))
         elif source is None:
             lines = [spec["claim"]] if spec.get("kind") != "administrative" else [str(spec.get("subtitle", spec.get("title", "Talk scope")))]
             if body_shape is None:
                 body_shape = add_textbox(slide, (Inches(0.65), Inches(1.3), destination_size[0] - Inches(1.3), destination_size[1] - Inches(2.0)), lines, max(18, min_font), "Plan body")
             else:
-                fill_frame(body_shape, lines, max(18, min_font))
+                fill_frame(body_shape, lines, None if body_shape.is_placeholder else max(18, min_font))
         if body_shape is not None:
-            apply_font_floor_to_frame(body_shape.text_frame, max(18, min_font))
+            keep_inherited_font_floor(body_shape.text_frame, min_font)
         # Explicit plan images are contained, never stretched or placeholder-cropped.
         visual = spec.get("visual") if isinstance(spec.get("visual"), dict) else {}
         if visual.get("path"):

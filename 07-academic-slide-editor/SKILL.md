@@ -134,6 +134,18 @@ must keep their ids, and notes must stay attached to their slides.
 
 ### B4. Re-render the touched pages, and their neighbours
 
+For unchanged slide count/order, export the baseline and candidate using the
+same Office backend and run a full-deck pixel comparison (PyMuPDF and Pillow).
+Pass only the slide numbers allowed to change visibly. Notes-only operations may
+have no visible changes. Review the reported rectangles against the intended
+edit and keep the package scope audit as separate evidence.
+
+```bash
+python /skills/weekly-skill/scripts/review_pixels.py --before /app/work/baseline.pdf \
+  --after /app/output/presentation.pdf --allow 3 \
+  --report /app/output/rendered_scope.json
+```
+
 Check the edited page **and** the pages on either side: a text change that grows a box pushes into
 the footer, and a moved figure collides with a caption. Then run the page QA gate on the whole deck.
 

@@ -276,6 +276,11 @@ def choose_layout(prs, slide):
         if kind == "editable_table":
             value += 4 * ("TABLE" in types or "OBJECT" in types)
             value += 3 * ("table" in name)
+        if role != "title":
+            headings = [ph for ph in layout.placeholders
+                        if enum_name(ph.placeholder_format.type) in ("TITLE", "CENTER_TITLE")]
+            if headings and headings[0].top + headings[0].height > prs.slide_height * 0.38:
+                value -= 16  # Content slides need space below the heading.
         return value
 
     if not layouts:
@@ -667,6 +672,10 @@ def build_deck(plan_path, template_path, output_path, resolved_plan_path, report
             title = find_placeholder(slide, "title", declared_idx(slide_plan, "title"))
             action_title = slide_plan.get("action_title") or slide_plan["claim"]
             set_title(title, action_title)
+            if slide_plan.get("role") != "title" and len(action_title) > 44:
+                # Avoid three lines in a two-line inherited heading box.
+                for run in title.text_frame.paragraphs[0].runs:
+                    run.font.size = util.Pt(29)
             body = find_placeholder(slide, "body", declared_idx(slide_plan, "body"))
             # SUBTITLE is preferred for a title slide; otherwise avoid filling it as body.
             if body is not None and slide_plan.get("role") != "title" and \
@@ -683,6 +692,13 @@ def build_deck(plan_path, template_path, output_path, resolved_plan_path, report
             visual = slide_plan.get("visual", {"kind": "none"})
             kind = visual.get("kind", "none")
             has_visual = kind not in ("none", "editable_text")
+            if body is not None:
+                # Template layouts may place the content placeholder above the
+                # title (e.g. vertical picture layouts). Allocate a clear body lane.
+                title_bottom = int(title.top + title.height + util.Inches(0.12))
+                if int(body.top) < title_bottom:
+                    body.top = max(fallback[1], title_bottom)
+                    body.height = max(1, citation_top - int(body.top) - int(util.Inches(0.08)))
             if has_visual:
                 content_purpose = "picture" if kind in ("source_figure", "source_crop", "source_formula_image") else "table"
                 content = find_placeholder(slide, content_purpose, declared_idx(slide_plan, content_purpose))
@@ -690,10 +706,14 @@ def build_deck(plan_path, template_path, output_path, resolved_plan_path, report
                     content = None
                 visual_box = box_for(content, fallback)
                 if body is not None and slide_plan.get("bullets"):
-                    # Keep text and exhibit separate even when the layout has one object placeholder.
-                    body.width = int(body.width * 0.45)
-                    left = int(prs.slide_width * 0.52)
-                    visual_box = [left, visual_box[1], int(prs.slide_width * 0.43), visual_box[3]]
+                    # Keep the title and the two content columns independent.
+                    top = max(fallback[1], int(title.top + title.height + util.Inches(0.12)))
+                    height = citation_top - top - int(util.Inches(0.08))
+                    if height < util.Inches(1):
+                        raise BuildError("selected layout leaves no usable content area under the title")
+                    body.left, body.top, body.width, body.height = (
+                        fallback[0], top, int(prs.slide_width * 0.39), height)
+                    visual_box = [int(prs.slide_width * 0.50), top, int(prs.slide_width * 0.44), height]
                 shrink_bottom(body, citation_top - int(util.Inches(0.05)))
                 visual_box[3] = min(visual_box[3], citation_top - visual_box[1] - int(util.Inches(0.05)))
             else:

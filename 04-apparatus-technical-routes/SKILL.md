@@ -135,6 +135,15 @@ affected groups.
 
 ## 6. Audit and deliver
 
+Generate a drawing index after final SVG edits, using the accepted IR as input.
+It lets a reviewer trace each visual ID back to the source and check port ownership,
+flow direction, and step dependencies without searching the whole figure.
+
+```bash
+python /skills/weekly-skill/scripts/route_index.py --ir /app/work/ir.json \
+  --svg /app/output/apparatus.svg --report /app/output/route_index.json
+```
+
 ```bash
 python /skills/weekly-skill/scripts/verify_exports.py /app/output/export_checks.json --require-visual
 python /skills/weekly-skill/scripts/check_result.py --case /input/case.json --result /app/output/result.json \
