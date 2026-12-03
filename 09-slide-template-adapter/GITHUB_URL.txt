@@ -1,2 +1,2 @@
-https://github.com/jiang123asad/cugb-p2-scientific-skills/tree/841c3f434cdbe5cea835e0c36e2bdac683e89a2c/09-slide-template-adapter
+https://github.com/jiang123asad/cugb-p2-scientific-skills/tree/f4fed8081b7c05be4d2b64e163c0fdb836beeffc/09-slide-template-adapter
 SKILL.md
