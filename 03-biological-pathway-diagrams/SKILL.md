@@ -81,6 +81,10 @@ Optional `layout` block, when the default reading order is wrong for this figure
            "legend": "bottom", "edge_labels": "auto", "title": "..."}
 ```
 
+If labels are too small at the requested printed size, set
+`layout.label_scale` to 1.25 as an initial pass. Re-run strict layout and
+inspect the export; the supported range is 1–1.6.
+
 Three rules that decide most of the score:
 
 1. **Kind is a claim.** `gene`, `transcript`, `protein`, `protein_family`, `protein_complex`,

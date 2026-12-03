@@ -214,6 +214,26 @@ def keep_inherited_font_floor(frame: Any, floor: float) -> None:
                 font.size = Pt(floor)
 
 
+def preserve_matching_body_placeholders(source_bodies, slide, primary, source, context, allocator, floor):
+    """Rebind further body columns when the same semantic slot exists in the target layout."""
+    retained = set()
+    used = {primary.shape_id} if primary is not None else set()
+    for original in source_bodies[1:]:
+        idx = original.placeholder_format.idx
+        candidates = [p for p in slide.placeholders
+                      if p.shape_id not in used and placeholder(p, BODY_TYPES)
+                      and p.has_text_frame and p.placeholder_format.idx == idx]
+        if len(candidates) != 1:
+            continue
+        target = candidates[0]
+        transfer_text(original, target, source, slide, context)
+        keep_inherited_font_floor(target.text_frame, floor)
+        allocator.map_existing(original.shape_id, target.shape_id)
+        retained.add(original.shape_id)
+        used.add(target.shape_id)
+    return retained
+
+
 def add_textbox(slide: Any, box: tuple[int, int, int, int], lines: list[str], size: float, name: str) -> Any:
     shape = slide.shapes.add_textbox(*box)
     shape.name = name
@@ -553,8 +573,13 @@ def adapt(plan: dict[str, Any], template_path: Path, starting_path: Path | None,
                     transfer_text(source_bodies[0], body_shape, source, slide, context)
                 id_allocator.map_existing(source_bodies[0].shape_id, body_shape.shape_id)
                 rebound += 1
+            rebound_ids = preserve_matching_body_placeholders(
+                source_bodies, slide, body_shape, source, context, id_allocator, min_font)
+            rebound += len(rebound_ids)
+            if source_bodies:
+                rebound_ids.add(source_bodies[0].shape_id)
             for source_shape in source.shapes:
-                if (source_title is not None and source_shape.shape_id == source_title.shape_id) or any(source_shape.shape_id == item.shape_id for item in source_bodies[:1]):
+                if (source_title is not None and source_shape.shape_id == source_title.shape_id) or source_shape.shape_id in rebound_ids:
                     continue
                 if placeholder(source_shape, FOOTER_TYPES):
                     skipped += 1

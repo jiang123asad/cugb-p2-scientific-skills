@@ -138,6 +138,8 @@ affected groups.
 Generate a drawing index after final SVG edits, using the accepted IR as input.
 It lets a reviewer trace each visual ID back to the source and check port ownership,
 flow direction, and step dependencies without searching the whole figure.
+The report compares the rendered source IDs with the ledger. Inspect the
+reported arrow markers against the expected direction and connection geometry.
 
 ```bash
 python /skills/weekly-skill/scripts/route_index.py --ir /app/work/ir.json \

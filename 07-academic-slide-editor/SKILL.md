@@ -139,6 +139,9 @@ same Office backend and run a full-deck pixel comparison (PyMuPDF and Pillow).
 Pass only the slide numbers allowed to change visibly. Notes-only operations may
 have no visible changes. Review the reported rectangles against the intended
 edit and keep the package scope audit as separate evidence.
+Add `--window 3 0.05 0.05 0.95 0.25` when only a bounded region on slide 3
+may change. Coordinates are normalized, from the upper left through the lower
+right corner; include a small margin around the target.
 
 ```bash
 python /skills/weekly-skill/scripts/review_pixels.py --before /app/work/baseline.pdf \

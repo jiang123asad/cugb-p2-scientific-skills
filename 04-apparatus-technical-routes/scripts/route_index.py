@@ -28,6 +28,12 @@ def inspect(ir, svg):
             row["label"] = item["label"]
         if svg_id not in nodes:
             missing.append(svg_id)
+        else:
+            row["rendered_source_ids"] = nodes[svg_id].get("data-source-ids", "").split()
+            if kind == "flow":
+                row["rendered_direction_marker"] = next((
+                    e.get("marker-end") for e in nodes[svg_id].iter()
+                    if e.get("marker-end")), None)
         rows.append(row)
 
     for entity in ir.get("entities", []):
@@ -40,7 +46,11 @@ def inspect(ir, svg):
         add("flow", flow, {k: flow.get(k) for k in ("connection_id", "from", "to", "medium", "role")})
     for step in ir.get("steps", []):
         add("step", step, {k: step.get(k) for k in ("number", "depends_on", "condition")})
-    return {"status": "pass" if rows and not missing else "fail", "missing_svg_ids": missing,
+    source_mismatches = [row["id"] for row in rows if row["kind"] in ("entity", "connection", "flow", "step")
+                         and "rendered_source_ids" in row and
+                         set(row["rendered_source_ids"]) != {ref["source_id"] for ref in row["source_locators"]}]
+    return {"status": "pass" if rows and not missing and not source_mismatches else "fail",
+            "missing_svg_ids": missing, "source_id_mismatches": source_mismatches,
             "svg_sha256": hashlib.sha256(svg).hexdigest(), "objects": rows,
             "limit": "Presence and ID linkage only. Inspect endpoint geometry and source meaning separately."}
 

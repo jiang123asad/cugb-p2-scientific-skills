@@ -1282,14 +1282,15 @@ def _program_version(command):
 
 def discover_renderer(requested="auto"):
     """Return an actually importable/executable renderer; never assume installation."""
-    names=("cairosvg","rsvg-convert","inkscape","vl-convert") if requested=="auto" else (requested,)
+    names=("cairosvg","rsvg-convert","inkscape","vl-convert","pymupdf") if requested=="auto" else (requested,)
     attempted=[]
     for name in names:
-        if name=="cairosvg":
+        if name in ("cairosvg", "pymupdf"):
             try:
-                module=importlib.import_module("cairosvg")
-                return {"name":"cairosvg","version":getattr(module,"__version__","unknown"),"module":module}
-            except (ImportError,OSError) as exc: attempted.append(f"cairosvg: {exc}")
+                module=importlib.import_module(name)
+                version=getattr(module,"VersionBind","unknown") if name=="pymupdf" else getattr(module,"__version__","unknown")
+                return {"name":name,"version":version,"module":module}
+            except (ImportError,OSError) as exc: attempted.append(f"{name}: {exc}")
             continue
         executable=shutil.which(name)
         if executable:
@@ -1301,6 +1302,16 @@ def discover_renderer(requested="auto"):
 
 def external_export(backend,svg_path,png_path,pdf_path,width,height):
     name=backend["name"]
+    if name=="pymupdf":
+        module=backend["module"]
+        with module.open(str(svg_path)) as svg:
+            pdf=svg.convert_to_pdf()
+        with module.open(stream=pdf,filetype="pdf") as doc:
+            page=doc[0]
+            pix=page.get_pixmap(matrix=module.Matrix(width/page.rect.width,height/page.rect.height),alpha=False)
+            pix.save(str(png_path))
+        pdf_path.write_bytes(pdf)
+        return ["PyMuPDF SVG to PDF", "PyMuPDF PDF rasterization; visually verify marker and font fidelity"]
     if name=="cairosvg":
         module=backend["module"]
         module.svg2png(url=str(svg_path),write_to=str(png_path),output_width=width,output_height=height)
@@ -1507,7 +1518,7 @@ def build_parser():
     p.add_argument("--ir",type=Path,required=True)
     p=sub.add_parser("render",help="validate and render layered SVG, real PNG/PDF, design and export audits")
     p.add_argument("--ir",type=Path,required=True); p.add_argument("--out-dir",type=Path,required=True); p.add_argument("--stem",default="schematic")
-    p.add_argument("--renderer",choices=("auto","cairosvg","rsvg-convert","inkscape","vl-convert","fallback"),default="auto",help="discovered final renderer; auto falls back with explicit warnings")
+    p.add_argument("--renderer",choices=("auto","cairosvg","rsvg-convert","inkscape","vl-convert","pymupdf","fallback"),default="auto",help="discovered final renderer; auto falls back with explicit warnings")
     p.add_argument("--strict-design",action="store_true",help="fail rendering when design warnings or errors remain")
     p.add_argument("--final-scale",type=float,default=1.0,help="final SVG-unit multiplier; use target_width_pt/canvas_width for publication-size checks")
     p.add_argument("--min-font-size",type=float,default=7.0); p.add_argument("--min-stroke",type=float,default=0.5)

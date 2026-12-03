@@ -387,11 +387,14 @@ class PathwayLayout:
         # stable when the requested canvas changes.
         self.s = clamp(math.sqrt(self.width * self.height) / math.sqrt(1200.0 * 800.0), 0.72, 1.9)
         self.margin = 26.0 * self.s
-        self.font_entity = 12.5 * self.s
-        self.font_edge = 9.5 * self.s
-        self.font_legend = 9.5 * self.s
-        self.font_legend_title = 9.5 * self.s
-        self.font_band = 9.0 * self.s
+        label_scale = self.opt("label_scale", 1.0)
+        if type(label_scale) not in (int, float) or not 1.0 <= label_scale <= 1.6:
+            raise LayoutError("layout.label_scale must be between 1 and 1.6")
+        self.font_entity = 12.5 * self.s * label_scale
+        self.font_edge = 9.5 * self.s * label_scale
+        self.font_legend = 9.5 * self.s * label_scale
+        self.font_legend_title = 9.5 * self.s * label_scale
+        self.font_band = 9.0 * self.s * label_scale
         self.font_title = 17.0 * self.s
         self.font_subtitle = 10.5 * self.s
         self.arrow_len = 9.0 * self.s

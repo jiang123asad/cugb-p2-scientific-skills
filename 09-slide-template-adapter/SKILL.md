@@ -126,6 +126,9 @@ Non-negotiables while applying:
 - Titles, body, figures, footers, dates and slide numbers go into the **matching placeholders** where
   they exist. An absent local title or body size stays inherited; the builder raises only explicit
   sizes below the floor. Measure the effective rendered size before accepting the deck.
+- On multicolumn layouts, further source body placeholders are rebound by
+  their semantic placeholder index when a matching unused slot exists. Inspect
+  any unmatched content mapped to a bounded native shape.
 - Keep every `p:cNvPr/@id` unique when copying shapes, and remap connector `stCxn`/`endCxn` ids.
 - Notes travel with their slide through reordering and duplication.
 - Slide numbers use `a:fld type="slidenum"` with the current number as cached text — not a text box

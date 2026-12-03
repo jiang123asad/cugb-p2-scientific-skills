@@ -91,6 +91,10 @@ explicitly; a fallback render is recorded as such in the export checks, and the 
 
 ## 4. Look at the figure
 
+When CairoSVG, librsvg and Inkscape are unavailable, use the discovered PyMuPDF
+backend to render the actual SVG to PDF and rasterize that PDF. Compare terminal
+markers and glyphs with the source SVG before accepting the exports.
+
 Open the PNG and the rendered PDF page. The audit cannot see these:
 
 | Look for | Typical cause in the IR |

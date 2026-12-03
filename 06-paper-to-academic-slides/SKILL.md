@@ -107,6 +107,11 @@ Fix wrong page numbers or wrong quotes against the page itself. Scans, panel
 labels, and quotations outside the extracted text layer require a manual check
 against the visible page. A text match does not by itself support the claim.
 
+For a source-paper visual use `visual.pdf_region: {"page": 4, "bbox": [55, 92, 480, 390]}`
+with that visual's PDF `source_id`. The box uses top-left PDF points on the
+actual page. The builder extracts the region itself (PyMuPDF), so no detached
+image asset or additional crop is needed. Include axes, scales and legends.
+
 ```bash
 python /skills/weekly-skill/scripts/build_deck.py --plan /app/output/evidence_map.json \
   --template /input/template.pptx --output /app/output/presentation.pptx \

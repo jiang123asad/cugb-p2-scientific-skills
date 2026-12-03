@@ -211,7 +211,10 @@ def validate_plan(plan, verify_sources=True):
         elif visual.get("kind") in ("source_figure", "source_crop", "source_formula_image"):
             if visual.get("source_id") not in source_ids:
                 errors.append("slide %d visual has unknown source_id" % position)
-            if not nonempty(visual.get("asset_path")):
+            if visual.get("pdf_region") is not None:
+                if visual.get("crop"):
+                    errors.append("slide %d cannot combine pdf_region with image crop" % position)
+            elif not nonempty(visual.get("asset_path")):
                 errors.append("slide %d sourced visual lacks asset_path" % position)
             elif verify_sources and not Path(visual["asset_path"]).is_file():
                 errors.append("slide %d visual asset is missing: %s" % (position, visual["asset_path"]))
@@ -405,6 +408,31 @@ def add_image_contain(slide, asset, box, image_module):
                      int(picture.width), int(picture.height)], "aspect_ratio_preserved": True}
 
 
+def render_pdf_region(source, region, work_dir, position):
+    """Render the exact source page rectangle, including all local axes and labels."""
+    try:
+        import pymupdf
+    except ImportError as exc:
+        raise DependencyError("PyMuPDF is required for a source PDF exhibit") from exc
+    if not isinstance(region, dict):
+        raise BuildError("pdf_region requires page and top-left PDF-point bbox")
+    page_number, values = region.get("page"), region.get("bbox")
+    if type(page_number) is not int or not isinstance(values, list) or len(values) != 4 or any(
+            type(value) not in (float, int) for value in values):
+        raise BuildError("pdf_region requires integer page and four numeric coordinates")
+    with pymupdf.open(source["path"]) as doc:
+        if not 1 <= page_number <= len(doc):
+            raise BuildError("PDF exhibit page does not exist")
+        page = doc[page_number - 1]
+        box = pymupdf.Rect(values)
+        if box.is_empty or box.is_infinite or not page.rect.contains(box):
+            raise BuildError("PDF exhibit bbox must lie inside the cited page")
+        path = Path(work_dir) / f"slide-{position:02d}-page-{page_number}.png"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(page.get_pixmap(clip=box, dpi=180, alpha=False).tobytes("png"))
+    return path
+
+
 def add_native_table(slide, table_spec, box, util):
     if not isinstance(table_spec, dict):
         raise BuildError("editable_table requires visual.table with headers and rows")
@@ -418,6 +446,8 @@ def add_native_table(slide, table_spec, box, util):
         if not isinstance(row, list) or len(row) != width:
             raise BuildError("editable_table rows must have the same number of cells as headers")
     left, top, box_width, box_height = box
+    preferred = util.Inches(0.47) * (len(rows) + 1)
+    box_height = min(box_height, preferred)
     graphic = slide.shapes.add_table(len(rows) + 1, width, left, top, box_width, box_height)
     table = graphic.table
     for row_index, values in enumerate([headers] + rows):
@@ -707,6 +737,9 @@ def build_deck(plan_path, template_path, output_path, resolved_plan_path, report
                 set_body(body, slide_plan.get("bullets", []), slide_plan["audience_takeaway"], util)
             visual_report = {"kind": kind, "native": False}
             if kind in ("source_figure", "source_crop", "source_formula_image"):
+                if visual.get("pdf_region") is not None:
+                    source = next(s for s in resolved["sources"] if s["source_id"] == visual["source_id"])
+                    visual["asset_path"] = str(render_pdf_region(source, visual["pdf_region"], work_dir, position))
                 asset, crop_report = crop_source(visual["asset_path"], visual.get("crop"), work_dir,
                                                  position, image_module)
                 if visual.get("asset_sha256") and sha256_file(visual["asset_path"]) != visual["asset_sha256"]:
